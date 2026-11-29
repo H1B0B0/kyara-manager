@@ -22,7 +22,9 @@ export const kyaraDesktopApi = {
   setViewportBounds: (bounds: ViewportBounds | null) =>
     ipcRenderer.invoke('km:desktop:set-viewport-bounds', bounds),
   checkUpdates: (): Promise<UpdaterStatus> => ipcRenderer.invoke('km:desktop:check-updates'),
-  installUpdateNow: () => ipcRenderer.invoke('km:desktop:install-update'),
+  installUpdateNow: (opts?: { force?: boolean }): Promise<boolean> =>
+    ipcRenderer.invoke('km:desktop:install-update', opts),
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('km:desktop:open-external', url),
   onStateChanged: (cb: (payload: DesktopStatePayload) => void) => {
     const fn = (_ev: any, payload: DesktopStatePayload) => cb(payload);
     ipcRenderer.on('km:desktop:state', fn);

@@ -118,6 +118,15 @@ async function boot(): Promise<void> {
     isPackaged: app.isPackaged,
     areAccountsBusy: () => bridge.areAccountsBusy(),
     shouldAutoInstall: () => store.getConfig().autoInstallUpdates,
+    onBeforeInstallQuit: () => {
+      isQuitting = true;
+      mainWindow?.removeAllListeners('close');
+      updater.dispose();
+      bridge.dispose();
+      powerTray.dispose();
+      views.disposeAll();
+    },
+    quitApp: () => app.exit(0),
     onStatus: (status) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('km:desktop:updater', status);
@@ -253,7 +262,14 @@ async function boot(): Promise<void> {
     syncLayout();
   });
   ipcMain.handle('km:desktop:check-updates', () => updater.checkNow());
-  ipcMain.handle('km:desktop:install-update', () => updater.tryInstallWhenIdle());
+  ipcMain.handle('km:desktop:install-update', (_e, p?: { force?: boolean }) =>
+    updater.tryInstallWhenIdle({ force: p?.force ?? true })
+  );
+  ipcMain.handle('km:desktop:open-external', (_e, url: string) => {
+    if (typeof url === 'string' && url.startsWith('https://github.com/H1B0B0/kyara-manager')) {
+      void shell.openExternal(url);
+    }
+  });
 
   const iconFile = fs.existsSync(path.join(desktopRoot, 'resources', 'icon.png'))
     ? path.join(desktopRoot, 'resources', 'icon.png')

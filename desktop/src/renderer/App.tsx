@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Moon, Plus, Trash2, Download, Pause, Play, RefreshCw, Pencil } from 'lucide-react';
-import type { AccountMode, DesktopStatePayload, ViewportBounds } from '../shared/types';
+import { Moon, Plus, Trash2, Pause, Play, Pencil } from 'lucide-react';
+import type { AccountMode, DesktopStatePayload, UpdaterStatus, ViewportBounds } from '../shared/types';
 import { SilentDashboard } from './SilentDashboard';
 import { HybridViewport } from './HybridViewport';
 import { extractAccountMetrics } from './dashboard-metrics';
+import { UpdateOverlay, UpdateTopbarPill } from './UpdateOverlay';
+
+const RELEASES_FALLBACK_URL = 'https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest';
 
 declare global {
   interface Window {
@@ -20,10 +23,11 @@ declare global {
       pauseAllAccounts: () => Promise<void>;
       resumeAllAccounts: () => Promise<void>;
       setViewportBounds: (bounds: ViewportBounds | null) => Promise<void>;
-      checkUpdates: () => Promise<any>;
-      installUpdateNow: () => Promise<any>;
+      checkUpdates: () => Promise<UpdaterStatus>;
+      installUpdateNow: (opts?: { force?: boolean }) => Promise<boolean>;
+      openExternal: (url: string) => Promise<void>;
       onStateChanged: (cb: (payload: DesktopStatePayload) => void) => () => void;
-      onUpdaterChanged: (cb: (status: any) => void) => () => void;
+      onUpdaterChanged: (cb: (status: UpdaterStatus) => void) => () => void;
     };
   }
 }
@@ -33,20 +37,37 @@ export const App: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newAccName, setNewAccName] = useState('');
   const [renamingAcc, setRenamingAcc] = useState<{ id: string; name: string } | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
 
   useEffect(() => {
     const api = window.kyaraDesktop;
     if (!api) return;
-    void api.getState().then(setData);
+    void api.getState().then((initial) => {
+      setData(initial);
+      const st = initial?.updater?.status;
+      if (st === 'downloading' || st === 'verifying' || st === 'downloaded' || st === 'waiting' || st === 'installing') {
+        setUpdateModalOpen(true);
+      }
+    });
     const unsubState = api.onStateChanged(setData);
     const unsubUpd = api.onUpdaterChanged((updater) => {
       setData((prev) => (prev ? { ...prev, updater } : prev));
+      if (updater.status === 'installing') {
+        setUpdateModalOpen(true);
+      } else if (
+        (updater.status === 'downloading' || updater.status === 'downloaded' || updater.status === 'waiting') &&
+        updater.availableVersion &&
+        updater.availableVersion !== dismissedVersion
+      ) {
+        setUpdateModalOpen(true);
+      }
     });
     return () => {
       unsubState();
       unsubUpd();
     };
-  }, []);
+  }, [dismissedVersion]);
 
   const setBounds = useCallback((b: ViewportBounds | null) => {
     void window.kyaraDesktop?.setViewportBounds(b);
@@ -94,28 +115,18 @@ export const App: React.FC = () => {
             <Pause size={12} /> Tout pauser
           </button>
 
-          {updater.status === 'downloaded' || updater.status === 'waiting' ? (
-            <button
-              className="pill pill--warn"
-              onClick={() => void window.kyaraDesktop.installUpdateNow()}
-              title={updater.message}
-            >
-              <Download size={13} /> MÀJ v{updater.availableVersion} prête
-            </button>
-          ) : (
-            <button
-              className="pill"
-              onClick={() => void window.kyaraDesktop.checkUpdates()}
-              title={updater.message || 'Vérifier les mises à jour automatiques sur GitHub Releases'}
-            >
-              <RefreshCw size={12} />
-              {updater.status === 'downloading'
-                ? `MÀJ ${updater.progressPct ?? 0}%`
-                : updater.status === 'checking'
-                  ? 'Vérification…'
-                  : 'MÀJ Auto'}
-            </button>
-          )}
+          <UpdateTopbarPill
+            updater={updater}
+            onClick={() => {
+              setDismissedVersion(null);
+              if (updater.status === 'idle') {
+                setUpdateModalOpen(true);
+                void window.kyaraDesktop.checkUpdates();
+              } else {
+                setUpdateModalOpen(true);
+              }
+            }}
+          />
         </div>
       </header>
 
@@ -205,7 +216,7 @@ export const App: React.FC = () => {
           {selected && selected.account.mode !== 'silent' ? (
             <HybridViewport
               snapshot={selected}
-              modalOpen={showAddModal || Boolean(renamingAcc)}
+              modalOpen={showAddModal || Boolean(renamingAcc) || updateModalOpen || updater.status === 'installing'}
               onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
               onReload={(id) => void window.kyaraDesktop.reloadAccount(id)}
               onBounds={setBounds}
@@ -270,6 +281,20 @@ export const App: React.FC = () => {
             </div>
           </form>
         </div>
+      )}
+      {(updateModalOpen || updater.status === 'installing') && (
+        <UpdateOverlay
+          updater={updater}
+          autoInstallUpdates={data.config.autoInstallUpdates}
+          onToggleAutoInstall={(next) => void window.kyaraDesktop.updateConfig({ autoInstallUpdates: next })}
+          onInstallNow={() => void window.kyaraDesktop.installUpdateNow({ force: true })}
+          onCheckAgain={() => void window.kyaraDesktop.checkUpdates()}
+          onOpenRelease={() => void window.kyaraDesktop.openExternal(updater.releaseUrl || RELEASES_FALLBACK_URL)}
+          onDismiss={() => {
+            if (updater.availableVersion) setDismissedVersion(updater.availableVersion);
+            setUpdateModalOpen(false);
+          }}
+        />
       )}
     </div>
   );

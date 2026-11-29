@@ -32,10 +32,23 @@ export interface DesktopConfig {
 }
 
 export interface UpdaterStatus {
-  status: 'idle' | 'checking' | 'available' | 'downloading' | 'waiting' | 'downloaded' | 'error';
+  status:
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'downloading'
+    | 'verifying'
+    | 'waiting'
+    | 'downloaded'
+    | 'installing'
+    | 'error';
   currentVersion: string;
   availableVersion?: string;
   progressPct?: number;
+  bytesPerSec?: number;
+  downloadedBytes?: number;
+  totalBytes?: number;
+  releaseUrl?: string;
   message?: string;
   lastCheckedAt?: number;
 }
