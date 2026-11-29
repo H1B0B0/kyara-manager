@@ -223,24 +223,29 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px' }}>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={Boolean(form.autoSellIncludeL)}
-                onChange={(e) => handleChange('autoSellIncludeL', e.target.checked)}
-              />
-              <span>Inclure doublons [L]</span>
-            </label>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={Boolean(form.autoSellIncludeM)}
-                onChange={(e) => handleChange('autoSellIncludeM', e.target.checked)}
-              />
-              <span>Inclure doublons [M]</span>
-            </label>
+          <div className="rarity-checks" style={{ marginTop: '8px' }}>
+            <span className="rarity-checks__label">Raretés auto-vendues :</span>
+            {(RARITIES as Rarity[]).map((r) => {
+              const list = form.autoSellRarities || ['C', 'U', 'R', 'E'];
+              const checked = r === 'L' ? Boolean(form.autoSellIncludeL) : r === 'M' ? Boolean(form.autoSellIncludeM) : list.includes(r);
+              return (
+                <label key={r} className="chip-check" title={`Inclure les doublons [${r}] dans la vente auto`}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => {
+                      const next = e.target.checked ? [...new Set([...list, r])] : list.filter((x) => x !== r);
+                      handleChange('autoSellRarities', next);
+                      if (r === 'L') handleChange('autoSellIncludeL', e.target.checked);
+                      if (r === 'M') handleChange('autoSellIncludeM', e.target.checked);
+                    }}
+                  />
+                  <span>{r}</span>
+                </label>
+              );
+            })}
           </div>
+          <p className="form-hint" style={{ marginTop: '4px' }}>Décochez [E] pour garder vos Épiques pour les échanges ([L]/[M] exclus par défaut).</p>
         </div>
 
         {/* Sell pace */}

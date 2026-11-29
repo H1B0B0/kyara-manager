@@ -6,6 +6,8 @@ import { computeLiveMarketDepth } from '../../lib/analytics/market-depth';
 import { DEFAULT_RECYCLE_VALUES, RARITY_PRICE_FLOORS } from '../../lib/analytics/constants';
 import { nextRepriceCeiling, resolveSellProfile } from '../../lib/analytics/sell-profile';
 import type { CardLedger } from '../safety';
+import type { Rarity } from '../../types/kyara';
+import { isRarityAllowedForAutoSell } from '../../types/settings';
 
 const HINTS_KEY = 'kmRepriceHints';
 export const HINT_TTL_MS = 24 * 3600 * 1000;
@@ -102,7 +104,7 @@ export async function retireStaleListings({ book, duplicates, hints, settings }:
     const rarity = listing.character?.rarity || listing.rarity || dupById.get(characterId)?.rarity;
     const createdMs = Date.parse(listing.createdAt || '');
     if (!Number.isFinite(createdMs) || pinned.has(characterId)) continue;
-    if ((rarity === 'M' && !settings.autoSellIncludeM) || (rarity === 'L' && !settings.autoSellIncludeL)) continue;
+    if (rarity && !isRarityAllowedForAutoSell(rarity as Rarity, settings)) continue;
 
     const dup = dupById.get(characterId);
     const profile = resolveListingProfile(dup, listing, settings);

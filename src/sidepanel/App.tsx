@@ -25,7 +25,7 @@ export const App: React.FC = () => {
 
   const { dashboard, pinnedCards, loading, error, refresh, scanDeals, togglePin } = useDashboard();
   const { settings, updateSettings } = useSettings();
-  const { journal, clearJournal } = useJournal();
+  const { journal, buyHistory, clearJournal, clearBuyHistory } = useJournal();
   const { stats, resetRoi } = useCumulativeStats();
   const { wishlist, addWish, removeWish } = useWishlist();
   const { bestPulls, clearBestPulls } = useBestPulls();
@@ -118,10 +118,12 @@ export const App: React.FC = () => {
               settings={settings}
               stats={stats}
               journal={journal}
+              buyHistory={buyHistory}
               bestPulls={bestPulls}
               onUpdateSettings={(partial) => { void updateSettings(partial).catch((err) => showToast(err.message)); }}
               onResetRoi={resetRoi}
               onClearJournal={clearJournal}
+              onClearBuyHistory={clearBuyHistory}
               onClearBestPulls={clearBestPulls}
               onNavigateTab={handleTabChange}
               onToast={showToast}

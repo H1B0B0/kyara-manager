@@ -1,13 +1,60 @@
 import React, { useState, useMemo } from 'react';
-import type { JournalItem, JournalType } from '../../../types/journal';
+import type { BuyHistoryItem, JournalItem, JournalType } from '../../../types/journal';
 import { t } from '../../../lib/i18n';
 
 export interface AutopilotJournalProps {
   journal: JournalItem[];
+  buyHistory?: BuyHistoryItem[];
   onClear: () => void;
+  onClearBuys?: () => void;
 }
 
-type JournalFilterKey = 'all' | 'sell' | 'recycle' | 'booster' | 'market';
+type JournalFilterKey = 'all' | 'buy' | 'sell' | 'recycle' | 'booster' | 'market';
+
+function formatJournalTimestamp(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) {
+    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' +
+    d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function escapeCsvCell(val: unknown): string {
+  const s = String(val ?? '').replace(/"/g, '""');
+  return `"${s}"`;
+}
+
+function downloadCsvFile(filename: string, rows: Array<JournalItem | BuyHistoryItem>): void {
+  const header = ['Date', 'Type', 'Message', 'Carte', 'Rarete', 'Prix'].map(escapeCsvCell).join(';');
+  const lines = rows.map((item) => {
+    const anyItem = item as any;
+    const type = 'type' in item ? item.type : 'buy';
+    const d = anyItem.details || anyItem;
+    return [
+      new Date(item.ts).toISOString(),
+      type,
+      item.message,
+      d?.name || '',
+      d?.rarity || '',
+      d?.price ?? ''
+    ].map(escapeCsvCell).join(';');
+  });
+  const blob = new Blob([`\uFEFF${header}\n${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 const JournalIcon: React.FC<{ type: JournalType }> = ({ type }) => {
   switch (type) {
@@ -99,31 +146,54 @@ const badgeLabelMap: Record<JournalType, string> = {
   success: 'SUCCÈS'
 };
 
-export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, onClear }) => {
+export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, buyHistory = [], onClear, onClearBuys }) => {
   const [filter, setFilter] = useState<JournalFilterKey>('all');
+
+  const buyItemsAsJournal = useMemo<JournalItem[]>(() => {
+    if (buyHistory.length > 0) {
+      return buyHistory.map((b) => ({
+        id: b.id,
+        ts: b.ts,
+        type: 'buy' as JournalType,
+        message: b.message,
+        details: b
+      }));
+    }
+    return journal.filter((j) => j.type === 'buy');
+  }, [buyHistory, journal]);
 
   const counts = useMemo(() => {
     return {
       all: journal.length,
+      buy: buyItemsAsJournal.length,
       sell: journal.filter((j) => normalizeCategory(j.type) === 'sell').length,
       recycle: journal.filter((j) => normalizeCategory(j.type) === 'recycle').length,
       booster: journal.filter((j) => normalizeCategory(j.type) === 'booster').length,
       market: journal.filter((j) => normalizeCategory(j.type) === 'market').length
     };
-  }, [journal]);
+  }, [journal, buyItemsAsJournal]);
+
+  const totalSpent = useMemo(
+    () => buyHistory.reduce((acc, b) => acc + (Number.isFinite(Number(b.price)) ? Number(b.price) : 0), 0),
+    [buyHistory]
+  );
 
   const filteredJournal = useMemo(() => {
+    if (filter === 'buy') return buyItemsAsJournal;
     if (filter === 'all') return journal;
     return journal.filter((item) => normalizeCategory(item.type) === filter);
-  }, [journal, filter]);
+  }, [journal, buyItemsAsJournal, filter]);
 
   const filterButtons: Array<{ key: JournalFilterKey; label: string }> = [
     { key: 'all', label: 'Tout' },
+    { key: 'buy', label: 'Achats' },
     { key: 'sell', label: 'Ventes' },
     { key: 'recycle', label: 'Recyclage' },
     { key: 'booster', label: 'Boosters' },
     { key: 'market', label: 'Marché' }
   ];
+
+  const hasAnyRows = journal.length > 0 || buyItemsAsJournal.length > 0;
 
   return (
     <div className="card card--journal card--compact">
@@ -135,14 +205,30 @@ export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, onC
             {journal.length > 0 && <span className="counter-pill">{journal.length}</span>}
           </h3>
         </div>
-        {journal.length > 0 && (
-          <button type="button" onClick={onClear} className="btn btn--ghost btn--xs">
-            {t('clear')}
-          </button>
+        {hasAnyRows && (
+          <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+            {filteredJournal.length > 0 && (
+              <button
+                type="button"
+                onClick={() => downloadCsvFile(`kyara-${filter === 'buy' ? 'achats' : 'journal'}.csv`, filteredJournal)}
+                className="btn btn--ghost btn--xs"
+                title="Exporter l'historique affiché en CSV"
+              >
+                CSV
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={filter === 'buy' && onClearBuys ? onClearBuys : onClear}
+              className="btn btn--ghost btn--xs"
+            >
+              {t('clear')}
+            </button>
+          </div>
         )}
       </div>
 
-      {journal.length > 0 && (
+      {hasAnyRows && (
         <div className="journal-filters" role="group" aria-label="Filtrer le journal d'activité">
           {filterButtons.map(({ key, label }) => {
             const count = counts[key];
@@ -161,17 +247,23 @@ export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, onC
         </div>
       )}
 
+      {filter === 'buy' && buyHistory.length > 0 && (
+        <div className="mono-stat" style={{ fontSize: '10.5px', color: 'var(--mut)', padding: '0 2px 6px' }}>
+          Historique persistant : {buyHistory.length} achat(s) · Total : {totalSpent} ◆
+        </div>
+      )}
+
       <ul className="journal-list">
         {filteredJournal.length === 0 ? (
           <li className="journal-empty">
-            {journal.length === 0 ? t('journalEmpty') : 'Aucune entrée dans cette catégorie.'}
+            {!hasAnyRows ? t('journalEmpty') : 'Aucune entrée dans cette catégorie.'}
           </li>
         ) : (
-          filteredJournal.slice(0, 50).map((item, idx) => {
+          filteredJournal.slice(0, 200).map((item, idx) => {
             const cat = normalizeCategory(item.type);
             const badgeLabel = badgeLabelMap[item.type] || badgeLabelMap[cat] || 'INFO';
             return (
-              <li key={`${item.ts}-${idx}`} className={`journal-item journal-item--${cat}`}>
+              <li key={`${item.id || item.ts}-${idx}`} className={`journal-item journal-item--${cat}`}>
                 <div className="journal-item__lead">
                   <span className={`journal-badge journal-badge--${cat}`}>
                     <JournalIcon type={cat} />
@@ -179,12 +271,8 @@ export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, onC
                   </span>
                   <span className="journal-item__msg">{item.message}</span>
                 </div>
-                <time className="journal-time">
-                  {new Date(item.ts).toLocaleTimeString('fr-FR', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit'
-                  })}
+                <time className="journal-time" title={new Date(item.ts).toLocaleString('fr-FR')}>
+                  {formatJournalTimestamp(item.ts)}
                 </time>
               </li>
             );

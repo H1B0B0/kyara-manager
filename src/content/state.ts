@@ -16,7 +16,9 @@ export const state = {
   abortWhenMasterOff: false,
   loopTimer: null as any,
   previousActiveListings: new Map<string, ActiveListingInfo>(),
-  lastPullEvents: [] as PullEventDetail[]
+  lastPullEvents: [] as PullEventDetail[],
+  apiCooldownUntil: 0,
+  apiRateLimitStreak: 0
 };
 
 export async function loadSettings(): Promise<KyaraSettings> {

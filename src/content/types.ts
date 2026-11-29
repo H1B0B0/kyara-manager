@@ -25,6 +25,7 @@ export interface CatalogItem {
 }
 
 export interface PriceInfo {
+  median24h?: number | null;
   median7d: number | null;
   median30d: number | null;
   sales7d: number | null;

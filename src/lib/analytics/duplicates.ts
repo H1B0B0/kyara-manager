@@ -1,5 +1,5 @@
 import { Rarity, DuplicateCard, DecisionPedagogy } from '../../types/kyara';
-import { KyaraSettings, DEFAULT_SETTINGS, PricingStrategy } from '../../types/settings';
+import { KyaraSettings, DEFAULT_SETTINGS, PricingStrategy, isRarityAllowedForAutoSell } from '../../types/settings';
 import { DEFAULT_RECYCLE_VALUES, RARITY_PRICE_FLOORS, RARITY_LABELS } from './constants';
 import { computeSpareCopies, computeRecyclableCopies, computeNetProceeds, computeListingFee, computeSaleTax } from './fees';
 import { LiveMarketDepth, computeLiveMarketDepth, estimateSaleProbability } from './market-depth';
@@ -278,8 +278,7 @@ export function evaluateDuplicate(
     verdict === 'VENDRE' &&
     !isPinned &&
     spare > 0 &&
-    (rarity !== 'L' || Boolean(settings?.autoSellIncludeL)) &&
-    (rarity !== 'M' || Boolean(settings?.autoSellIncludeM));
+    isRarityAllowedForAutoSell(rarity, settings);
 
   const hourlyExpectedChakra = Math.round(((netProceeds * ((saleProb.p12h || 0) / 100)) / 12) * 100) / 100;
 

@@ -22,8 +22,18 @@ export function parseRetryAfterMs(header: string | null, now = Date.now()): numb
 const WRITE_GAP_MS = 180;
 const WRITE_JITTER_MS = 60;
 let lastWriteAt = 0;
+let lastReadAt = 0;
 let rushMultiplier = 1;
 let cooldownUntil = 0;
+let rateLimitStreak = 0;
+
+export function getApiCooldownRemainingMs(now = Date.now()): number {
+  return Math.max(0, cooldownUntil - now);
+}
+
+export function getApiRateLimitStreak(): number {
+  return rateLimitStreak;
+}
 
 type WriteWaiter = () => void;
 // Index 0 = high priority, 1 = normal. One pump spaces every write, whichever queue it came from.
@@ -105,8 +115,21 @@ export async function kyaraApi<T = any>(
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     if (isWrite) {
       await waitForWriteSlot(priority);
-    } else if (cooldownUntil > Date.now()) {
-      await sleep(Math.min(MAX_COOLDOWN_MS, cooldownUntil - Date.now()));
+    } else {
+      const rem = getApiCooldownRemainingMs();
+      let sleptCooldown = false;
+      if (rem > 0) {
+        sleptCooldown = true;
+        await sleep(Math.min(MAX_COOLDOWN_MS, rem));
+      }
+      if (!sleptCooldown && lastReadAt > 0 && (state.currentSettings.multiAccountSafeMode || rateLimitStreak > 0)) {
+        const paceMs = state.currentSettings.multiAccountSafeMode
+          ? 220 * (1 + Math.min(3, rateLimitStreak))
+          : 150 * Math.min(4, rateLimitStreak);
+        const waitReadMs = lastReadAt + paceMs - Date.now();
+        if (waitReadMs > 0) await sleep(waitReadMs);
+      }
+      lastReadAt = Date.now();
     }
 
     if (state.disposed || !chrome.runtime?.id) throw new Error('Extension rechargée. Actualise cet onglet Kyara.');
@@ -148,17 +171,24 @@ export async function kyaraApi<T = any>(
       if (!response.headers.get('x-kyara-rush')) {
         rushMultiplier = Math.max(1, rushMultiplier - 0.25);
       }
+      if (rateLimitStreak > 0) {
+        rateLimitStreak -= 1;
+        state.apiRateLimitStreak = rateLimitStreak;
+      }
       return data as T;
     }
 
     if (response.status === 429 || response.status === 503) {
+      rateLimitStreak = Math.min(6, rateLimitStreak + 1);
+      state.apiRateLimitStreak = rateLimitStreak;
       const retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'));
       const rawBackoff =
         retryAfterMs !== null
           ? retryAfterMs
-          : 1500 * Math.pow(2, attempt) + randomJitter(400);
+          : 1500 * Math.pow(2, attempt + Math.min(2, rateLimitStreak - 1)) + randomJitter(400);
       const backoff = Math.min(MAX_COOLDOWN_MS, rawBackoff);
       cooldownUntil = Math.max(cooldownUntil, Date.now() + backoff);
+      state.apiCooldownUntil = cooldownUntil;
       // A 503 can arrive after a write committed. Never replay an ambiguous mutation.
       if (attempt + 1 < maxAttempts && (!isWrite || response.status === 429)) {
         continue;

@@ -3,7 +3,8 @@ import * as cacheModule from './cache';
 import { RARITY_PRICE_FLOORS } from '../lib/analytics/constants';
 import { computeNetProceeds } from '../lib/analytics/fees';
 
-export const JOURNAL_MAX = 80;
+export const JOURNAL_MAX = 500;
+export const BUY_HISTORY_MAX = 500;
 
 function updateHourlyHistory(
   existing: HourlyChakraBucket[] | undefined,
@@ -89,11 +90,16 @@ export async function recordCumulativeMetric(deltas: Partial<CumulativeStats> = 
 export async function appendJournal(kind: string, text: string, details: any = null): Promise<void> {
   await navigator.locks.request('kyara-manager-journal', async () => {
     try {
-      const { kmJournal } = (await chrome.storage.local.get('kmJournal')) as { kmJournal?: any[] };
+      const { kmJournal, kmBuyHistory } = (await chrome.storage.local.get(['kmJournal', 'kmBuyHistory'])) as {
+        kmJournal?: any[];
+        kmBuyHistory?: any[];
+      };
+      const now = Date.now();
+      const id = `${now}-${Math.random().toString(36).slice(2, 7)}`;
       const entry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        ts: Date.now(),
-        at: Date.now(),
+        id,
+        ts: now,
+        at: now,
         kind,
         type: kind,
         text,
@@ -101,7 +107,28 @@ export async function appendJournal(kind: string, text: string, details: any = n
         details
       };
       const updated = [entry, ...(Array.isArray(kmJournal) ? kmJournal : [])].slice(0, JOURNAL_MAX);
-      await chrome.storage.local.set({ kmJournal: updated });
+      const patch: Record<string, any> = { kmJournal: updated };
+      if (kind === 'buy' && !details?.dryRun) {
+        const buyEntry = {
+          id,
+          ts: now,
+          message: text,
+          ...(details && typeof details === 'object'
+            ? {
+                characterId: details.characterId,
+                name: details.name,
+                rarity: details.rarity,
+                price: details.price,
+                mode: details.mode,
+                targetResalePrice: details.targetResalePrice ?? null,
+                flipProfit: details.flipProfit ?? null,
+                refMedian: details.refMedian ?? null
+              }
+            : {})
+        };
+        patch.kmBuyHistory = [buyEntry, ...(Array.isArray(kmBuyHistory) ? kmBuyHistory : [])].slice(0, BUY_HISTORY_MAX);
+      }
+      await chrome.storage.local.set(patch);
     } catch (err) {
       console.warn('[KyaraManager] Journal write error:', err);
     }

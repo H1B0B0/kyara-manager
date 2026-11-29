@@ -15,9 +15,25 @@ export type JournalType =
   | 'afk';
 
 export interface JournalItem {
+  id?: string;
   ts: number;
   type: JournalType;
   message: string;
+  details?: Record<string, any> | null;
+}
+
+export interface BuyHistoryItem {
+  id: string;
+  ts: number;
+  message: string;
+  characterId?: number;
+  name?: string;
+  rarity?: string;
+  price?: number;
+  mode?: string;
+  targetResalePrice?: number | null;
+  flipProfit?: number | null;
+  refMedian?: number | null;
 }
 
 export interface HourlyChakraBucket {

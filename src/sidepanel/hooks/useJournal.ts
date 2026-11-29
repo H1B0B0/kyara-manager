@@ -1,20 +1,25 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { JournalItem, CumulativeStats } from '../../types/journal';
+import type { BuyHistoryItem, JournalItem, CumulativeStats } from '../../types/journal';
 import { sendCommand } from './useDashboard';
 
 export function useJournal() {
   const [journal, setJournal] = useState<JournalItem[]>([]);
+  const [buyHistory, setBuyHistory] = useState<BuyHistoryItem[]>([]);
 
   useEffect(() => {
-    chrome.storage.local.get('kmJournal').then((stored) => {
-      if (Array.isArray(stored.kmJournal)) {
-        setJournal(stored.kmJournal);
-      }
+    chrome.storage.local.get(['kmJournal', 'kmBuyHistory']).then((stored) => {
+      if (Array.isArray(stored.kmJournal)) setJournal(stored.kmJournal);
+      if (Array.isArray(stored.kmBuyHistory)) setBuyHistory(stored.kmBuyHistory);
     });
 
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area !== 'local' || !changes.kmJournal?.newValue) return;
-      setJournal(Array.isArray(changes.kmJournal.newValue) ? changes.kmJournal.newValue : []);
+      if (area !== 'local') return;
+      if (changes.kmJournal?.newValue) {
+        setJournal(Array.isArray(changes.kmJournal.newValue) ? changes.kmJournal.newValue : []);
+      }
+      if (changes.kmBuyHistory?.newValue) {
+        setBuyHistory(Array.isArray(changes.kmBuyHistory.newValue) ? changes.kmBuyHistory.newValue : []);
+      }
     };
 
     chrome.storage.onChanged.addListener(listener);
@@ -26,7 +31,12 @@ export function useJournal() {
     await chrome.storage.local.set({ kmJournal: [] });
   }, []);
 
-  return { journal, clearJournal };
+  const clearBuyHistory = useCallback(async () => {
+    setBuyHistory([]);
+    await chrome.storage.local.set({ kmBuyHistory: [] });
+  }, []);
+
+  return { journal, buyHistory, clearJournal, clearBuyHistory };
 }
 
 export const DEFAULT_CUMULATIVE_STATS: CumulativeStats = {

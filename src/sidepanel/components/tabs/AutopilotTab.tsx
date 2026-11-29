@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import type { DashboardState, AutopilotPullRecord } from '../../../types/kyara';
+import type { DashboardState, AutopilotPullRecord, Rarity } from '../../../types/kyara';
+import { RARITIES } from '../../../lib/analytics/constants';
 import type { KyaraSettings, PricingStrategy, SellMode } from '../../../types/settings';
-import type { CumulativeStats, JournalItem } from '../../../types/journal';
+import type { BuyHistoryItem, CumulativeStats, JournalItem } from '../../../types/journal';
 import { t } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
 import type { TabId } from '../Navigation';
@@ -18,10 +19,12 @@ export interface AutopilotTabProps {
   settings: KyaraSettings;
   stats: CumulativeStats;
   journal: JournalItem[];
+  buyHistory?: BuyHistoryItem[];
   bestPulls: AutopilotPullRecord[];
   onUpdateSettings: (partial: Partial<KyaraSettings>) => void;
   onResetRoi: () => void;
   onClearJournal: () => void;
+  onClearBuyHistory?: () => void;
   onClearBestPulls: () => void;
   onNavigateTab?: (tab: TabId) => void;
   onToast: (msg: string) => void;
@@ -42,8 +45,8 @@ const rhythmModes: Array<{ key: SellMode; label: string }> = [
 ];
 
 export const AutopilotTab: React.FC<AutopilotTabProps> = ({
-  dashboard, settings, stats, journal, bestPulls,
-  onUpdateSettings, onResetRoi, onClearJournal, onClearBestPulls, onNavigateTab, onToast
+  dashboard, settings, stats, journal, buyHistory = [], bestPulls,
+  onUpdateSettings, onResetRoi, onClearJournal, onClearBuyHistory, onClearBestPulls, onNavigateTab, onToast
 }) => {
   const [runningCycle, setRunningCycle] = useState(false);
   const [actingSell, setActingSell] = useState(false);
@@ -223,19 +226,39 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
                   </div>
                   <div className="mono-stat rhythm-hint">{rhythmExplanations[activeSellMode]}</div>
                 </div>
-                <div className="strategy-selector-row">
-                  <label htmlFor="sel-pricing-strat" className="strategy-selector-label">Stratégie (normal) :</label>
-                  <select
-                    id="sel-pricing-strat" value={settings.autoSellStrategy || 'recent20_median'}
-                    onChange={(e) => onUpdateSettings({ autoSellStrategy: e.target.value as PricingStrategy })}
-                    className="select select--xs" title="Stratégie de fixation des prix de vente"
-                  >
-                    <option value="recent20_median">Médiane 20 offres (Anti-krach)</option>
-                    <option value="recent20_avg">Moyenne 20 offres (Réactif)</option>
-                    <option value="quick">Vente Rapide (Undercut -1 ◆)</option>
-                    <option value="balanced">Médiane 7 jours (Historique)</option>
-                  </select>
-                </div>
+                  <div className="strategy-selector-row">
+                    <label htmlFor="sel-pricing-strat" className="strategy-selector-label">Stratégie (normal) :</label>
+                    <select
+                      id="sel-pricing-strat" value={settings.autoSellStrategy || 'recent20_median'}
+                      onChange={(e) => onUpdateSettings({ autoSellStrategy: e.target.value as PricingStrategy })}
+                      className="select select--xs" title="Stratégie de fixation des prix de vente"
+                    >
+                      <option value="recent20_median">Médiane 20 offres (Anti-krach)</option>
+                      <option value="recent20_avg">Moyenne 20 offres (Réactif)</option>
+                      <option value="quick">Vente Rapide (Undercut -1 ◆)</option>
+                      <option value="balanced">Médiane 7 jours (Historique)</option>
+                    </select>
+                  </div>
+                  <div className="rarity-checks" style={{ marginTop: '6px' }}>
+                    <span className="rarity-checks__label">Raretés vendues :</span>
+                    {(RARITIES as Rarity[]).map((r) => {
+                      const list = settings.autoSellRarities || ['C', 'U', 'R', 'E'];
+                      const checked = r === 'L' ? Boolean(settings.autoSellIncludeL) : r === 'M' ? Boolean(settings.autoSellIncludeM) : list.includes(r);
+                      return (
+                        <label key={r} className="chip-check" title={`Inclure [${r}] dans la vente auto`}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const next = e.target.checked ? [...new Set([...list, r])] : list.filter((x) => x !== r);
+                              onUpdateSettings({ autoSellRarities: next });
+                            }}
+                          />
+                          <span>{r}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
               </div>
               <div className="module-card__footer">
                 <span className="mono-stat">{t('copiesCount', { n: sellCount })} · +{sellNet} ◆ net</span>
@@ -382,7 +405,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
           <RoiDashboardCard stats={stats} onResetRoi={onResetRoi} />
 
           <BestPullsShowcase pulls={bestPulls} onClear={onClearBestPulls} />
-          <AutopilotJournal journal={journal} onClear={onClearJournal} />
+          <AutopilotJournal journal={journal} buyHistory={buyHistory} onClear={onClearJournal} onClearBuys={onClearBuyHistory} />
         </div>
       </div>
     </section>

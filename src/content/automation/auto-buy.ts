@@ -319,7 +319,8 @@ export async function executeAutoBuy(
           'buy',
           `[SIMULATION] Achèterait ${deal.name} [${deal.rarity}] à ${freshPrice} ◆ (${
             shouldBuyWish ? 'Envie de collection' : shouldBuyFlip ? `Flip net +${deal.flipProfit} ◆` : isRenaissanceBuy ? `Renaissance [${deal.rarity}]` : 'Carte manquante'
-          })`
+          })`,
+          { dryRun: true, characterId: deal.characterId, name: deal.name, rarity: deal.rarity, price: freshPrice }
         );
         continue;
       }
@@ -346,7 +347,16 @@ export async function executeAutoBuy(
           : isRenaissanceBuy
             ? `Renaissance [${deal.rarity}] (médiane ${deal.refMedian ?? '?'} ◆)`
             : `Nouvelle carte pour la collection (médiane ${deal.refMedian ?? '?'} ◆)`;
-      await appendJournal('buy', `Achat auto : ${deal.name} [${deal.rarity}] pour ${freshPrice} ◆ · ${reasonTag}`);
+      await appendJournal('buy', `Achat auto : ${deal.name} [${deal.rarity}] pour ${freshPrice} ◆ · ${reasonTag}`, {
+        characterId: deal.characterId,
+        name: deal.name,
+        rarity: deal.rarity,
+        price: freshPrice,
+        mode: shouldBuyWish ? 'wishlist' : shouldBuyFlip ? 'flip' : isRenaissanceBuy ? 'renaissance' : 'missing',
+        targetResalePrice: deal.targetResalePrice ?? null,
+        flipProfit: deal.flipProfit ?? null,
+        refMedian: deal.refMedian ?? null
+      });
       notifyDesktop(
         shouldBuyWish ? 'Carte de vos envies achetée !' : 'Bon plan acheté !',
         `${deal.name} [${deal.rarity}] achetée à ${freshPrice} ◆ (${reasonTag})`,

@@ -36,6 +36,7 @@ export function hydrateInlineListingPrices(combined: any[], now = Date.now()): S
       item?.prices && typeof item.prices === 'object' && !Array.isArray(item.prices)
         ? item.prices
         : null;
+    const inlineM24 = pickNum(false, pricesObj?.median24h, pricesObj?.median1d, item?.median24h);
     const inlineM7 = pickNum(false, pricesObj?.median7d, item?.median7d, item?.character?.median7d);
     const inlineM30 = pickNum(false, pricesObj?.median30d, item?.median30d, item?.character?.median30d);
     const inlineLast = pickNum(false, pricesObj?.lastPrice, item?.lastPrice, item?.character?.lastPrice);
@@ -53,6 +54,7 @@ export function hydrateInlineListingPrices(combined: any[], now = Date.now()): S
       const hasFreshInlineTs = Boolean(pricesObj) || inlineM7 !== null || inlineM30 !== null;
       runtimeCache.collectionPrices.set(charId, {
         ...cached,
+        median24h: inlineM24 ?? (cachedFresh ? (cached?.median24h ?? null) : null),
         median7d: inlineM7 ?? (cachedFresh && isPositiveCached ? cached!.median7d : null),
         median30d: inlineM30 ?? (cachedFresh ? (cached?.median30d ?? null) : null),
         lastPrice: inlineLast ?? (cachedFresh ? (cached?.lastPrice ?? null) : null),
@@ -128,15 +130,16 @@ export async function scanMarketDealsInternal(
     }
   }
 
-  const pages = await Promise.all(
-    queries.map(async (q) => {
-      try {
-        return (await kyaraApi(q, { auth: true })) || { items: [] };
-      } catch {
-        return { items: [] };
-      }
-    })
-  );
+  const scanConc = state.currentSettings.multiAccountSafeMode ? 2 : 4;
+  const pageResults = await mapLimit(queries, scanConc, async (q) => {
+    if ((state.apiCooldownUntil || 0) > Date.now()) return { items: [] };
+    try {
+      return (await kyaraApi(q, { auth: true })) || { items: [] };
+    } catch {
+      return { items: [] };
+    }
+  });
+  const pages = pageResults.map((r) => (r.status === 'fulfilled' ? r.value : { items: [] }));
 
   const seen = new Set<string>();
   const combined: any[] = [];
@@ -222,8 +225,9 @@ export async function scanMarketDealsInternal(
       }
     }
   }
-  if (stillMissingSet.size > 0) {
-    await mapLimit(Array.from(stillMissingSet), 6, async (cid) => {
+  if (stillMissingSet.size > 0 && (state.apiCooldownUntil || 0) <= Date.now()) {
+    await mapLimit(Array.from(stillMissingSet), state.currentSettings.multiAccountSafeMode ? 2 : 4, async (cid) => {
+      if ((state.apiCooldownUntil || 0) > Date.now()) return;
       let res: any = null;
       try {
         res = await kyaraApi(`/market/prices/${cid}`, { auth: false });
@@ -233,15 +237,19 @@ export async function scanMarketDealsInternal(
       if (!res || typeof res !== 'object') return;
       const fetchedAt = Date.now();
       const existing = runtimeCache.collectionPrices.get(cid);
+      const validM24 = pickNum(false, res.median24h, res.median1d);
       const m7 = Number(res.median7d);
       const m30 = Number(res.median30d);
       const validM7 = Number.isFinite(m7) && m7 > 0 ? m7 : null;
       const validM30 = Number.isFinite(m30) && m30 > 0 ? m30 : null;
-      if (validM7 || validM30) {
+      const validLast = pickNum(false, res.lastPrice);
+      if (validM7 || validM30 || validM24) {
         runtimeCache.collectionPrices.set(cid, {
           ...existing,
+          median24h: validM24 ?? existing?.median24h ?? null,
           median7d: validM7,
           median30d: validM30,
+          lastPrice: validLast ?? existing?.lastPrice ?? null,
           sales7d: res.sales7d != null && Number.isFinite(Number(res.sales7d)) ? Number(res.sales7d) : 0,
           sales30d: res.sales30d != null && Number.isFinite(Number(res.sales30d)) ? Number(res.sales30d) : null,
           at: fetchedAt,
@@ -267,9 +275,25 @@ export async function scanMarketDealsInternal(
     ? { ...state.currentSettings, renaissanceTargetRarities: options.focusRarities }
     : state.currentSettings;
 
+  const pricesByChar = new Map<number, number[]>();
+  for (const item of combined) {
+    const cid = Number(item.character?.id ?? item.characterId);
+    const p = item.type === 'fixed' ? Number(item.price) : Number(item.buyoutPrice);
+    if (Number.isFinite(cid) && cid > 0 && Number.isFinite(p) && p > 0) {
+      const list = pricesByChar.get(cid) || [];
+      list.push(p);
+      if (list.length > 2) list.sort((a, b) => a - b).length = 2;
+      pricesByChar.set(cid, list);
+    }
+  }
+
   for (const item of combined) {
     const charId = Number(item.character?.id ?? item.characterId);
-    const deal: any = evaluateDeal(item, runtimeCache.collectionPrices.get(charId) || {}, ownedSet, evalSettings);
+    const cachedStats = runtimeCache.collectionPrices.get(charId) || {};
+    const p = item.type === 'fixed' ? Number(item.price) : Number(item.buyoutPrice);
+    const topPrices = pricesByChar.get(charId) || [];
+    const competingLowestFixed = topPrices.find((v) => v > p) ?? (topPrices[0] === p && topPrices.length > 1 ? topPrices[1] : undefined);
+    const deal: any = evaluateDeal(item, competingLowestFixed ? { ...cachedStats, competingLowestFixed } : cachedStats, ownedSet, evalSettings);
     if (!deal) continue;
 
     // Croisement Wishlist (Mes envies)

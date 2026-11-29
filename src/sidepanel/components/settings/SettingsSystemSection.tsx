@@ -39,6 +39,15 @@ export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
           <span>Notifications bureau (snipes marché, ventes confirmées, tirages L/M)</span>
         </label>
 
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={Boolean(form.multiAccountSafeMode)}
+            onChange={(e) => onChange('multiAccountSafeMode', e.target.checked)}
+          />
+          <span>Mode Multi-comptes / Anti Rate-Limit (réduit la concurrence réseau pour 2+ comptes sur une même IP)</span>
+        </label>
+
         <div className="field-row">
           <label htmlFor="km-set-loop" className="form-label">Intervalle du cycle auto (sec)</label>
           <input

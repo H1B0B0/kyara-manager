@@ -76,8 +76,10 @@ export interface KyaraSettings {
   autoBuyMinFlipProfit?: number;
   autoBuyMinSales7d?: number;
   autoBuyMaxUnitPrice?: number;
+  autoSellRarities?: Rarity[];
   autoSellIncludeL?: boolean;
   autoSellIncludeM?: boolean;
+  multiAccountSafeMode?: boolean;
   autoClaimMissionsEnabled: boolean;
   autoClaimMissions?: boolean;
   autoGamesEnabled?: boolean;
@@ -142,8 +144,10 @@ export const DEFAULT_SETTINGS: KyaraSettings = {
   autoBuyFlipEnabled: false,
   autoBuyMissingEnabled: false,
   autoBuyMinChakraReserve: 200,
+  autoSellRarities: ['C', 'U', 'R', 'E'],
   autoSellIncludeL: false,
   autoSellIncludeM: false,
+  multiAccountSafeMode: false,
   autoClaimMissionsEnabled: true,
   autoClaimMissions: true,
   autoGamesEnabled: true,
@@ -240,8 +244,19 @@ export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettin
   settings.batchBuyDefaultMaxPrice = mergedMaxPrices;
   settings.autoOpenGoldenSniper = raw.autoOpenGoldenSniper !== false;
   settings.autoOpenUseBonusPacks = Boolean(raw.autoOpenUseBonusPacks ?? false);
-  settings.autoSellIncludeL = Boolean(raw.autoSellIncludeL ?? false);
-  settings.autoSellIncludeM = Boolean(raw.autoSellIncludeM ?? false);
+  const rawSellRarities: Rarity[] = Array.isArray(raw.autoSellRarities)
+    ? Array.from(new Set(raw.autoSellRarities.filter((r): r is Rarity => VALID_RARITIES.includes(r))))
+    : ['C', 'U', 'R', 'E'];
+  const sellSet = new Set<Rarity>(rawSellRarities);
+  if (raw.autoSellIncludeL === true) sellSet.add('L');
+  else if (raw.autoSellIncludeL === false && !Array.isArray(raw.autoSellRarities)) sellSet.delete('L');
+  else if (raw.autoSellIncludeL === false) sellSet.delete('L');
+  if (raw.autoSellIncludeM === true) sellSet.add('M');
+  else if (raw.autoSellIncludeM === false) sellSet.delete('M');
+  settings.autoSellRarities = VALID_RARITIES.filter((r) => sellSet.has(r));
+  settings.autoSellIncludeL = settings.autoSellRarities.includes('L');
+  settings.autoSellIncludeM = settings.autoSellRarities.includes('M');
+  settings.multiAccountSafeMode = Boolean(raw.multiAccountSafeMode ?? false);
   settings.autoGamesEnabled = raw.autoGamesEnabled !== false;
   settings.autoGamesDailyEnabled = raw.autoGamesDailyEnabled !== false;
   settings.autoGamesSolverOverlay = raw.autoGamesSolverOverlay !== false;
@@ -286,5 +301,48 @@ export function mergeSettings(current: Partial<KyaraSettings>, patch: Partial<Ky
     if (patch[canonical] !== undefined) (synced as any)[legacy] = patch[canonical];
     else if (patch[legacy] !== undefined) (synced as any)[canonical] = patch[legacy];
   }
+  if (Array.isArray(patch.autoSellRarities)) {
+    const clean = Array.from(new Set(patch.autoSellRarities.filter((r): r is Rarity => VALID_RARITIES.includes(r))));
+    synced.autoSellRarities = clean;
+    synced.autoSellIncludeL = clean.includes('L');
+    synced.autoSellIncludeM = clean.includes('M');
+  } else if (patch.autoSellIncludeL !== undefined || patch.autoSellIncludeM !== undefined) {
+    const base: Rarity[] = Array.isArray(current.autoSellRarities)
+      ? [...current.autoSellRarities]
+      : ['C', 'U', 'R', 'E'];
+    const next = new Set<Rarity>(base);
+    if (patch.autoSellIncludeL === true) next.add('L');
+    else if (patch.autoSellIncludeL === false) next.delete('L');
+    if (patch.autoSellIncludeM === true) next.add('M');
+    else if (patch.autoSellIncludeM === false) next.delete('M');
+    synced.autoSellRarities = VALID_RARITIES.filter((r) => next.has(r));
+  }
   return normalizeSettings({ ...current, ...synced });
+}
+
+/** Returns true if a duplicate of `rarity` is permitted to be auto-sold under `settings`. */
+export function isRarityAllowedForAutoSell(
+  rarity: Rarity,
+  settings?: Partial<KyaraSettings>
+): boolean {
+  if (rarity === 'L') {
+    return (
+      settings?.autoSellIncludeL === true ||
+      (settings?.autoSellIncludeL !== false &&
+        Array.isArray(settings?.autoSellRarities) &&
+        settings.autoSellRarities.includes('L'))
+    );
+  }
+  if (rarity === 'M') {
+    return (
+      settings?.autoSellIncludeM === true ||
+      (settings?.autoSellIncludeM !== false &&
+        Array.isArray(settings?.autoSellRarities) &&
+        settings.autoSellRarities.includes('M'))
+    );
+  }
+  if (Array.isArray(settings?.autoSellRarities)) {
+    return settings.autoSellRarities.includes(rarity);
+  }
+  return true;
 }

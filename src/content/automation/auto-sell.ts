@@ -5,7 +5,8 @@ import { appendJournal } from '../journal';
 import { evaluateDuplicate } from '../../lib/analytics/duplicates';
 import { DEFAULT_RECYCLE_VALUES } from '../../lib/analytics/constants';
 import { createLimiter } from '../../lib/concurrency';
-import type { SellMode } from '../../types/settings';
+import type { Rarity } from '../../types/kyara';
+import { isRarityAllowedForAutoSell, type SellMode } from '../../types/settings';
 import { isInterrupted, loadCardLedger, type CardLedger } from '../safety';
 import { fetchLiveStats } from './sell-live';
 import { recycleCopies } from './auto-recycle';
@@ -111,8 +112,7 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
   const eligible = (d: any) =>
     !d.pinned &&
     d.spare > 0 &&
-    (d.rarity !== 'L' || Boolean(settings.autoSellIncludeL)) &&
-    (d.rarity !== 'M' || Boolean(settings.autoSellIncludeM)) &&
+    isRarityAllowedForAutoSell((d.rarity || 'C') as Rarity, settings) &&
     Boolean(
       d.canAutoSell ||
         (d.canAutoRecycle &&

@@ -50,9 +50,15 @@ export function evaluateDeal(
     }
     return null;
   };
+  const median24h = pickPositive(marketStats?.median24h, marketStats?.median1d, listing.prices?.median24h, listing.prices?.median1d, listing.median24h);
   const median7d = pickPositive(marketStats?.median7d, listing.prices?.median7d, listing.median7d, char.median7d);
   const median30d = pickPositive(marketStats?.median30d, listing.prices?.median30d, listing.median30d, char.median30d);
-  const refMedian = median7d ?? median30d ?? null;
+  const lastPrice = pickPositive(marketStats?.lastPrice, listing.prices?.lastPrice, listing.lastPrice, char.lastPrice);
+  const competingRaw = pickPositive(
+    marketStats?.competingLowestFixed,
+    marketStats?.secondLowestFixed
+  );
+  const refMedian = median7d ?? median30d ?? median24h ?? lastPrice ?? null;
   const rawSales = marketStats?.sales7d ?? listing.prices?.sales7d ?? listing.sales7d ?? char.sales7d;
   const sales7d = Number.isFinite(Number(rawSales)) && Number(rawSales) >= 0 ? Number(rawSales) : 0;
 
@@ -79,8 +85,26 @@ export function evaluateDeal(
     };
   }
 
+  // Conservative resale estimation: anchor on the lowest fresh market signal (never exceed today's
+  // median/last sale or live competition) and apply a bearish-trend 48h haircut when prices decline.
+  let anchorPrice = refMedian;
+  if (median24h && median24h < anchorPrice) anchorPrice = median24h;
+  if (lastPrice && lastPrice < anchorPrice) anchorPrice = lastPrice;
+  if (competingRaw && competingRaw > buyPrice && competingRaw - 1 < anchorPrice) {
+    anchorPrice = competingRaw - 1;
+  }
+
+  const drop7vs30 = median7d && median30d && median7d < median30d ? (median30d - median7d) / median30d : 0;
+  const dropRecentVs7 = median7d && anchorPrice < median7d ? (median7d - anchorPrice) / median7d : 0;
+  const bearishHaircut = Math.min(0.15, Math.max(drop7vs30, dropRecentVs7) * 0.6);
+  const resaleMultiplier = Math.max(0.75, 0.93 - bearishHaircut);
+
+  let rawTarget = Math.floor(anchorPrice * resaleMultiplier);
+  if (competingRaw && competingRaw > buyPrice + 1) {
+    rawTarget = Math.min(rawTarget, competingRaw - 1);
+  }
   const discountPct = Math.round(((refMedian - buyPrice) / refMedian) * 100);
-  const targetResalePrice = Math.max(buyPrice + 1, Math.round(refMedian * 0.98));
+  const targetResalePrice = Math.max(buyPrice + 1, rawTarget);
   const netResale = computeNetProceeds(targetResalePrice);
   const flipProfit = netResale - buyPrice;
   const roiPct = Math.round((flipProfit / buyPrice) * 100);
