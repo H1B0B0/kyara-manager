@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, Sparkles, Package, Gamepad2, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Coins, Sparkles, Package, Gamepad2, Flame, Store } from 'lucide-react';
 import type { AccountMode, AccountSnapshot } from '../shared/types';
+import { aggregateMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
+import { AccountCard } from './AccountCard';
 
 interface Props {
   accounts: AccountSnapshot[];
@@ -33,22 +35,7 @@ export const SilentDashboard: React.FC<Props> = ({
     return accounts;
   }, [accounts, scope, selectedAccountId]);
 
-  const totals = useMemo(() => {
-    let chakra = 0;
-    let generated = 0;
-    let sold = 0;
-    let boosters = 0;
-    let tickets = 0;
-    for (const s of scoped) {
-      chakra += Number(s.dashboard?.me?.chakra || 0);
-      const stats = s.cumulativeStats || s.dashboard?.cumulativeStats || {};
-      generated += Number(stats.chakraFromSales || 0) + Number(stats.chakraFromRecycle || 0);
-      sold += Number(stats.cardsSold || 0);
-      boosters += Number(s.dashboard?.me?.freeBoosters || 0);
-      tickets += Number(s.dashboard?.arcade?.balance || 0);
-    }
-    return { chakra, generated, sold, boosters, tickets };
-  }, [scoped]);
+  const totals = useMemo(() => aggregateMetrics(scoped), [scoped]);
 
   const bestPulls = useMemo(() => {
     const merged: Array<any & { accountName: string }> = [];
@@ -91,28 +78,71 @@ export const SilentDashboard: React.FC<Props> = ({
             Compte sélectionné uniquement
           </button>
         </div>
+        <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+          {totals.syncedCount}/{scoped.length} compte(s) synchronisé(s)
+        </span>
       </div>
 
       <div className="kpi-grid">
         <div className="kpi-card">
           <span className="kpi-card__label"><Coins size={12} /> Chakra total</span>
-          <span className="kpi-card__value" style={{ color: 'var(--gold)' }}>{totals.chakra.toLocaleString('fr-FR')} ◆</span>
-          <span className="kpi-card__sub">Soldes cumulés en direct</span>
+          <span className="kpi-card__value" style={{ color: 'var(--gold)' }}>{totals.totalChakra.toLocaleString('fr-FR')} ◆</span>
+          <span className="kpi-card__sub">
+            {totals.totalChakraHeld > 0 ? `+${totals.totalChakraHeld.toLocaleString('fr-FR')} ◆ en vente` : 'Soldes cumulés en direct'}
+          </span>
         </div>
+
         <div className="kpi-card">
           <span className="kpi-card__label"><Sparkles size={12} /> Chakra générés (ROI)</span>
-          <span className="kpi-card__value" style={{ color: 'var(--green)' }}>+{totals.generated.toLocaleString('fr-FR')} ◆</span>
-          <span className="kpi-card__sub">{totals.sold} carte(s) vendue(s)</span>
+          <span className="kpi-card__value" style={{ color: 'var(--green)' }}>+{totals.totalGenerated.toLocaleString('fr-FR')} ◆</span>
+          <span className="kpi-card__sub">{totals.totalSold} vente(s) · {totals.totalRecycled} recyclage(s)</span>
         </div>
+
         <div className="kpi-card">
           <span className="kpi-card__label"><Package size={12} /> Boosters gratuits prêts</span>
-          <span className="kpi-card__value" style={{ color: 'var(--cyan)' }}>{totals.boosters}</span>
-          <span className="kpi-card__sub">Désactivable par compte ci-dessous</span>
+          <span className="kpi-card__value" style={{ color: totals.goldenReadyAccounts > 0 ? 'var(--gold)' : 'var(--cyan)' }}>
+            {totals.syncedCount > 0 ? `${totals.totalFreePacks} / ${totals.totalFreeMax}` : '—'}
+            {totals.totalBonusPacks > 0 ? ` +${totals.totalBonusPacks}` : ''}
+          </span>
+          <span className="kpi-card__sub">
+            {totals.goldenReadyAccounts > 0
+              ? `${totals.goldenReadyAccounts} pack(s) doré(s) prêt(s) !`
+              : 'Désactivable par compte ci-dessous'}
+          </span>
         </div>
+
         <div className="kpi-card">
-          <span className="kpi-card__label"><Gamepad2 size={12} /> Tickets Salle de Jeux</span>
-          <span className="kpi-card__value" style={{ color: 'var(--purple)' }}>{totals.tickets}</span>
-          <span className="kpi-card__sub">Farm silencieux sans mise en veille</span>
+          <span className="kpi-card__label"><Flame size={12} /> Pitié Mythique max</span>
+          <span className="kpi-card__value" style={{ color: totals.pityNearAccounts > 0 ? 'var(--gold)' : '#d8b4fe' }}>
+            {totals.syncedCount > 0 ? `${totals.maxPity} / ${MYTHIC_PITY_CAP}` : '—'}
+          </span>
+          <span className="kpi-card__sub">
+            {totals.closestPityAccountName
+              ? `${totals.closestPityAccountName} · reste ${totals.maxPityRemaining}`
+              : 'En attente de synchro'}
+          </span>
+          <div className="pity-bar" aria-hidden="true">
+            <div className={`pity-bar__fill ${totals.pityNearAccounts > 0 ? 'is-near' : ''}`} style={{ width: `${totals.maxPityPct}%` }} />
+          </div>
+        </div>
+
+        <div className="kpi-card">
+          <span className="kpi-card__label"><Store size={12} /> Marché & Doublons</span>
+          <span className="kpi-card__value">{totals.syncedCount > 0 ? `${totals.totalListingsUsed} / ${totals.totalListingsMax}` : '—'}</span>
+          <span className="kpi-card__sub">
+            {totals.totalSellableCount > 0
+              ? `${totals.totalSellableCount} vendables (+${totals.totalSellableNet} ◆) · ${totals.totalDealsCount} deal(s)`
+              : `${totals.totalDealsCount} deal(s) repéré(s)`}
+          </span>
+        </div>
+
+        <div className="kpi-card">
+          <span className="kpi-card__label"><Gamepad2 size={12} /> Tickets & Missions</span>
+          <span className="kpi-card__value" style={{ color: 'var(--purple)' }}>{totals.totalTickets}</span>
+          <span className="kpi-card__sub">
+            Jour {totals.totalTicketsToday}/{totals.totalTicketsDayCap || 60}
+            {totals.totalClaimableMissions > 0 ? ` · ${totals.totalClaimableMissions} mission(s)` : ' · Anti-veille actif'}
+          </span>
         </div>
       </div>
 
@@ -120,120 +150,21 @@ export const SilentDashboard: React.FC<Props> = ({
         <div className="panel__head">
           <h2 className="panel__title">Pilotes multi-comptes (Mode Silencieux)</h2>
           <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-            Chaque compte a sa session isolée + ses réglages indépendants (ex. couper Boosters Auto pour ouvrir à la main).
+            Chaque compte a sa session isolée, sa jauge de Pitié Mythique et ses réglages indépendants.
           </span>
         </div>
         <div className="accounts-grid">
-          {accounts.map((snap) => {
-            const { account, settings, dashboard } = snap;
-            const me = dashboard?.me || {};
-            const arcade = dashboard?.arcade || {};
-            const stats = snap.cumulativeStats || {};
-            const gen = Number(stats.chakraFromSales || 0) + Number(stats.chakraFromRecycle || 0);
-            const isSelected = account.id === selectedAccountId;
-
-            return (
-              <div
-                key={account.id}
-                className="acc-card"
-                style={{ borderColor: isSelected ? 'rgba(255,77,46,0.45)' : undefined }}
-                onClick={() => onSelectAccount(account.id)}
-              >
-                <div className="acc-item__row">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                    <span className={`status-dot ${snap.needsLogin ? 'login' : settings.masterEnabled ? 'on' : ''}`} />
-                    <span className="acc-item__name">{account.name}</span>
-                    {me.username && <span className="tag">{me.username}</span>}
-                  </div>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    <button
-                      className="btn btn--sm"
-                      title="Actualiser le snapshot"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSendCommand(account.id, { type: 'km:cmd:refresh' });
-                      }}
-                    >
-                      <RefreshCw size={11} />
-                    </button>
-                    <button
-                      className="btn btn--sm btn--primary"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectAccount(account.id);
-                        onChangeMode(account.id, 'hybrid');
-                      }}
-                    >
-                      <ExternalLink size={11} /> {snap.needsLogin ? 'Se connecter' : 'Hybride'}
-                    </button>
-                    <button
-                      className="btn btn--sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectAccount(account.id);
-                        onChangeMode(account.id, 'manual');
-                      }}
-                    >
-                      Manuel
-                    </button>
-                  </div>
-                </div>
-
-                {snap.needsLogin && (
-                  <div className="pill pill--warn" style={{ justifyContent: 'space-between' }}>
-                    <span><ShieldAlert size={12} /> Session Kyara non connectée</span>
-                    <button
-                      className="btn btn--sm btn--primary"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectAccount(account.id);
-                        onChangeMode(account.id, 'hybrid');
-                      }}
-                    >
-                      Ouvrir la connexion
-                    </button>
-                  </div>
-                )}
-
-                <div className="acc-card__stats">
-                  <div className="stat-mini">Chakra<b>{me.chakra ?? '—'} ◆</b></div>
-                  <div className="stat-mini">Généré<b>+{gen} ◆</b></div>
-                  <div className="stat-mini">Boosters<b>{me.freeBoosters ?? '—'} / {me.goldenCounter ?? '—'}✦</b></div>
-                  <div className="stat-mini">Tickets<b>{arcade.today ?? 0}/{arcade.dayCap ?? 60}</b></div>
-                </div>
-
-                <div className="toggles-grid" onClick={(e) => e.stopPropagation()}>
-                  {[
-                    { key: 'masterEnabled', label: 'Autopilot', val: Boolean(settings.masterEnabled) },
-                    { key: 'autoBoosterEnabled', label: 'Boosters Auto', val: Boolean(settings.autoBoosterEnabled ?? true) },
-                    { key: 'autoSellEnabled', label: 'Vente Auto', val: Boolean(settings.autoSellEnabled ?? true) },
-                    { key: 'autoMarketEnabled', label: 'Achats Flips', val: Boolean(settings.autoMarketEnabled) },
-                    { key: 'autoGamesEnabled', label: 'Salle de Jeux', val: Boolean(settings.autoGamesEnabled ?? true) },
-                    { key: 'dryRun', label: 'Simulation (Dry-Run)', val: Boolean(settings.dryRun) }
-                  ].map((item) => (
-                    <button
-                      key={item.key}
-                      className={`toggle-btn ${item.val ? 'is-on' : ''}`}
-                      onClick={() => onPatchSettings(account.id, { [item.key]: !item.val })}
-                    >
-                      <span>{item.label}</span>
-                      <b>{item.val ? 'ON' : 'OFF'}</b>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="acc-item__meta" onClick={(e) => e.stopPropagation()}>
-                  <span>{snap.gamesTabOpen ? '🎮 Salle de Jeux active en arrière-plan' : 'Salle en veille'}</span>
-                  <button
-                    className="btn btn--sm"
-                    onClick={() => onSendCommand(account.id, { type: 'km:cmd:run-games-farm', manual: true })}
-                  >
-                    Farmer la Salle
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+          {accounts.map((snap) => (
+            <AccountCard
+              key={snap.account.id}
+              snap={snap}
+              isSelected={snap.account.id === selectedAccountId}
+              onSelect={onSelectAccount}
+              onChangeMode={onChangeMode}
+              onPatchSettings={onPatchSettings}
+              onSendCommand={onSendCommand}
+            />
+          ))}
         </div>
       </section>
 

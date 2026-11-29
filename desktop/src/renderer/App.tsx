@@ -3,6 +3,7 @@ import { Moon, Plus, Trash2, Download, Pause, Play, RefreshCw, Pencil } from 'lu
 import type { AccountMode, DesktopStatePayload, ViewportBounds } from '../shared/types';
 import { SilentDashboard } from './SilentDashboard';
 import { HybridViewport } from './HybridViewport';
+import { extractAccountMetrics } from './dashboard-metrics';
 
 declare global {
   interface Window {
@@ -176,8 +177,24 @@ export const App: React.FC = () => {
                     <span className={`tag tag--${account.mode}`}>
                       {account.mode === 'silent' ? 'Silencieux' : account.mode === 'hybrid' ? 'Hybride' : 'Manuel'}
                     </span>
-                    <span>{snap.needsLogin ? 'À connecter' : dashboard?.me?.chakra !== undefined ? `${dashboard.me.chakra} ◆` : 'Chargement…'}</span>
+                    <span>
+                      {snap.needsLogin
+                        ? 'À connecter'
+                        : dashboard?.me?.chakra !== undefined
+                          ? `${dashboard.me.chakra} ◆`
+                          : 'Chargement…'}
+                    </span>
                   </div>
+                  {(() => {
+                    const m = extractAccountMetrics(snap);
+                    if (!m.synced) return null;
+                    return (
+                      <div className="acc-item__meta" style={{ fontSize: 10.5 }}>
+                        <span>札 {m.freePacks}/{m.freePacksMax}{m.bonusPacks > 0 ? `+${m.bonusPacks}` : ''}</span>
+                        <span style={{ color: m.isPityNear ? 'var(--gold)' : '#d8b4fe' }}>神 {m.pity}/250</span>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
