@@ -7,6 +7,7 @@ import { AccountViewsManager } from './account-views';
 import { ChromeBridge } from './chrome-bridge';
 import { PowerAndTrayManager } from './power-and-tray';
 import { SharedMarketHub } from './shared-market-hub';
+import { DiscordDropNotifier } from './discord-webhook';
 import { DesktopUpdater } from './updater';
 import type { AccountMode, AccountSnapshot, DesktopStatePayload, ViewportBounds } from '../shared/types';
 
@@ -68,7 +69,14 @@ async function boot(): Promise<void> {
   const store = new AccountStore(app.getPath('userData'));
   const bridge = new ChromeBridge(store);
   const sharedHub = new SharedMarketHub(store);
+  const discordNotifier = new DiscordDropNotifier(store);
   const powerTray = new PowerAndTrayManager();
+
+  store.onStorageChanged((accountId, area, changes) => {
+    if (area === 'local' && Array.isArray(changes.kmBestPulls?.newValue)) {
+      void discordNotifier.handleBestPullsChange(accountId, changes.kmBestPulls.newValue);
+    }
+  });
 
   let stateTimer: NodeJS.Timeout | null = null;
   const views = new AccountViewsManager(
@@ -277,6 +285,7 @@ async function boot(): Promise<void> {
       void shell.openExternal(url);
     }
   });
+  ipcMain.handle('km:desktop:test-discord', (_e, patch) => discordNotifier.sendTestDrop(patch));
 
   const iconFile = fs.existsSync(path.join(desktopRoot, 'resources', 'icon.png'))
     ? path.join(desktopRoot, 'resources', 'icon.png')

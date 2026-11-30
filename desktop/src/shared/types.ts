@@ -25,11 +25,29 @@ export interface AccountSnapshot {
   lastError?: string | null;
 }
 
+export type DiscordDeliveryMode = 'webhook' | 'relay';
+
+export interface DiscordConfig {
+  enabled: boolean;
+  mode: DiscordDeliveryMode;
+  webhookUrl: string;
+  relayUrl: string;
+  relayMemberKey: string;
+  displayName: string;
+  mentionUserId: string;
+  botUsername: string;
+  rarities: string[];
+  onlyNewCards: boolean;
+  largeImage: boolean;
+  template: string;
+}
+
 export interface DesktopConfig {
   preventSleep: boolean;
   minimizeToTray: boolean;
   autoInstallUpdates: boolean;
   selectedAccountId: string | null;
+  discord?: DiscordConfig;
 }
 
 export interface UpdaterStatus {

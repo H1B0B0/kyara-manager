@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { DEFAULT_DISCORD_CONFIG, normalizeDiscordConfig } from './discord-webhook';
 import type { AccountMode, DesktopConfig, KyaraAccount } from '../shared/types';
 
 export type StorageArea = 'local' | 'session';
@@ -11,7 +12,8 @@ const DEFAULT_CONFIG: DesktopConfig = {
   preventSleep: true,
   minimizeToTray: true,
   autoInstallUpdates: true,
-  selectedAccountId: null
+  selectedAccountId: null,
+  discord: DEFAULT_DISCORD_CONFIG
 };
 
 function safeReadJson<T>(filePath: string, fallback: T): T {
@@ -54,7 +56,11 @@ export class AccountStore {
       ? rawAccounts.filter((a) => a && typeof a.id === 'string')
       : [this.makeDefaultAccount('Compte 1')];
     const rawCfg = safeReadJson<Partial<DesktopConfig>>(this.configFile, {});
-    this.config = { ...DEFAULT_CONFIG, ...rawCfg };
+    this.config = {
+      ...DEFAULT_CONFIG,
+      ...rawCfg,
+      discord: normalizeDiscordConfig(rawCfg.discord)
+    };
     if (!this.config.selectedAccountId || !this.accounts.some((a) => a.id === this.config.selectedAccountId)) {
       this.config.selectedAccountId = this.accounts[0].id;
     }
@@ -132,16 +138,19 @@ export class AccountStore {
   }
 
   getConfig(): DesktopConfig {
-    return { ...this.config };
+    return { ...this.config, discord: normalizeDiscordConfig(this.config.discord) };
   }
 
   updateConfig(patch: Partial<DesktopConfig>): DesktopConfig {
-    this.config = { ...this.config, ...patch };
+    const nextDiscord = patch.discord
+      ? normalizeDiscordConfig({ ...this.config.discord, ...patch.discord })
+      : normalizeDiscordConfig(this.config.discord);
+    this.config = { ...this.config, ...patch, discord: nextDiscord };
     if (this.config.selectedAccountId && !this.accounts.some((a) => a.id === this.config.selectedAccountId)) {
       this.config.selectedAccountId = this.accounts[0]?.id ?? null;
     }
     atomicWriteJson(this.configFile, this.config);
-    return { ...this.config };
+    return this.getConfig();
   }
 
   private getAreaMap(accountId: string, area: StorageArea): Record<string, any> {

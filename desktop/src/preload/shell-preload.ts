@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AccountMode, DesktopConfig, DesktopStatePayload, UpdaterStatus, ViewportBounds } from '../shared/types';
+import type { AccountMode, DesktopConfig, DesktopStatePayload, DiscordConfig, UpdaterStatus, ViewportBounds } from '../shared/types';
 
 export const kyaraDesktopApi = {
   getState: (): Promise<DesktopStatePayload> => ipcRenderer.invoke('km:desktop:get-state'),
@@ -25,6 +25,8 @@ export const kyaraDesktopApi = {
   installUpdateNow: (opts?: { force?: boolean }): Promise<boolean> =>
     ipcRenderer.invoke('km:desktop:install-update', opts),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('km:desktop:open-external', url),
+  testDiscordWebhook: (config?: Partial<DiscordConfig>): Promise<{ ok: boolean; message: string }> =>
+    ipcRenderer.invoke('km:desktop:test-discord', config),
   onStateChanged: (cb: (payload: DesktopStatePayload) => void) => {
     const fn = (_ev: any, payload: DesktopStatePayload) => cb(payload);
     ipcRenderer.on('km:desktop:state', fn);

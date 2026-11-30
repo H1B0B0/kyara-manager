@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Moon, Plus, Trash2, Pause, Play, Pencil } from 'lucide-react';
-import type { AccountMode, DesktopStatePayload, UpdaterStatus, ViewportBounds } from '../shared/types';
+import { Moon, Plus, Trash2, Pause, Play, Pencil, MessageSquareHeart } from 'lucide-react';
+import type { AccountMode, DesktopStatePayload, DiscordConfig, UpdaterStatus, ViewportBounds } from '../shared/types';
 import { SilentDashboard } from './SilentDashboard';
 import { HybridViewport } from './HybridViewport';
 import { extractAccountMetrics } from './dashboard-metrics';
 import { UpdateOverlay, UpdateTopbarPill } from './UpdateOverlay';
+import { DiscordModal } from './DiscordModal';
 
 const RELEASES_FALLBACK_URL = 'https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest';
 
@@ -27,6 +28,7 @@ declare global {
       checkUpdates: () => Promise<UpdaterStatus>;
       installUpdateNow: (opts?: { force?: boolean }) => Promise<boolean>;
       openExternal: (url: string) => Promise<void>;
+      testDiscordWebhook: (config?: Partial<DiscordConfig>) => Promise<{ ok: boolean; message: string }>;
       onStateChanged: (cb: (payload: DesktopStatePayload) => void) => () => void;
       onUpdaterChanged: (cb: (status: UpdaterStatus) => void) => () => void;
     };
@@ -38,6 +40,7 @@ export const App: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newAccName, setNewAccName] = useState('');
   const [renamingAcc, setRenamingAcc] = useState<{ id: string; name: string } | null>(null);
+  const [showDiscordModal, setShowDiscordModal] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
 
@@ -114,6 +117,14 @@ export const App: React.FC = () => {
           </button>
           <button className="btn btn--sm" onClick={() => void window.kyaraDesktop.pauseAllAccounts()}>
             <Pause size={12} /> Tout pauser
+          </button>
+
+          <button
+            className={`pill ${data.config.discord?.enabled ? 'pill--ok' : ''}`}
+            onClick={() => setShowDiscordModal(true)}
+            title="Configurer les messages automatiques Discord sur tes drops"
+          >
+            <MessageSquareHeart size={13} /> Discord {data.config.discord?.enabled ? 'ON' : ''}
           </button>
 
           <UpdateTopbarPill
@@ -217,7 +228,7 @@ export const App: React.FC = () => {
           {selected && selected.account.mode !== 'silent' ? (
             <HybridViewport
               snapshot={selected}
-              modalOpen={showAddModal || Boolean(renamingAcc) || updateModalOpen || updater.status === 'installing'}
+              modalOpen={showAddModal || Boolean(renamingAcc) || showDiscordModal || updateModalOpen || updater.status === 'installing'}
               onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
               onReload={(id) => void window.kyaraDesktop.reloadAccount(id)}
               onBounds={setBounds}
@@ -288,6 +299,14 @@ export const App: React.FC = () => {
             </div>
           </form>
         </div>
+      )}
+      {showDiscordModal && (
+        <DiscordModal
+          initial={data.config.discord}
+          onSave={(discord) => void window.kyaraDesktop.updateConfig({ discord })}
+          onTest={(discord) => window.kyaraDesktop.testDiscordWebhook(discord)}
+          onClose={() => setShowDiscordModal(false)}
+        />
       )}
       {(updateModalOpen || updater.status === 'installing') && (
         <UpdateOverlay
