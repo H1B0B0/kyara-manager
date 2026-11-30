@@ -1,138 +1,142 @@
+🌐 **English** · [Français](README.fr.md) · [Español](README.es.md)
+
 # Kyara Manager
 
-**Le compagnon open-source complet pour [kyara.games](https://kyara.games)** : gestion intelligente des doublons, vente & recyclage automatisés, radar à flips & Renaissance, ouverture de boosters avec garde-fou **0 ◆**, salle de jeux automatique et suivi multi-comptes.
+**The open-source companion for [kyara.games](https://kyara.games)**: smart duplicate management, automated selling & recycling, realistic Flip & Renaissance market radar, live booster opening with a strict **0 ◆ spend guardrail**, automatic game room farming, multi-account silent control, and Discord drop sharing.
 
-[![Chrome Web Store](https://img.shields.io/badge/Extension_Chrome-Chrome_Web_Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/search/Kyara%20Manager)
-[![Extension GitHub Release](https://img.shields.io/badge/Extension_ZIP-T%C3%A9l%C3%A9charger_v2.8%2B-FF4D2E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/H1B0B0/kyara-manager/releases/latest)
-[![Application Desktop macOS & Windows](https://img.shields.io/badge/App_Desktop-macOS_%26_Windows-7C3AED?style=for-the-badge&logo=electron&logoColor=white)](https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome_Extension-Chrome_Web_Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/search/Kyara%20Manager)
+[![Extension ZIP Release](https://img.shields.io/badge/Extension_ZIP-Download_v2.8%2B-FF4D2E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/H1B0B0/kyara-manager/releases/latest)
+[![Desktop App macOS & Windows](https://img.shields.io/badge/Desktop_App-macOS_%26_Windows-7C3AED?style=for-the-badge&logo=electron&logoColor=white)](https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest)
 
-[![Licence MIT](https://img.shields.io/badge/Licence-MIT-22C55E?style=flat-square)](LICENSE)
-[![Extension CI](https://img.shields.io/github/v/release/H1B0B0/kyara-manager?label=Extension&style=flat-square)](https://github.com/H1B0B0/kyara-manager/releases/latest)
+[![MIT License](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](LICENSE)
+[![Extension Release](https://img.shields.io/github/v/release/H1B0B0/kyara-manager?label=Extension&style=flat-square)](https://github.com/H1B0B0/kyara-manager/releases/latest)
 [![Desktop Release](https://img.shields.io/github/v/release/H1B0B0/kyara-manager?filter=desktop-v*&label=Desktop%20App&style=flat-square)](https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest)
 
 ---
 
-## Deux éditions, un même moteur
+## Two Editions, One Engine
 
-À l'origine, **Kyara Manager est une extension Chrome (Manifest V3)** conçue pour enrichir directement votre navigateur avec un panneau latéral, un cockpit plein écran et un HUD discret sur `kyara.games`.
+**Kyara Manager started as a Chrome Extension (Manifest V3)** designed to sit right inside your browser with a native side panel, a full-screen cockpit, and an in-page HUD on `kyara.games`.
 
-Pour celles et ceux qui gèrent **plusieurs comptes**, veulent **farmer la nuit sans que Chrome n'endorme les onglets**, ou veulent **croiser leurs comptes entre eux**, le projet propose également **Kyara Manager Desktop** (application autonome macOS Apple Silicon / Intel & Windows), qui embarque exactement le même moteur d'automatisation avec toute la puissance d'une application native.
+For players managing **multiple accounts**, running **overnight farming without Chrome tab throttling**, or wanting **cross-account synergy & Discord drop alerts**, the repository also includes **Kyara Manager Desktop** (a standalone macOS Apple Silicon / Intel & Windows app) powered by the exact same automation engine.
 
-> **Lequel choisir ?**
-> - **1 seul compte, installation instantanée dans votre navigateur habituel** → choisissez l'**Extension Chrome**.
-> - **2+ comptes, farm de nuit anti-veille, échanges inter-comptes et zéro mise en veille** → choisissez l'**Application Desktop**.
+> **Which one should you pick?**
+> - **1 account, instant 1-click setup inside your usual browser** → **Chrome Extension**
+> - **2+ accounts, overnight anti-sleep farming, cross-account trade matching & Discord `#drop` webhooks** → **Desktop App**
 
 ---
 
-## Comparatif : Extension Chrome vs Application Desktop
+## Comparison: Chrome Extension vs Desktop App
 
-| Critère | Extension Chrome (MV3) | Application Desktop (macOS & Windows) |
+| Feature | Chrome Extension (MV3) | Desktop App (macOS & Windows) |
 | :--- | :--- | :--- |
-| **Installation** | 1 clic depuis le Chrome Web Store | Installateur `.dmg` (Mac) ou `.exe` (Windows) |
-| **Empreinte** | Ultra légère (~500 Ko) | App Electron complète (~100 Mo) |
-| **Nombre de comptes** | 1 compte par profil Chrome | **Multi-comptes illimité** dans une seule fenêtre (sessions isolées) |
-| **Farm de nuit** | Chrome peut suspendre/mettre en veille les onglets inactifs | **Anti-Veille Nuit intégré** (`powerSaveBlocker`) + `backgroundThrottling: false` |
-| **Modes de pilotage** | Panneau latéral + cockpit + HUD en page | **Silencieux** (sans front), **Hybride** (site + copilote) ou **Manuel** par compte |
-| **Synergie multi-comptes** | Non (chaque profil Chrome est isolé) | **Cache Marché Partagé**, **Anti Auto-Concurrence** et **Échanges 1-pour-1 Inter-Comptes** |
-| **Mises à jour** | Automatiques via Chrome Web Store | **Auto-updater intégré** avec barre de progression animée + vérif. SHA-512 |
-| **Barre de menu / Tray** | Non | Icône barre de menu / Tray (*Tout activer*, *Tout pauser*, minimiser en fond) |
+| **Install** | 1-click from the Chrome Web Store | `.dmg` (Mac) or `.exe` (Windows) installer |
+| **Footprint** | Ultra-lightweight (~500 KB) | Standalone Electron app (~100 MB) |
+| **Simultaneous accounts** | 1 account per Chrome profile | **Unlimited isolated accounts** in one window |
+| **Overnight farming** | Chrome may sleep/discard idle tabs | **Built-in Night Anti-Sleep** (`powerSaveBlocker`) + `backgroundThrottling: false` |
+| **Control modes** | Side panel + full cockpit + in-page HUD | **Silent** (headless dashboard), **Hybrid** (site + copilot), or **Manual** per account |
+| **Multi-account synergy** | No (isolated browser profiles) | **Shared Market Cache**, **Anti-Self-Undercutting**, and **1-for-1 Cross-Account Trade Matcher** |
+| **Discord drops** | Coming / desktop focus | **Auto Webhook / `#drop` Community Relay** with customizable template & card embeds |
+| **Updates** | Automatic via Chrome Web Store | **Built-in animated auto-updater** with SHA-512 verification |
+| **Menu Bar / Tray** | No | Native menu bar / tray (*Resume All*, *Pause All*, minimize to tray) |
 
-### Avantages & Inconvénients de chaque version
+### Honest Pros & Cons
 
 <details open>
-<summary><b>Extension Chrome — Avantages &amp; Inconvénients</b></summary>
+<summary><b>Chrome Extension — Pros &amp; Cons</b></summary>
 
-**Avantages**
-- **Prête en 5 secondes** : s'installe en un clic depuis le Chrome Web Store sans installer d'application externe.
-- **Très légère** : tourne directement dans votre navigateur quotidien (Chrome, Brave, Edge, Arc…).
-- **Expérience intégrée** : panneau latéral natif Chrome, vue plein écran et mini-HUD directement superposé sur `kyara.games`.
-- **Idéale pour 1 compte actif** lorsque votre navigateur reste ouvert.
+**Pros**
+- **Ready in 5 seconds**: 1-click install from the Chrome Web Store with no external app needed.
+- **Featherweight**: runs directly inside Chrome, Brave, Edge, or Arc.
+- **Seamless browser integration**: native side panel, full-screen cockpit, and floating HUD right on `kyara.games`.
+- **Best fit for 1 main account** while browsing actively.
 
-**Inconvénients**
-- **Un seul compte par profil Chrome** : gérer 3 comptes oblige à ouvrir 3 fenêtres/profils Chrome séparés.
-- **Mise en veille navigateur** : sur des sessions longues ou la nuit, Chrome peut geler ou décharger les onglets inactifs pour libérer de la RAM.
-- **Pas de synergie multi-comptes** : chaque profil scanne le marché séparément sans partager son cache ni voir les doublons des autres comptes.
+**Cons**
+- **1 account per Chrome profile**: running 3 accounts requires 3 separate browser windows/profiles.
+- **Browser tab throttling**: on overnight runs, Chrome can suspend background tabs to reclaim RAM.
+- **No cross-account intelligence**: each profile scans the market separately and cannot match duplicates across accounts.
 
 </details>
 
 <details open>
-<summary><b>Kyara Manager Desktop — Avantages &amp; Inconvénients</b></summary>
+<summary><b>Kyara Manager Desktop — Pros &amp; Cons</b></summary>
 
-**Avantages**
-- **Multi-comptes natif dans une seule app** : ajoutez autant de comptes que voulu, chacun avec ses cookies, son stockage et ses réglages totalement isolés (`persist:kyara-acc-*`).
-- **Tailored pour le farm H24 / nocturne** : Anti-Veille système activable, zéro throttling en arrière-plan, minimisation dans la barre de menu / zone de notification.
-- **3 modes par compte** :
-  - **Silencieux** : pilote en arrière-plan depuis un dashboard centralisé multi-comptes (sans afficher la page du jeu).
-  - **Hybride** : affiche `kyara.games` avec l'automatisation active (vous pouvez ouvrir vos boosters à la main tout en laissant ventes/jeux/achats tourner).
-  - **Manuel** : coupe l'autopilot sur ce compte pour jouer librement.
-- **Synergie multi-comptes exclusive** :
-  - **Cache Marché Partagé** : un seul scan alimente tous vos comptes (divise les requêtes API et évite les `429`).
-  - **Protection Anti-Auto-Concurrence** : vos comptes ne s'undercuttent plus entre eux et n'achètent pas leurs propres annonces.
-  - **Détecteur d'Échanges Inter-Comptes** : repère automatiquement les échanges **1-pour-1** de même rareté et les besoins directs entre vos comptes, avec accès en 1 clic à `/echanges`.
-- **Dashboard global complet** : suivi en direct de la **Pitié Mythique** (`X / 250`) de chaque compte, boosters gratuits & packs dorés prêts, meilleurs drops, journal unifié et mises à jour automatiques.
+**Pros**
+- **Native multi-account management**: create as many accounts as needed, each with completely isolated cookies, storage, and settings (`persist:kyara-acc-*`).
+- **Built for 24/7 & overnight farming**: OS sleep prevention, zero background throttling, minimize to menu bar / tray.
+- **3 modes per account**:
+  - **Silent**: farms headlessly in the background from one unified multi-account dashboard.
+  - **Hybrid**: shows live `kyara.games` with autopilot active (open boosters manually while auto-sell, games, and snipes run).
+  - **Manual**: pauses autopilot on that account so you can play freely.
+- **Exclusive multi-account synergy**:
+  - **Shared Market Cache**: one scan feeds all accounts (cuts redundant API calls and prevents `429` rate limits).
+  - **Anti-Self-Undercutting**: sister accounts never undercut each other or buy each other's listings as flips.
+  - **Cross-Account Trade Matcher**: detects mutual **1-for-1 same-rarity swaps** and one-way collection needs across your accounts, with 1-click links to `/echanges`.
+- **Discord Drops Integration (`#drop`)**: rich customizable card embeds via direct Discord Webhook or the included free Cloudflare Worker community relay ([`discord-relay/`](discord-relay/README.md)) so all server members can share drops without admin rights.
+- **Unified Dashboard**: live **Mythic Pity** bar (`X / 250`) per account, free/golden booster counters, best pulls, unified live journal, and animated auto-updates.
 
-**Inconvénients**
-- **Téléchargement plus volumineux** (~95–115 Mo car Electron embarque son propre moteur Chromium isolé).
-- **Premier lancement macOS (Gatekeeper)** : l'app étant open-source sans certificat payant Apple Developer, macOS peut demander d'autoriser une fois le lancement via *Réglages Système → Confidentialité et sécurité → « Ouvrir quand même »*.
-- **Premier chargement de session** : il faut se connecter une fois sur chaque compte ajouté dans l'app.
+**Cons**
+- **Larger download** (~95–115 MB, since Electron bundles its own isolated Chromium runtime).
+- **macOS first-launch prompt (Gatekeeper)**: as an open-source app without a paid Apple Developer notarization certificate, macOS may ask you to allow launch once via *System Settings → Privacy & Security → "Open Anyway"*.
+- **Initial sign-in**: you sign into Kyara once per added account inside the app.
 
 </details>
 
 ---
 
-## Ce que permettent les deux éditions (Moteur commun)
+## Core Features (Shared Engine)
 
-- **Vente automatique des doublons** :
-  - Choix individuel des raretés auto-vendues (**`C · U · R · E · L · M`** — idéal pour garder ses Épiques pour les échanges ; `L` et `M` exclus par défaut).
-  - 4 rythmes d'écoulement (*Adaptatif*, *Rapide*, *Normal*, *Patient*) + protection anti-krach (médiane des 20 offres live) + repricing automatique des annonces stagnantes.
-- **Recyclage intelligent & Turbo Liquidité** :
-  - Conserve toujours le nombre d'exemplaires protégés (`keepCopies`), protège vos cartes favorites épinglées et recycle immédiatement les cartes sans valeur nette ou en surstock.
-- **Radar Marché, Flips réalistes & Renaissance** :
-  - Estimation conservatrice du profit de Flip (ancrée sur le minimum entre médiane 7j/24h, dernier prix et concurrence live, avec décote baissière 48h).
-  - Auto-achat configurable sur les **Flips**, les **Cartes Manquantes**, votre **Liste d'Envies (budget max)** et le **Focus Renaissance**, avec réserve de chakras minimale garantie.
-- **Boosters & Pity Sniper (Sécurité 0 ◆)** :
-  - N'ouvre **jamais** de boosters payants avec vos chakras : uniquement les tirages gratuits et le Pack du Jour (packs bonus & tickets d'Éveil protégés par défaut sauf activation explicite).
-  - Détecte automatiquement les packs dorés et la **Pitié Mythique imminente (≥ 240/250)** pour cibler le meilleur booster.
-- **Salle de Jeux & Missions automatiques** :
-  - Réclame vos missions complétées et farm automatiquement les mini-jeux quotidiens (solitaire/arcade/raids selon les limites du jour).
-- **Journal persistant & Export CSV** :
-  - Jusqu'à **500 événements** conservés + un stockage dédié séparé pour les **500 derniers achats auto** (jamais effacés par le bruit des ventes/boosters) avec export **CSV** en un clic.
-- **Sécurité multi-comptes & Simulation** :
-  - **Mode Simulation (`dryRun`)** bloquant toute écriture API pour tester vos réglages sans risque.
-  - **Mode Multi-comptes / Anti Rate-Limit** et backoff automatique en cas de `HTTP 429`.
+- **Automated Duplicate Selling**:
+  - Per-rarity selection (**`C · U · R · E · L · M`** — keep Epics for trading, while `L` and `M` remain opt-in off by default).
+  - 4 selling rhythms (*Adaptive*, *Fast*, *Normal*, *Patient*) + anti-crash protection (20-listing live median) + automatic stale listing repricing.
+- **Smart Recycling & Turbo Liquidity**:
+  - Always preserves your configured minimum copies (`keepCopies`), protects pinned favorites, and immediately recycles zero-margin backlog duplicates.
+- **Market Radar, Conservative Flips & Renaissance**:
+  - Conservative Flip resale estimates (anchored on the lowest of 7d/24h median, last sale, and live competition, with up to -15% bearish 48h trend haircut).
+  - Configurable auto-buy for **Flips**, **Missing Cards**, **Wishlist (max budget)**, and **Renaissance Focus**, always respecting your minimum Chakra reserve.
+- **Boosters & Pity Sniper (0 ◆ Guardrail)**:
+  - Never spends Chakra on paid packs: only opens free packs and the Daily Pack (bonus packs and Awakening tickets stay untouched unless explicitly enabled).
+  - Detects golden packs and imminent **Mythic Pity (≥ 240/250)** to prioritize the highest-value pack.
+- **Auto Game Room & Missions**:
+  - Claims completed missions and automatically farms daily mini-games within daily/weekly caps.
+- **Persistent Journal & CSV Export**:
+  - Keeps **500 activity events** plus a dedicated **500-item persistent Auto-Buy History** (never overwritten by noisy sales/booster logs) with 1-click **CSV** export.
+- **Safety & Rate-Limit Protection**:
+  - **Dry-Run Simulation** blocks all API writes for safe testing.
+  - **Multi-Account / Anti Rate-Limit Mode** caps scan concurrency and automatically backs off on `HTTP 429`.
 
-> *Avertissement : les calculs économiques sont des estimations basées sur l'historique et l'état du marché ; aucune performance financière n'est garantie. Utilisez d'abord le mode Simulation pour valider vos réglages.*
-
----
-
-## Installation rapide
-
-### Option A — Extension Chrome
-- **Recommandé** : installer directement depuis le [Chrome Web Store](https://chromewebstore.google.com/search/Kyara%20Manager).
-- **Ou depuis GitHub Releases** : télécharger `kyara-manager-cws.zip` sur [la dernière release Extension](https://github.com/H1B0B0/kyara-manager/releases/latest), décompresser, puis charger le dossier via `chrome://extensions` (*Mode développeur → Charger l'extension non empaquetée*).
-
-### Option B — Application Desktop (macOS & Windows)
-1. Téléchargez l'installateur correspondant à votre machine sur [**Kyara Manager Desktop (Latest)**](https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest) :
-   - **Mac Apple Silicon (M1/M2/M3/M4)** : `Kyara-Manager-Desktop-*-mac-arm64.dmg`
-   - **Mac Intel** : `Kyara-Manager-Desktop-*-mac-x64.dmg`
-   - **Windows (64-bit)** : `Kyara-Manager-Desktop-*-win-x64.exe`
-2. Sur **macOS**, glissez **Kyara Manager Desktop.app** dans `/Applications`. Au tout premier lancement, si macOS bloque l'ouverture, autorisez-la une fois dans **Réglages Système → Confidentialité et sécurité → « Ouvrir quand même »**.
-3. Créez un ou plusieurs comptes dans la colonne de gauche, passez en mode **Hybride** une première fois pour vous connecter à Kyara, puis basculez en mode **Silencieux** quand vous voulez laisser tourner l'app en fond !
+> *Disclaimer: profit and price estimates rely on historical/live market data and do not guarantee future sales. Test new settings in Simulation mode first.*
 
 ---
 
-## Développement
+## Quick Installation
 
-Node 24 recommandé (voir `engines.node` dans `package.json`).
+### Option A — Chrome Extension
+- **Recommended**: install from the [Chrome Web Store](https://chromewebstore.google.com/search/Kyara%20Manager).
+- **Or from GitHub Releases**: download `kyara-manager-cws.zip` from [the latest Extension release](https://github.com/H1B0B0/kyara-manager/releases/latest), unzip it, and load via `chrome://extensions` (*Developer mode → Load unpacked*).
+
+### Option B — Desktop App (macOS & Windows)
+1. Download the installer for your OS from [**Kyara Manager Desktop (Latest)**](https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest):
+   - **Mac Apple Silicon (M1/M2/M3/M4)**: `Kyara-Manager-Desktop-*-mac-arm64.dmg`
+   - **Mac Intel**: `Kyara-Manager-Desktop-*-mac-x64.dmg`
+   - **Windows (64-bit)**: `Kyara-Manager-Desktop-*-win-x64.exe`
+2. On **macOS**, drag **Kyara Manager Desktop.app** into `/Applications`. On first launch, if macOS blocks it, allow it once in **System Settings → Privacy & Security → "Open Anyway"**.
+3. Create your accounts in the left sidebar, switch each to **Hybrid** once to log in to Kyara, then switch back to **Silent** whenever you want headless farming!
+
+---
+
+## Development
+
+Node 24 recommended (see `engines.node` in `package.json`).
 
 ```bash
-# Extension Chrome
+# Chrome Extension
 npm ci
 npm run check
 npm test
 npm run build
 
-# Application Desktop (depuis la racine)
+# Desktop App (from repo root)
 cd desktop
 npm ci
 npm run check
@@ -140,31 +144,32 @@ npm test
 npm run build
 ```
 
-Dans Chrome 116+ pour tester l'extension locale :
+For local extension development in Chrome 116+:
 
-1. Ouvrir `chrome://extensions` et activer le **Mode développeur**.
-2. Choisir **Charger l'extension non empaquetée**, puis sélectionner le dossier `dist/`.
-3. Ouvrir `kyara.games` et le panneau latéral Kyara Manager. Utiliser le mode **Simulation** pour la première vérification.
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select `dist/`.
+3. Open `kyara.games` and the Kyara Manager side panel (start with **Simulation** mode enabled).
 
-Pour un aperçu UI avec données fictives sans session Kyara : `node scripts/build-preview.mjs` après `npm run build` génère `dist/sidepanel/preview.html` et `preview-standalone.html`.
+For standalone UI preview without a Kyara session: `node scripts/build-preview.mjs` after `npm run build` generates `dist/sidepanel/preview.html` and `preview-standalone.html`.
 
-## Publication & Mises à jour
+## Releases & Auto-Updates
 
-- **Extension (`npm run release` / `npm run release:minor`)** : crée un tag `v*`, lance les tests en CI, empaquette `dist/kyara-manager-cws.zip`, publie la release GitHub et soumet au Chrome Web Store si les secrets CWS sont configurés.
-- **Application Desktop (tag `desktop-v*`)** : compile les installateurs macOS (`arm64` + `x64` avec signature ad-hoc vérifiée par `codesign`) et Windows (`x64`), publie la release versionnée et met à jour le canal rolling `desktop-latest` utilisé par l'auto-updater intégré.
-- Détails techniques et fiabilité : [docs/RELIABILITY.md](docs/RELIABILITY.md).
+- **Extension (`npm run release` / `npm run release:minor`)**: tags `v*`, runs CI checks/tests, builds `dist/kyara-manager-cws.zip`, creates the GitHub Release, and uploads to the Chrome Web Store when CWS secrets are configured.
+- **Desktop App (tag `desktop-v*`)**: builds macOS (`arm64` + `x64` with verified ad-hoc `codesign`) and Windows (`x64`) installers, publishes the versioned release, and updates the rolling `desktop-latest` feed used by the built-in auto-updater.
+- Reliability & update notes (FR): [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
 ## Architecture
 
-- `src/background/` : service worker, routage, alarmes et cycle de mise à jour CWS.
-- `src/content/` : API Kyara (avec pont hub partagé Desktop), gestion de session, inventaire, synchronisation et automatismes.
-- `src/lib/analytics/` : calculs économiques (duplicats, flips conservateurs, boosts, solveur de jeux).
-- `src/sidepanel/` : interface React (panneau latéral, cockpit plein écran, journal, paramètres).
-- `desktop/src/main/` : processus principal Electron (sessions isolées, `ChromeBridge`, `SharedMarketHub`, `DesktopUpdater` macOS/Windows, anti-veille & tray).
-- `desktop/src/preload/` : shim Chrome isolé + pont hub partagé.
-- `desktop/src/renderer/` : shell Desktop React (Dashboard Silencieux, `SynergyPanel` échanges inter-comptes, viewport Hybride, modale de mise à jour animée).
-- `tests/` & `desktop/tests/` : suites de tests unitaires Vitest.
+- `src/background/`: service worker, routing, alarms, and CWS update lifecycle.
+- `src/content/`: Kyara API client (with Desktop Shared Hub bridge), session/cache, inventory, and automation loops.
+- `src/lib/analytics/`: duplicate valuation, conservative flip math, booster EV ranking, and game solver.
+- `src/sidepanel/`: React UI (side panel, full cockpit, journal, settings).
+- `desktop/src/main/`: Electron main process (isolated sessions, `ChromeBridge`, `SharedMarketHub`, `DiscordDropNotifier`, `DesktopUpdater`, sleep/tray manager).
+- `desktop/src/preload/`: isolated Chrome shim & Shared Hub bridge.
+- `desktop/src/renderer/`: Desktop React shell (Silent Dashboard, `SynergyPanel` trade matcher, `DiscordModal`, Hybrid viewport, animated update overlay).
+- `discord-relay/`: optional zero-cost Cloudflare Worker relay for community `#drop` channels.
+- `tests/` & `desktop/tests/`: Vitest unit test suites.
 
-## Projet
+## Project
 
-[Changelog](CHANGELOG.md) · [Contribution](CONTRIBUTING.md) · [Confidentialité](PRIVACY.md) · [Licence MIT](LICENSE)
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Privacy](PRIVACY.md) · [MIT License](LICENSE)
