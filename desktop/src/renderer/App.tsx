@@ -191,6 +191,7 @@ export const App: React.FC = () => {
               snapshot={selected}
               modalOpen={anyModalOpen}
               onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
+              onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
               onReload={(id) => void window.kyaraDesktop.reloadAccount(id)}
               onRefresh={(id) => void window.kyaraDesktop.sendAccountCommand(id, { type: 'km:cmd:refresh' })}
               onBounds={setBounds}

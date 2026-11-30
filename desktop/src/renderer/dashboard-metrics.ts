@@ -5,6 +5,8 @@ export const MYTHIC_PITY_CAP = 250;
 export interface AccountMetrics {
   synced: boolean;
   pseudo: string | null;
+  avatar: string | null;
+  renaissanceCount: number;
   chakra: number;
   chakraHeld: number;
   freePacks: number;
@@ -104,6 +106,8 @@ export function extractAccountMetrics(snap: AccountSnapshot, now = Date.now()): 
   return {
     synced,
     pseudo: me?.pseudo || me?.username || null,
+    avatar: me?.avatar || me?.discord?.avatar || null,
+    renaissanceCount: Number(me?.renaissanceCount ?? me?.renaissance ?? 0),
     chakra: Number(me?.chakra ?? 0),
     chakraHeld: Number(me?.chakraHeld ?? 0),
     freePacks,

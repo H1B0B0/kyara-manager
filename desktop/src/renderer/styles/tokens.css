@@ -1,67 +1,67 @@
-/* Kyara Manager Desktop — Matte Native Graphite Design Tokens */
+/* Kyara Manager Desktop — Warm Indigo-Slate Game Companion Tokens */
 :root {
   color-scheme: dark;
 
-  /* 1. Matte Graphite Surfaces (Linear / Native Desktop Craft) */
-  --bg: #0f0f12;
-  --bg2: #111115;
-  --panel: #15151a;
-  --panel2: #1b1b21;
-  --raise: #222229;
-  --raise-hi: #292932;
+  /* 1. Warm Indigo-Slate Surfaces (Cheerful, Inviting Game Companion) */
+  --bg: #121420;
+  --bg2: #161827;
+  --panel: #1b1e30;
+  --panel2: #22263c;
+  --raise: #2a2f48;
+  --raise-hi: #323856;
 
   /* 2. Hairlines */
-  --line: #23232b;
-  --line2: #30303a;
-  --line3: #3f3f4c;
+  --line: #2a2f47;
+  --line2: #383f5e;
+  --line3: #4b547a;
 
   /* 3. Clean Ink Hierarchy */
-  --fg: #f0f0f3;
-  --fg2: #b4b4be;
-  --fg3: #d0d0d8;
-  --mut: #848490;
-  --dim: #5d5d68;
+  --fg: #f5f6fa;
+  --fg2: #c2c6db;
+  --fg3: #dce0f0;
+  --mut: #8e94b2;
+  --dim: #676d8c;
 
-  /* 4. Restrained Semantic & Brand Accents */
-  --acc: #e5482b;
-  --acc2: #ff7c63;
-  --acc-btn: #d63a1e;
-  --acc-btn-hover: #e5482b;
-  --acc-btn-active: #bf3117;
-  --acc-soft: rgba(229, 72, 43, 0.12);
-  --acc-line: rgba(229, 72, 43, 0.38);
+  /* 4. Vibrant Playful Kyara Accents */
+  --acc: #ff5c39;
+  --acc2: #ff886b;
+  --acc-btn: #f04b27;
+  --acc-btn-hover: #ff5c39;
+  --acc-btn-active: #d93d1c;
+  --acc-soft: rgba(255, 92, 57, 0.14);
+  --acc-line: rgba(255, 92, 57, 0.42);
 
-  --gold: #e5b832;
-  --gold-soft: rgba(229, 184, 50, 0.12);
-  --gold-line: rgba(229, 184, 50, 0.35);
+  --gold: #fbbf24;
+  --gold-soft: rgba(251, 191, 36, 0.14);
+  --gold-line: rgba(251, 191, 36, 0.4);
 
-  --ok: #30a46c;
-  --ok-soft: rgba(48, 164, 108, 0.12);
-  --ok-line: rgba(48, 164, 108, 0.36);
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.14);
+  --ok-line: rgba(52, 211, 153, 0.4);
 
-  --cyan: #3b9eff;
-  --cyan-soft: rgba(59, 158, 255, 0.12);
-  --cyan-line: rgba(59, 158, 255, 0.35);
+  --cyan: #38bdf8;
+  --cyan-soft: rgba(56, 189, 248, 0.14);
+  --cyan-line: rgba(56, 189, 248, 0.38);
 
-  --warn: #e59d36;
-  --warn-soft: rgba(229, 157, 54, 0.12);
-  --warn-line: rgba(229, 157, 54, 0.35);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --warn-line: rgba(245, 158, 11, 0.38);
 
-  --danger: #e5484d;
-  --danger-soft: rgba(229, 72, 77, 0.12);
-  --danger-line: rgba(229, 72, 77, 0.36);
+  --danger: #f43f5e;
+  --danger-soft: rgba(244, 63, 94, 0.14);
+  --danger-line: rgba(244, 63, 94, 0.38);
 
-  --purple: #9e77ed;
-  --purple-soft: rgba(158, 119, 237, 0.12);
-  --purple-line: rgba(158, 119, 237, 0.35);
+  --purple: #a78bfa;
+  --purple-soft: rgba(167, 139, 250, 0.15);
+  --purple-line: rgba(167, 139, 250, 0.38);
 
-  /* 5. Kyara Rarity Dots & Tags (Subtle) */
-  --rarity-C: #90909c;
-  --rarity-U: #30a46c;
-  --rarity-R: #3b9eff;
-  --rarity-E: #9e77ed;
-  --rarity-L: #e5b832;
-  --rarity-M: #e5482b;
+  /* 5. Kyara Rarity Dots & Tags */
+  --rarity-C: #969cb8;
+  --rarity-U: #34d399;
+  --rarity-R: #38bdf8;
+  --rarity-E: #a78bfa;
+  --rarity-L: #fbbf24;
+  --rarity-M: #ff5c39;
 
   /* 6. Crisp Native Desktop Typography */
   --disp: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -72,13 +72,14 @@
   --r-xs: 4px;
   --r-sm: 6px;
   --r-md: 8px;
-  --r-lg: 10px;
-  --r-xl: 12px;
+  --r-lg: 12px;
+  --r-xl: 14px;
 
-  --shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--line2);
-  --shadow-drawer: -8px 0 28px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 8px 24px rgba(8, 10, 22, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-modal: 0 20px 60px rgba(4, 6, 16, 0.7), 0 0 0 1px var(--line2);
+  --shadow-drawer: -8px 0 28px rgba(4, 6, 16, 0.5);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
-  --focus-ring: #3b9eff;
+  --focus-ring: #38bdf8;
 
   /* Aliases */
   --surface: var(--panel);

@@ -92,4 +92,13 @@ describe('AccountStore', () => {
     expect(store.getAccount(accHybrid.id)?.mode).toBe('hybrid');
     expect(store.getAccount(accSilent.id)?.mode).toBe('silent');
   });
+
+  it('seeds newly created accounts with masterEnabled paused until login is finished', () => {
+    const store = makeTempStore();
+    const initial = store.getAccounts()[0];
+    const created = store.createAccount('Nouveau Smurf', 'hybrid');
+
+    expect(store.storageGet(initial.id, 'local', 'settings')).toEqual({ settings: { masterEnabled: false } });
+    expect(store.storageGet(created.id, 'local', 'settings')).toEqual({ settings: { masterEnabled: false } });
+  });
 });

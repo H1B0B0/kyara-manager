@@ -106,8 +106,11 @@ async function boot(): Promise<void> {
     ]);
     const meta = views.getViewMeta(accountId);
     const dashboard = raw.kmDashboard || null;
+    const isGuest = Boolean(dashboard?.isGuest);
     const needsLogin = Boolean(
-      (dashboard && dashboard.authenticated === false) ||
+      !dashboard ||
+      dashboard.authenticated !== true ||
+      isGuest ||
       /\/(login|connexion|auth)\b/i.test(meta.url)
     );
     return {
@@ -126,6 +129,7 @@ async function boot(): Promise<void> {
       busy: bridge.isGamesRunActive(accountId),
       gamesTabOpen: meta.gamesTabOpen,
       needsLogin,
+      isGuest,
       lastError: meta.lastError
     };
   };

@@ -7,6 +7,7 @@ interface Props {
   snapshot: AccountSnapshot;
   modalOpen: boolean;
   onChangeMode: (id: string, mode: AccountMode) => void;
+  onPatchSettings: (id: string, patch: Record<string, any>) => void;
   onReload: (id: string) => void;
   onRefresh: (id: string) => void;
   onBounds: (bounds: ViewportBounds | null) => void;
@@ -17,6 +18,7 @@ export const HybridViewport: React.FC<Props> = ({
   snapshot,
   modalOpen,
   onChangeMode,
+  onPatchSettings,
   onReload,
   onRefresh,
   onBounds
@@ -105,7 +107,15 @@ export const HybridViewport: React.FC<Props> = ({
         <div className="login-helper-bar">
           <span>
             <LogIn size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 6 }} />
-            <b>Étape 1/2 — Connecte-toi à Kyara ci-dessous</b> (e-mail, Discord ou Google). La synchronisation démarre automatiquement juste après.
+            {snapshot.isGuest ? (
+              <>
+                <b>Session invité détectée</b> — Connecte-toi à ton vrai compte Kyara (Discord) ci-dessous. Le pilote reste en pause tant que tu es en invité.
+              </>
+            ) : (
+              <>
+                <b>Étape 1/2 — Connecte-toi à ton compte Kyara (Discord) ci-dessous.</b> Le pilote reste en pause jusqu'à la connexion.
+              </>
+            )}
           </span>
           <button type="button" className="btn btn--sm" onClick={() => onRefresh(account.id)}>
             <RefreshCw size={11} aria-hidden="true" /> Vérifier la connexion
@@ -117,16 +127,44 @@ export const HybridViewport: React.FC<Props> = ({
             <CheckCircle2 size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 6 }} />
             <b>Connecté en tant que {metrics.pseudo || account.name} !</b> Ton compte est synchronisé et prêt.
           </span>
-          <button
-            type="button"
-            className="btn btn--sm btn--primary"
-            onClick={() => {
-              setLoginBannerAccountId(null);
-              onChangeMode(account.id, 'silent');
-            }}
-          >
-            Passer en Arrière-plan
-          </button>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {!settings.masterEnabled ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--primary"
+                  onClick={() => {
+                    setLoginBannerAccountId(null);
+                    onPatchSettings(account.id, { masterEnabled: true });
+                    onChangeMode(account.id, 'silent');
+                  }}
+                >
+                  Activer le pilote &amp; passer en Arrière-plan
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => {
+                    setLoginBannerAccountId(null);
+                    onChangeMode(account.id, 'silent');
+                  }}
+                >
+                  Passer en pause
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--sm btn--primary"
+                onClick={() => {
+                  setLoginBannerAccountId(null);
+                  onChangeMode(account.id, 'silent');
+                }}
+              >
+                Passer en Arrière-plan
+              </button>
+            )}
+          </div>
         </div>
       ) : null}
 

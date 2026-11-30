@@ -62,7 +62,8 @@ function makeAccount(
             bonusPacks: 2,
             pity: opts.pity,
             goldenIn: 1,
-            boostersOpened: 420 + opts.pity
+            boostersOpened: 420 + opts.pity,
+            renaissance: 1
           },
           collectionStats: {
             uniqueOwned: opts.ownedIds.length,
@@ -121,10 +122,12 @@ function makeAccount(
     journal: opts.needsLogin
       ? []
       : [
-          { ts: now - 90000, message: 'Drop Mythique : Satoru Gojo (950 ◆) dans Pack Éveil !' },
-          { ts: now - 180000, message: 'Vente auto : Yuji Itadori ×1 mis en vente pour 235 ◆.' },
-          { ts: now - 320000, message: 'Salle de Jeux : +8 tickets Arcade récupérés automatiquement.' },
-          { ts: now - 540000, message: 'Cycle terminé — prochaine vérification dans 2 min.' }
+          { ts: now - 90000, type: 'open', message: 'Booster « Pack Éveil » ×1 ouvert : 1 nouveau(x) perso(s) (M×1 L×1 E×2)' },
+          { ts: now - 140000, type: 'sold', message: 'Carte vendue : Satoru Gojo pour 950 ◆ (net +902 ◆)' },
+          { ts: now - 210000, type: 'recycle', message: 'Recyclage Turbo groupé terminé : 9 carte(s) recyclée(s) (+215 ◆ générés)' },
+          { ts: now - 280000, type: 'open', message: 'Booster « Pack Classique » ×1 ouvert : 1 nouveau(x) perso(s) (L×1 R×3)' },
+          { ts: now - 360000, type: 'info', message: 'Salle de Jeux : +8 tickets Arcade récupérés automatiquement.' },
+          { ts: now - 540000, type: 'info', message: 'Cycle terminé — prochaine vérification dans 2 min.' }
         ],
     cumulativeStats: { totalNetGenerated: 3420, cardsSold: 29, cardsRecycled: 14 },
     pinnedCards: [],

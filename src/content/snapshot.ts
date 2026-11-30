@@ -16,6 +16,7 @@ import { computeSeriesProgress } from '../lib/analytics/series';
 import { generateDailyWishlist } from '../lib/analytics/wishlist';
 import { yieldIfNeeded } from '../lib/analytics/fees';
 import { DEFAULT_RECYCLE_VALUES, RARITIES, RARITY_PRICE_FLOORS } from '../lib/analytics/constants';
+import { buildUnauthenticatedSnapshot, isGuestKyaraAccount } from './account-auth';
 import type { Rarity } from '../types/kyara';
 
 const RARITY_ORDER: Record<string, number> = { M: 5, L: 4, E: 3, R: 2, U: 1, C: 0 };
@@ -169,6 +170,13 @@ async function buildDashboardSnapshot({
 }: RefreshSnapshotOptions = {}): Promise<any> {
   await loadSettings();
 
+  const commitUnauth = async (error: string, opts?: { isGuest?: boolean; guestPseudo?: string | null }) => {
+    const unauth = buildUnauthenticatedSnapshot(error, opts);
+    await chrome.storage.local.set({ kmDashboard: unauth });
+    updateFloatingHud(unauth);
+    return unauth;
+  };
+
   let bootstrap: any = null;
   let rebirthData: any = null;
   try {
@@ -177,29 +185,22 @@ async function buildDashboardSnapshot({
       kyaraApi('/me/renaissance').catch(() => kyaraApi('/me/rebirth').catch(() => null))
     ]);
   } catch (err: any) {
-    const unauthState = {
-      updatedAt: Date.now(),
-      authenticated: false,
-      error:
-        err?.status === 401
-          ? 'Session expirée ou non connectée sur kyara.games.'
-          : `Connexion à kyara.games en cours (${err?.message || "vérifie l'onglet"})…`
-    };
-    await chrome.storage.local.set({ kmDashboard: unauthState });
-    updateFloatingHud(unauthState);
-    return unauthState;
+    return commitUnauth(
+      err?.status === 401
+        ? 'Session expirée ou non connectée sur kyara.games.'
+        : `Connexion à kyara.games en cours (${err?.message || "vérifie l'onglet"})…`
+    );
   }
 
   const me = bootstrap?.me || bootstrap;
   if (!me || !me.id) {
-    const unauthState = {
-      updatedAt: Date.now(),
-      authenticated: false,
-      error: 'Connecte-toi à ton compte sur kyara.games pour activer Kyara Manager.'
-    };
-    await chrome.storage.local.set({ kmDashboard: unauthState });
-    updateFloatingHud(unauthState);
-    return unauthState;
+    return commitUnauth('Connecte-toi à ton compte sur kyara.games pour activer Kyara Manager.');
+  }
+  if (isGuestKyaraAccount(me)) {
+    return commitUnauth(
+      'Session invité détectée sur kyara.games — connecte-toi à ton vrai compte Discord avant d’activer le pilote.',
+      { isGuest: true, guestPseudo: me.pseudo || null }
+    );
   }
 
   const { ensureCatalog, ensurePackPools, ensureCollectionPrices, runtimeCache } = cacheModule;
@@ -443,6 +444,8 @@ async function buildDashboardSnapshot({
     me: {
       id: me.id,
       pseudo: me.pseudo || me.discord?.username || 'Joueur',
+      avatar: me.discord?.avatar || me.avatar || null,
+      renaissanceCount: Number(me.renaissance ?? 0),
       chakra: me.chakra ?? 0,
       chakraHeld: me.chakraHeld ?? 0,
       freePacks: me.freePacks ?? 0,

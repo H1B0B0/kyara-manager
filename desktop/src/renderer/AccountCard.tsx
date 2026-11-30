@@ -1,8 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, ExternalLink, LogIn, RefreshCw, ShieldAlert, SlidersHorizontal } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Flame,
+  Gamepad2,
+  Gem,
+  Gift,
+  LogIn,
+  RefreshCw,
+  ShieldAlert,
+  SlidersHorizontal,
+  Tag,
+  TrendingUp
+} from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
 import { extractAccountMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
 import { detectAccountPreset, getPresetPatch, type SelectablePresetId } from './account-presets';
+
+const AVATAR_GRADIENTS = [
+  'linear-gradient(135deg, #ff5c39, #fbbf24)',
+  'linear-gradient(135deg, #38bdf8, #818cf8)',
+  'linear-gradient(135deg, #34d399, #2dd4bf)',
+  'linear-gradient(135deg, #a78bfa, #f472b6)'
+];
+
+function pickAvatarGradient(label: string): string {
+  let sum = 0;
+  for (let i = 0; i < label.length; i += 1) sum += label.charCodeAt(i);
+  return AVATAR_GRADIENTS[sum % AVATAR_GRADIENTS.length];
+}
 
 interface AccountCardProps {
   snap: AccountSnapshot;
@@ -85,11 +112,21 @@ export const AccountCard: React.FC<AccountCardProps> = ({
         ? `Prochain : ${m.nextFreeLabel}`
         : `${m.boostersOpened} ouverts`;
 
+  const ribbonClass = snap.needsLogin
+    ? 'is-login'
+    : !isMasterOn
+      ? 'is-paused'
+      : isDryRun
+        ? 'is-sim'
+        : 'is-live';
+  const avatarInitial = (m.pseudo || account.name || 'K').trim().charAt(0).toUpperCase();
+
   return (
     <section
       className={`acc-card ${isSelected && !needsInitialLogin ? 'is-selected' : ''} ${needsInitialLogin ? 'acc-card--needs-login' : ''}`}
       aria-label={`Compte ${account.name}`}
     >
+      <div className={`acc-card__ribbon ${ribbonClass}`} aria-hidden="true" />
       <div className="card-head">
         <button
           type="button"
@@ -97,9 +134,24 @@ export const AccountCard: React.FC<AccountCardProps> = ({
           aria-pressed={isSelected}
           onClick={() => (needsInitialLogin ? onConnect(account.id) : onSelect(account.id))}
         >
-          <span className={`status-dot ${snap.needsLogin ? 'login' : isMasterOn ? 'on' : ''}`} />
-          <span className="acc-card__name">{account.name}</span>
-          {m.pseudo && <span className="acc-card__pseudo">@{m.pseudo}</span>}
+          <span
+            className="acc-avatar"
+            style={m.avatar ? undefined : { background: pickAvatarGradient(account.name) }}
+          >
+            {m.avatar ? <img src={m.avatar} alt="" /> : avatarInitial}
+          </span>
+          <span className="acc-title-stack">
+            <span className="acc-title-top">
+              <span className={`status-dot ${snap.needsLogin ? 'login' : isMasterOn ? 'on' : ''}`} />
+              <span className="acc-card__name">{account.name}</span>
+              {m.renaissanceCount > 0 && (
+                <span className="acc-rebirth-pill" title={`Renaissance niveau ${m.renaissanceCount}`}>
+                  ✦ R{m.renaissanceCount}
+                </span>
+              )}
+            </span>
+            {m.pseudo && <span className="acc-card__pseudo">@{m.pseudo}</span>}
+          </span>
         </button>
 
         <div style={{ display: 'flex', gap: 5 }}>
@@ -161,7 +213,11 @@ export const AccountCard: React.FC<AccountCardProps> = ({
           {/* Open Typographic 3-Column Metrics Strip */}
           <div className="metrics-strip">
             <div className="stat-col">
-              <span className="stat-col__lbl">Chakra</span>
+              <span className="stat-col__lbl">
+                <span className="stat-col__lbl-left">
+                  <Gem size={11} color="var(--gold)" aria-hidden="true" /> Chakra
+                </span>
+              </span>
               <b className="stat-col__val" style={{ color: 'var(--gold)' }}>
                 {m.synced ? `${m.chakra.toLocaleString('fr-FR')} ◆` : '—'}
               </b>
@@ -169,14 +225,20 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             </div>
 
             <div className="stat-col">
-              <span className="stat-col__lbl">Boosters gratuits</span>
-              <b className="stat-col__val">{boosterValue}</b>
-              <small className="stat-col__sub" style={m.isGoldenReady ? { color: 'var(--gold)' } : undefined}>{boosterSub}</small>
+              <span className="stat-col__lbl">
+                <span className="stat-col__lbl-left">
+                  <Gift size={11} color="var(--cyan)" aria-hidden="true" /> Boosters gratuits
+                </span>
+              </span>
+              <b className={`stat-col__val ${m.synced && m.freePacks > 0 ? 'stat-col__val--ready' : ''}`}>{boosterValue}</b>
+              <small className={`stat-col__sub ${m.isGoldenReady ? 'is-golden-ready' : ''}`}>{boosterSub}</small>
             </div>
 
             <div className="stat-col">
               <div className="stat-col__lbl">
-                <span title="Boosters ouverts depuis ta dernière Mythique">Pitié Mythique</span>
+                <span className="stat-col__lbl-left" title="Boosters ouverts depuis ta dernière Mythique">
+                  <Flame size={11} color={m.isPityNear ? 'var(--gold)' : 'var(--purple)'} aria-hidden="true" /> Pitié Mythique
+                </span>
                 <span className="mono-num" style={{ color: m.isPityNear ? 'var(--gold)' : 'var(--fg2)', fontWeight: 600 }}>
                   {m.synced ? `${m.pity}/${MYTHIC_PITY_CAP}` : '—'}
                 </span>
@@ -201,7 +263,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
           </div>
 
           {/* Master Pilot Row */}
-          <div className="pilot-row">
+          <div className={`pilot-row ${isMasterOn && !isDryRun ? 'is-active' : ''}`}>
             <div className="pilot-row__info">
               <div className="pilot-row__title">
                 <span>{!isMasterOn ? 'Pilote auto en pause' : isDryRun ? 'Mode Simulation actif' : 'Pilote auto actif'}</span>
@@ -246,7 +308,13 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             <div className="segmented-control" role="group" aria-label="Profil du bot">
               {PRESETS.map((p) => {
                 const isOn = activePreset === p.id;
-                const activeCls = isOn ? (p.id === 'observation' ? 'is-active-obs' : 'is-active') : '';
+                const activeCls = isOn
+                  ? p.id === 'observation'
+                    ? 'is-active-obs'
+                    : p.id === 'complet'
+                      ? 'is-active-complet'
+                      : 'is-active-prudent'
+                  : '';
                 return (
                   <button
                     key={p.id}
@@ -278,10 +346,10 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             <div className="card-accordion__body km-panel-enter">
               <div className="module-list">
                 {[
-                  { key: 'autoBoosterEnabled', label: 'Boosters gratuits', sub: 'Ouvre tes packs gratuits', risk: false, val: Boolean(settings.autoBoosterEnabled ?? true) },
-                  { key: 'autoSellEnabled', label: 'Vente des doublons', sub: 'Met tes doublons en vente', risk: false, val: Boolean(settings.autoSellEnabled ?? true) },
-                  { key: 'autoMarketEnabled', label: 'Achat-Revente', sub: 'Achète les bonnes affaires', risk: true, val: Boolean(settings.autoMarketEnabled) },
-                  { key: 'autoGamesEnabled', label: 'Salle de Jeux', sub: 'Récupère les tickets Arcade', risk: false, val: Boolean(settings.autoGamesEnabled ?? true) }
+                  { key: 'autoBoosterEnabled', label: 'Boosters gratuits', sub: 'Ouvre tes packs gratuits', risk: false, val: Boolean(settings.autoBoosterEnabled ?? true), Icon: Gift, color: 'var(--cyan)' },
+                  { key: 'autoSellEnabled', label: 'Vente des doublons', sub: 'Met tes doublons en vente', risk: false, val: Boolean(settings.autoSellEnabled ?? true), Icon: Tag, color: 'var(--gold)' },
+                  { key: 'autoMarketEnabled', label: 'Achat-Revente', sub: 'Achète les bonnes affaires', risk: true, val: Boolean(settings.autoMarketEnabled), Icon: TrendingUp, color: 'var(--acc2)' },
+                  { key: 'autoGamesEnabled', label: 'Salle de Jeux', sub: 'Récupère les tickets Arcade', risk: false, val: Boolean(settings.autoGamesEnabled ?? true), Icon: Gamepad2, color: 'var(--purple)' }
                 ].map((item) => (
                   <button
                     key={item.key}
@@ -292,12 +360,13 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                   >
                     <div className="module-row__info">
                       <b>
+                        <item.Icon size={12} color={item.val ? item.color : 'var(--dim)'} aria-hidden="true" />
                         {item.label}
                         {item.risk && <span className="module-risk-tag">· Utilise le Chakra</span>}
                       </b>
                       <span>{item.sub}</span>
                     </div>
-                    <span className="module-row__state">{item.val ? 'ON' : 'OFF'}</span>
+                    <span className="module-pill">{item.val ? 'ON' : 'OFF'}</span>
                   </button>
                 ))}
               </div>

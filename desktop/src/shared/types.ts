@@ -23,6 +23,7 @@ export interface AccountSnapshot {
   busy: boolean;
   gamesTabOpen: boolean;
   needsLogin: boolean;
+  isGuest?: boolean;
   lastError?: string | null;
 }
 

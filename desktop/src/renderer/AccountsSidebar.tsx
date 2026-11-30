@@ -12,6 +12,19 @@ interface AccountsSidebarProps {
   onRequestDeleteAccount: (acc: { id: string; name: string }) => void;
 }
 
+const AVATAR_GRADIENTS = [
+  'linear-gradient(135deg, #ff5c39, #fbbf24)',
+  'linear-gradient(135deg, #38bdf8, #818cf8)',
+  'linear-gradient(135deg, #34d399, #2dd4bf)',
+  'linear-gradient(135deg, #a78bfa, #f472b6)'
+];
+
+function pickAvatarGradient(label: string): string {
+  let sum = 0;
+  for (let i = 0; i < label.length; i += 1) sum += label.charCodeAt(i);
+  return AVATAR_GRADIENTS[sum % AVATAR_GRADIENTS.length];
+}
+
 const MODE_LABELS: Record<string, string> = {
   silent: 'Arrière-plan',
   hybrid: 'Kyara ouvert',
@@ -43,6 +56,8 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
         {accounts.map((snap) => {
           const { account, settings, dashboard } = snap;
           const isSel = selectedAccountId === account.id;
+          const avatarUrl = dashboard?.me?.avatar || dashboard?.me?.discord?.avatar || null;
+          const initial = (account.name || 'K').trim().charAt(0).toUpperCase();
           return (
             <div key={account.id} className={`acc-item ${isSel ? 'is-selected' : ''}`}>
               <div className="acc-item__row">
@@ -56,6 +71,12 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
                     else onSelectAccount(account.id);
                   }}
                 >
+                  <span
+                    className="rail-avatar"
+                    style={avatarUrl ? undefined : { background: pickAvatarGradient(account.name) }}
+                  >
+                    {avatarUrl ? <img src={avatarUrl} alt="" /> : initial}
+                  </span>
                   <span className={`status-dot ${snap.needsLogin ? 'login' : settings.masterEnabled ? 'on' : ''}`} />
                   <span className="acc-item__name">{account.name}</span>
                 </button>

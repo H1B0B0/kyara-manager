@@ -99,6 +99,15 @@ export class AccountStore {
     }
     if (!fs.existsSync(this.accountsFile)) {
       atomicWriteJson(this.accountsFile, this.accounts);
+      for (const acc of this.accounts) this.seedNewAccountSettings(acc.id);
+    }
+  }
+
+  private seedNewAccountSettings(accountId: string): void {
+    const store = this.getAreaMap(accountId, 'local');
+    if (!store.settings) {
+      store.settings = { masterEnabled: false };
+      this.persistLocal(accountId);
     }
   }
 
@@ -137,6 +146,7 @@ export class AccountStore {
     const label = name.trim() || `Compte ${this.accounts.length + 1}`;
     const acc = this.makeDefaultAccount(label, mode);
     this.accounts.push(acc);
+    this.seedNewAccountSettings(acc.id);
     this.config.selectedAccountId = acc.id;
     atomicWriteJson(this.accountsFile, this.accounts);
     atomicWriteJson(this.configFile, this.config);

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { History, Sparkles } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
+import { classifyActivityHighlight, type ActivityHighlight, type ActivityHighlightTier } from './activity-highlights';
 
 interface ActivityPanelProps {
   accounts: AccountSnapshot[];
@@ -17,14 +18,21 @@ const RAR_FILTERS: Array<{ id: RarityFilter; label: string }> = [
   { id: 'E', label: 'Épique' }
 ];
 
-function classifyJournalEvent(msg: string): 'drop' | 'sale' | 'sim' | 'err' | 'info' {
-  const low = msg.toLowerCase();
-  if (low.includes('simulation') || low.includes('dry-run')) return 'sim';
-  if (low.includes('erreur') || low.includes('échec') || low.includes('expir')) return 'err';
-  if (low.includes('mythique') || low.includes('légendaire') || low.includes('booster') || low.includes('drop')) return 'drop';
-  if (low.includes('vend') || low.includes('vente') || low.includes('achat') || low.includes('recycl') || low.includes('◆')) return 'sale';
-  return 'info';
-}
+const TIER_ROW_CLASS: Record<ActivityHighlightTier, string> = {
+  none: '',
+  mythic: 'journal-row--mythic',
+  legendary: 'journal-row--legendary',
+  'big-chakra': 'journal-row--chakra',
+  'mega-chakra': 'journal-row--chakra-mega'
+};
+
+const TIER_PILL_CLASS: Record<ActivityHighlightTier, string> = {
+  none: '',
+  mythic: 'shiny-pill--mythic',
+  legendary: 'shiny-pill--legendary',
+  'big-chakra': 'shiny-pill--chakra',
+  'mega-chakra': 'shiny-pill--mega-chakra'
+};
 
 /** Clean drops gallery and readable recent player activity list. */
 export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts }) => {
@@ -46,14 +54,15 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts }) => {
   }, [accounts, rarityFilter]);
 
   const journal = useMemo(() => {
-    const rows: Array<any & { accountName: string; kind: ReturnType<typeof classifyJournalEvent> }> = [];
+    const rows: Array<any & { accountName: string; highlight: ActivityHighlight }> = [];
     for (const s of accounts) {
       if (journalAccountId !== 'ALL' && s.account.id !== journalAccountId) continue;
       for (const entry of s.journal || []) {
-        const msg = String(entry?.message || '');
-        const kind = classifyJournalEvent(msg);
-        if (logFilter === 'IMPORTANT' && kind !== 'drop' && kind !== 'sale') continue;
-        rows.push({ ...entry, accountName: s.account.name, kind });
+        const highlight = classifyActivityHighlight(entry);
+        if (logFilter === 'IMPORTANT' && highlight.kind !== 'drop' && highlight.kind !== 'sale' && highlight.tier === 'none') {
+          continue;
+        }
+        rows.push({ ...entry, accountName: s.account.name, highlight });
       }
     }
     return rows.sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0)).slice(0, 70);
@@ -84,25 +93,32 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts }) => {
           </div>
         ) : (
           <div className="pulls-grid">
-            {bestPulls.map((p, idx) => (
-              <div key={`${p.characterId}-${p.pulledAt}-${idx}`} className="pull-card">
-                {p.image ? (
-                  <img src={p.image} alt={p.name} width={38} height={52} loading="lazy" decoding="async" />
-                ) : (
-                  <div className="collection-card-tile__placeholder">{p.rarity}</div>
-                )}
-                <div className="pull-card__info">
-                  <div className="pull-card__name">
-                    <span className={`rarity-dot rarity-dot--${p.rarity}`} aria-hidden="true" />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
-                  </div>
-                  <div className="pull-card__sub">
-                    {p.medianPrice ? `${p.medianPrice} ◆` : 'Prix N/A'} · {p.packName || 'Booster'}
-                    {isMulti ? ` · ${p.accountName}` : ''}
+            {bestPulls.map((p, idx) => {
+              const pullMod = p.rarity === 'M' ? 'pull-card--mythic' : p.rarity === 'L' ? 'pull-card--legendary' : '';
+              const pullStyle =
+                p.rarity === 'M' ? ({ '--shiny-delay': `${(idx % 5) * 1.15}s` } as React.CSSProperties) : undefined;
+
+              return (
+                <div key={`${p.characterId}-${p.pulledAt}-${idx}`} className={`pull-card ${pullMod}`} style={pullStyle}>
+                  {p.image ? (
+                    <img src={p.image} alt={p.name} width={38} height={52} loading="lazy" decoding="async" />
+                  ) : (
+                    <div className="collection-card-tile__placeholder">{p.rarity}</div>
+                  )}
+                  <div className="pull-card__info">
+                    <div className="pull-card__name">
+                      <span className={`rarity-dot rarity-dot--${p.rarity}`} aria-hidden="true" />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
+                      {p.rarity === 'M' && <span className="shiny-tag shiny-tag--mythic">Mythique</span>}
+                    </div>
+                    <div className="pull-card__sub">
+                      {p.medianPrice ? `${p.medianPrice} ◆` : 'Prix N/A'} · {p.packName || 'Booster'}
+                      {isMulti ? ` · ${p.accountName}` : ''}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -138,20 +154,33 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts }) => {
           <div style={{ color: 'var(--mut)', padding: '14px 0', fontSize: 12.5 }}>En attente d'événements…</div>
         ) : (
           <div className="journal-list" role="log" aria-live="polite" aria-relevant="additions">
-            {journal.map((entry, idx) => (
-              <div key={`${entry.ts}-${idx}`} className="journal-row">
-                <span className="journal-row__msg">
-                  <span className={`journal-dot journal-dot--${entry.kind}`} aria-hidden="true" />
-                  <span>
-                    {isMulti && <b style={{ color: 'var(--fg)', marginRight: 5 }}>[{entry.accountName}]</b>}
-                    {entry.message}
+            {journal.map((entry, idx) => {
+              const { highlight } = entry;
+              const rowClass = TIER_ROW_CLASS[highlight.tier];
+              const pillClass = TIER_PILL_CLASS[highlight.tier];
+              const rowStyle =
+                highlight.tier === 'mythic' || highlight.tier === 'mega-chakra'
+                  ? ({ '--shiny-delay': `${(idx % 4) * 1.35}s` } as React.CSSProperties)
+                  : undefined;
+
+              return (
+                <div key={`${entry.ts}-${idx}`} className={`journal-row ${rowClass}`} style={rowStyle}>
+                  <span className="journal-row__msg">
+                    <span className={`journal-dot journal-dot--${highlight.kind}`} aria-hidden="true" />
+                    <span>
+                      {isMulti && <b style={{ color: 'var(--fg)', marginRight: 5 }}>[{entry.accountName}]</b>}
+                      {entry.message}
+                    </span>
                   </span>
-                </span>
-                <span className="journal-row__time">
-                  {entry.ts ? new Date(entry.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}
-                </span>
-              </div>
-            ))}
+                  <span className="journal-row__right">
+                    {highlight.badge && pillClass && <span className={`shiny-pill ${pillClass}`}>{highlight.badge}</span>}
+                    <span className="journal-row__time">
+                      {entry.ts ? new Date(entry.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

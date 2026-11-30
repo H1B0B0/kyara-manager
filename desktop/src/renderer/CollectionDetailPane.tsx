@@ -78,44 +78,66 @@ export const CollectionDetailPane: React.FC<CollectionDetailPaneProps> = ({
         </div>
 
         <div className="collection-cards-grid">
-          {visibleCards.map((card) => (
-            <div key={card.id} className={`collection-card-tile ${card.isOwnedCombined ? 'is-owned' : 'is-missing'}`}>
-              {card.image ? (
-                <img
-                  className="collection-card-tile__img"
-                  src={card.image}
-                  alt={card.name}
-                  width={36}
-                  height={50}
-                  loading="lazy"
-                  decoding="async"
-                />
-              ) : (
-                <div className="collection-card-tile__placeholder">{card.rarity}</div>
-              )}
+          {visibleCards.map((card, idx) => {
+            const tileMod =
+              card.rarity === 'M'
+                ? card.isOwnedCombined
+                  ? 'collection-card-tile--mythic'
+                  : 'collection-card-tile--mythic-missing'
+                : card.rarity === 'L' && card.isOwnedCombined
+                  ? 'collection-card-tile--legendary'
+                  : '';
+            const tileStyle =
+              card.rarity === 'M' && card.isOwnedCombined
+                ? ({ '--shiny-delay': `${(idx % 6) * 0.95}s` } as React.CSSProperties)
+                : undefined;
 
-              <div className="collection-card-tile__body">
-                <div className="collection-card-tile__top">
-                  <span className={`rarity-dot rarity-dot--${card.rarity}`} aria-hidden="true" />
-                  <span className="collection-card-tile__name" title={card.name}>{card.name}</span>
-                </div>
-                <div className="collection-card-tile__owners">
-                  {card.ownedBy.length > 0 ? (
-                    card.ownedBy.map((o) => {
-                      const isOther = isMultiAccount && primaryAccountId && o.accountId !== primaryAccountId;
-                      return (
-                        <span key={o.accountId} className={`owner-chip ${isOther ? 'owner-chip--other' : ''}`}>
-                          {o.accountName}{o.spare > 0 ? ` ×${o.spare + 1}` : ''}
-                        </span>
-                      );
-                    })
-                  ) : (
-                    <span className="missing-pill">{isMultiAccount ? 'Manquante partout' : 'Manquante'}</span>
-                  )}
+            return (
+              <div
+                key={card.id}
+                className={`collection-card-tile ${card.isOwnedCombined ? 'is-owned' : 'is-missing'} ${tileMod}`}
+                style={tileStyle}
+              >
+                {card.image ? (
+                  <img
+                    className="collection-card-tile__img"
+                    src={card.image}
+                    alt={card.name}
+                    width={36}
+                    height={50}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ) : (
+                  <div className="collection-card-tile__placeholder">{card.rarity}</div>
+                )}
+
+                <div className="collection-card-tile__body">
+                  <div className="collection-card-tile__top">
+                    <span className={`rarity-dot rarity-dot--${card.rarity}`} aria-hidden="true" />
+                    <span className="collection-card-tile__name" title={card.name}>{card.name}</span>
+                    {card.rarity === 'M' && card.isOwnedCombined && (
+                      <span className="shiny-tag shiny-tag--mythic" title="Carte Mythique">M</span>
+                    )}
+                  </div>
+                  <div className="collection-card-tile__owners">
+                    {card.ownedBy.length > 0 ? (
+                      card.ownedBy.map((o) => {
+                        const isOther = isMultiAccount && primaryAccountId && o.accountId !== primaryAccountId;
+                        return (
+                          <span key={o.accountId} className={`owner-chip ${isOther ? 'owner-chip--other' : ''}`}>
+                            {o.accountName}{o.spare > 0 ? ` ×${o.spare + 1}` : ''}
+                          </span>
+                        );
+                      })
+                    ) : (
+                      <span className="missing-pill">{isMultiAccount ? 'Manquante partout' : 'Manquante'}</span>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

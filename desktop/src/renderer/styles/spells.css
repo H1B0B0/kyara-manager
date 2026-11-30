@@ -42,8 +42,9 @@
   left: 0;
   bottom: -1px;
   width: 1px;
-  height: 2px;
-  background: var(--fg);
+  height: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--acc), var(--gold));
   transform-origin: left center;
   transform: translate3d(var(--ind-x, 0px), 0, 0) scaleX(var(--ind-w, 0));
   opacity: var(--ind-opacity, 0);

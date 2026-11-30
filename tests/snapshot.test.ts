@@ -60,4 +60,24 @@ describe('snapshot integrity', () => {
     await refreshDashboardSnapshot();
     expect(mocks.sale).toHaveBeenCalledWith('b', expect.objectContaining({ price: 100 }));
   });
+
+  it('treats an unlinked guest Kyara session as unauthenticated instead of activating autopilot', async () => {
+    const { data } = mockChrome();
+    mocks.api.mockImplementation(async (path) => {
+      if (path === '/me/bootstrap') {
+        return { me: { id: 'guest-42', pseudo: 'Invité-1234', discord: null, trust: { market: false, ranking: false } } };
+      }
+      return [];
+    });
+    const { isGuestKyaraAccount } = await import('../src/content/account-auth');
+    expect(isGuestKyaraAccount({ id: 'g1', discord: null })).toBe(true);
+    expect(isGuestKyaraAccount({ id: 'u1', discord: { id: '501', username: 'hibo' } })).toBe(false);
+
+    const { refreshDashboardSnapshot } = await import('../src/content/snapshot');
+    const res = await refreshDashboardSnapshot();
+    expect(res.authenticated).toBe(false);
+    expect(res.isGuest).toBe(true);
+    expect(data.kmDashboard).toMatchObject({ authenticated: false, isGuest: true });
+    expect(mocks.api.mock.calls.some(([path]) => path === '/me/collection?lean=1')).toBe(false);
+  });
 });
