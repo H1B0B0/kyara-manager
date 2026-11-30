@@ -1,16 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { Coins, Sparkles, Package, Gamepad2, Flame, Store } from 'lucide-react';
-import type { AccountMode, AccountSnapshot } from '../shared/types';
+import type { AccountMode, AccountSnapshot, SharedHubStats } from '../shared/types';
 import { aggregateMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
 import { AccountCard } from './AccountCard';
+import { SynergyPanel } from './SynergyPanel';
 
 interface Props {
   accounts: AccountSnapshot[];
   selectedAccountId: string | null;
+  sharedHub?: SharedHubStats;
   onSelectAccount: (id: string) => void;
   onChangeMode: (id: string, mode: AccountMode) => void;
   onPatchSettings: (id: string, patch: Record<string, any>) => void;
   onSendCommand: (id: string, command: Record<string, any>) => void;
+  onOpenTrades: (accountId: string) => void;
 }
 
 type RarityFilter = 'ALL' | 'M' | 'L' | 'E';
@@ -20,10 +23,12 @@ const rarRank: Record<string, number> = { M: 6, L: 5, E: 4, R: 3, U: 2, C: 1 };
 export const SilentDashboard: React.FC<Props> = ({
   accounts,
   selectedAccountId,
+  sharedHub,
   onSelectAccount,
   onChangeMode,
   onPatchSettings,
-  onSendCommand
+  onSendCommand,
+  onOpenTrades
 }) => {
   const [scope, setScope] = useState<'all' | 'selected'>('all');
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
@@ -167,6 +172,8 @@ export const SilentDashboard: React.FC<Props> = ({
           ))}
         </div>
       </section>
+
+      <SynergyPanel accounts={accounts} sharedHub={sharedHub} onOpenTrades={onOpenTrades} />
 
       <div className="split-2">
         <section className="panel">

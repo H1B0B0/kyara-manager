@@ -345,3 +345,21 @@ button { font-family: inherit; cursor: pointer; }
 .update-actions { width: 100%; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
 .btn--glow { box-shadow: 0 0 18px rgba(255, 77, 46, 0.42); transition: transform 0.15s ease, box-shadow 0.2s ease; }
 .btn--glow:hover { transform: translateY(-1px); box-shadow: 0 0 24px rgba(255, 77, 46, 0.65); }
+
+.synergy-strip { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.swap-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
+.swap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.swap-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.swap-arrow { color: var(--cyan); font-weight: 700; }
+.swap-actions { display: flex; gap: 5px; margin-left: auto; }

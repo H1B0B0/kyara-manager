@@ -486,7 +486,7 @@ async function buildDashboardSnapshot({
     ...(marketWatch ? { marketWatch } : {})
   };
 
-  await chrome.storage.local.set({ kmDashboard: dashboard });
+  await chrome.storage.local.set({ kmDashboard: dashboard, kmOwnedIds: Array.from(ownedSet) });
   updateFloatingHud(dashboard);
   return dashboard;
 }

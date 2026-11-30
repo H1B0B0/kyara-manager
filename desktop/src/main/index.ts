@@ -6,6 +6,7 @@ import { AccountStore } from './accounts';
 import { AccountViewsManager } from './account-views';
 import { ChromeBridge } from './chrome-bridge';
 import { PowerAndTrayManager } from './power-and-tray';
+import { SharedMarketHub } from './shared-market-hub';
 import { DesktopUpdater } from './updater';
 import type { AccountMode, AccountSnapshot, DesktopStatePayload, ViewportBounds } from '../shared/types';
 
@@ -66,6 +67,7 @@ async function boot(): Promise<void> {
 
   const store = new AccountStore(app.getPath('userData'));
   const bridge = new ChromeBridge(store);
+  const sharedHub = new SharedMarketHub(store);
   const powerTray = new PowerAndTrayManager();
 
   let stateTimer: NodeJS.Timeout | null = null;
@@ -87,7 +89,8 @@ async function boot(): Promise<void> {
       'kmJournal',
       'kmCumulativeStats',
       'kmPinnedCards',
-      'kmWishlist'
+      'kmWishlist',
+      'kmOwnedIds'
     ]);
     const meta = views.getViewMeta(accountId);
     const dashboard = raw.kmDashboard || null;
@@ -104,6 +107,7 @@ async function boot(): Promise<void> {
       cumulativeStats: raw.kmCumulativeStats || null,
       pinnedCards: Array.isArray(raw.kmPinnedCards) ? raw.kmPinnedCards : [],
       wishlist: Array.isArray(raw.kmWishlist) ? raw.kmWishlist : [],
+      ownedIds: Array.isArray(raw.kmOwnedIds) ? raw.kmOwnedIds.map(Number).filter(Number.isFinite) : [],
       url: meta.url,
       loading: meta.loading,
       busy: bridge.isGamesRunActive(accountId),
@@ -138,7 +142,8 @@ async function boot(): Promise<void> {
     appVersion: app.getVersion(),
     accounts: store.getAccounts().map((a) => buildSnapshot(a.id)).filter((s): s is AccountSnapshot => Boolean(s)),
     config: store.getConfig(),
-    updater: updater.getStatus()
+    updater: updater.getStatus(),
+    sharedHub: sharedHub.getStats()
   });
 
   const syncLayout = () => {
@@ -194,6 +199,8 @@ async function boot(): Promise<void> {
   ipcMain.handle('km:chrome:runtime-send-message', (_e, p) => bridge.handleRuntimeMessage(p.accountId, p.role, p.message));
   ipcMain.on('km:chrome:runtime-reply', (_e, p) => bridge.resolveReply(p.reqId, p.response, p.error));
   ipcMain.handle('km:chrome:tabs-create', (_e, p) => bridge.handleTabsCreate(p.accountId, p.url));
+  ipcMain.handle('km:hub:get-cache', (_e, p) => sharedHub.get(p.accountId, p.path));
+  ipcMain.handle('km:hub:put-cache', (_e, p) => sharedHub.put(p.accountId, p.path, p.data));
 
   const patchSettings = (accId: string, patch: Record<string, any>) => {
     const cur = store.storageGet(accId, 'local', 'settings').settings || {};

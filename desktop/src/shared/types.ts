@@ -16,6 +16,7 @@ export interface AccountSnapshot {
   cumulativeStats: Record<string, any> | null;
   pinnedCards: number[];
   wishlist: any[];
+  ownedIds?: number[];
   url: string;
   loading: boolean;
   busy: boolean;
@@ -60,9 +61,18 @@ export interface ViewportBounds {
   height: number;
 }
 
+export interface SharedHubStats {
+  hits: number;
+  misses: number;
+  entries: number;
+  sisterListingsTracked: number;
+  selfUndercutPrevented: number;
+}
+
 export interface DesktopStatePayload {
   appVersion: string;
   accounts: AccountSnapshot[];
   config: DesktopConfig;
   updater: UpdaterStatus;
+  sharedHub: SharedHubStats;
 }

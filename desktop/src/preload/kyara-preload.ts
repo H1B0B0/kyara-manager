@@ -31,6 +31,12 @@ if (info && info.accountId) {
   } else if (host === 'kyara.games' || host.endsWith('.kyara.games')) {
     // Run content.js strictly inside the isolated preload world so kyara.games page JS cannot inspect chrome shim.
     (globalThis as any).chrome = shim;
+    (globalThis as any).__kmDesktopHub = {
+      getSharedCache: (apiPath: string) =>
+        ipcRenderer.invoke('km:hub:get-cache', { accountId: info.accountId, path: apiPath }),
+      putSharedCache: (apiPath: string, data: any) =>
+        ipcRenderer.invoke('km:hub:put-cache', { accountId: info.accountId, path: apiPath, data })
+    };
     const injectContentScript = () => {
       try {
         const contentPath = path.join(info.extensionDir, 'content', 'content.js');

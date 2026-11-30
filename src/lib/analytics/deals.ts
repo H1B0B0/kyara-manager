@@ -8,7 +8,7 @@ export function evaluateDeal(
   arg3: any = null,
   arg4: any = null
 ): MarketDeal | null {
-  if (!listing || listing.status !== 'active' || listing.isMine) return null;
+  if (!listing || listing.status !== 'active' || listing.isMine || listing.isSisterAccount) return null;
   const endsAtMs = listing.endsAt ? Date.parse(listing.endsAt) : Infinity;
   if (Number.isFinite(endsAtMs) && endsAtMs <= Date.now()) return null;
 

@@ -19,6 +19,7 @@ declare global {
       updateConfig: (patch: any) => Promise<any>;
       patchAccountSettings: (accountId: string, patch: Record<string, any>) => Promise<void>;
       sendAccountCommand: (accountId: string, command: Record<string, any>) => Promise<any>;
+      navigateAccount: (accountId: string, url: string) => Promise<void>;
       reloadAccount: (accountId: string) => Promise<void>;
       pauseAllAccounts: () => Promise<void>;
       resumeAllAccounts: () => Promise<void>;
@@ -225,10 +226,16 @@ export const App: React.FC = () => {
             <SilentDashboard
               accounts={data.accounts}
               selectedAccountId={selected?.account.id || null}
+              sharedHub={data.sharedHub}
               onSelectAccount={(id) => void window.kyaraDesktop.selectAccount(id)}
               onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
               onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
               onSendCommand={(id, cmd) => void window.kyaraDesktop.sendAccountCommand(id, cmd)}
+              onOpenTrades={(id) => {
+                void window.kyaraDesktop.updateAccount(id, { mode: 'hybrid' });
+                void window.kyaraDesktop.selectAccount(id);
+                void window.kyaraDesktop.navigateAccount(id, 'https://kyara.games/echanges');
+              }}
             />
           )}
         </main>

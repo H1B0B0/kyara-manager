@@ -101,6 +101,19 @@ export function waitForWriteSlot(priority: 'high' | 'normal' = 'normal'): Promis
   });
 }
 
+const SHARED_CACHE_GET_RE =
+  /^\/(characters|packs\/[^/]+\/characters|market\/prices\/|market\/listings\?|market\/buy-orders\?characterId=)/;
+
+interface DesktopHubBridge {
+  getSharedCache?: (apiPath: string) => Promise<{ hit: boolean; data?: any }>;
+  putSharedCache?: (apiPath: string, data: any) => Promise<{ data?: any } | void>;
+}
+
+function getDesktopHub(): DesktopHubBridge | null {
+  const hub = (globalThis as any).__kmDesktopHub;
+  return hub && typeof hub === 'object' ? hub : null;
+}
+
 export async function kyaraApi<T = any>(
   path: string,
   { method = 'GET', body, withPass = false, extraHeaders = {}, auth = true, priority = 'normal' }: KyaraApiOptions = {}
@@ -109,6 +122,15 @@ export async function kyaraApi<T = any>(
   if (state.disposed || !chrome.runtime?.id) throw new Error('Extension rechargée. Actualise cet onglet Kyara.');
   if (isWrite && state.currentSettings.dryRun) {
     throw new Error('Mode simulation actif : aucune modification envoyée à Kyara.');
+  }
+  const desktopHub = !isWrite && SHARED_CACHE_GET_RE.test(path) ? getDesktopHub() : null;
+  if (desktopHub?.getSharedCache) {
+    try {
+      const cached = await desktopHub.getSharedCache(path);
+      if (cached?.hit && cached.data !== undefined) {
+        return cached.data as T;
+      }
+    } catch {}
   }
   const maxAttempts = 3;
 
@@ -174,6 +196,12 @@ export async function kyaraApi<T = any>(
       if (rateLimitStreak > 0) {
         rateLimitStreak -= 1;
         state.apiRateLimitStreak = rateLimitStreak;
+      }
+      if (desktopHub?.putSharedCache && data !== null && data !== undefined) {
+        try {
+          const res = await desktopHub.putSharedCache(path, data);
+          if (res && res.data !== undefined) return res.data as T;
+        } catch {}
       }
       return data as T;
     }
