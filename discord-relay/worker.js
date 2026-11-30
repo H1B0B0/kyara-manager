@@ -41,10 +41,16 @@ export default {
       return Response.json({ error: 'Payload vide' }, { status: 400, headers: cors });
     }
 
-    // Sanitize image URLs and prevent @everyone/@here mentions from any client
+    const isAllowedImg = (u) =>
+      typeof u === 'string' &&
+      (/^https:\/\/(?:s\d+\.)?anilist\.co\//i.test(u) || /^https:\/\/(?:cdn\.)?kyara\.games\//i.test(u)) &&
+      !u.includes('cdn.kyara.games/cards/');
+
+    // Sanitize URLs and prevent @everyone/@here mentions from any client
     const safeEmbeds = rawEmbeds.map((e) => {
       const clean = {
         title: typeof e?.title === 'string' ? e.title.slice(0, 256) : undefined,
+        url: typeof e?.url === 'string' && e.url.startsWith('https://kyara.games/') ? e.url.slice(0, 256) : undefined,
         description: typeof e?.description === 'string' ? e.description.slice(0, 2000) : undefined,
         color: Number.isFinite(Number(e?.color)) ? Number(e.color) : 0xf43f5e,
         author: e?.author?.name ? { name: String(e.author.name).slice(0, 128) } : undefined,
@@ -58,14 +64,8 @@ export default {
         footer: e?.footer?.text ? { text: String(e.footer.text).slice(0, 128) } : undefined,
         timestamp: typeof e?.timestamp === 'string' ? e.timestamp : undefined
       };
-      const imgUrl = e?.image?.url;
-      if (typeof imgUrl === 'string' && imgUrl.startsWith('https://cdn.kyara.games/')) {
-        clean.image = { url: imgUrl };
-      }
-      const thumbUrl = e?.thumbnail?.url;
-      if (typeof thumbUrl === 'string' && thumbUrl.startsWith('https://cdn.kyara.games/')) {
-        clean.thumbnail = { url: thumbUrl };
-      }
+      if (isAllowedImg(e?.image?.url)) clean.image = { url: e.image.url };
+      if (isAllowedImg(e?.thumbnail?.url)) clean.thumbnail = { url: e.thumbnail.url };
       return clean;
     });
 

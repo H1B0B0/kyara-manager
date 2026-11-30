@@ -22,6 +22,7 @@ export interface CatalogItem {
   series: string;
   rarity: Rarity;
   rank?: number;
+  image?: string;
 }
 
 export interface PriceInfo {

@@ -199,7 +199,7 @@ export async function recordBestPulls(cards: any[], packName: string): Promise<v
           packName: packName || 'Booster',
           pulledAt: now,
           isNew: Boolean(c.isNew),
-          image: c.image || (catalogCard as any).image || `https://cdn.kyara.games/cards/${cid}.webp`,
+          image: c.image || c.imageUrl || (catalogCard as any).image || undefined,
           medianPrice,
           ...(hasRealPrice ? {} : { isFloorFallback: true })
         });

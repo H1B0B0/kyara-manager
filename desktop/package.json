@@ -1,6 +1,6 @@
 {
   "name": "kyara-manager-desktop",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "description": "Application desktop multi-comptes silencieuse et hybride pour Kyara Manager.",
   "main": "dist/main/index.js",

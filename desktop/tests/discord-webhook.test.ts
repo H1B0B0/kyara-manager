@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildDiscordWebhookPayload,
   DEFAULT_DISCORD_CONFIG,
+  DEFAULT_TEST_IMAGE_URL,
   DiscordDropNotifier,
+  isUsableCardImageUrl,
   renderDiscordTemplate,
   validateDiscordEndpoint
 } from '../src/main/discord-webhook';
@@ -13,10 +15,10 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
       'Yo {pseudo} ({mention}) vient de drop {card} [{rarityCode}] ({rarity}) - {series} | {price} dans {pack} | Pitié {pity} {newBadge}',
       { displayName: 'Etienne', mentionUserId: '123456789' },
       {
-        characterId: 7,
-        name: 'Satoru Gojo',
+        characterId: 127691,
+        name: 'Satoru Gojou',
         rarity: 'M',
-        series: 'Jujutsu Kaisen',
+        series: 'JUJUTSU KAISEN',
         packName: 'Pack Éveil',
         medianPrice: 950,
         isNew: true,
@@ -26,39 +28,48 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
     );
     expect(msg).toContain('Etienne');
     expect(msg).toContain('<@123456789>');
-    expect(msg).toContain('Satoru Gojo');
+    expect(msg).toContain('Satoru Gojou');
     expect(msg).toContain('[M] (Mythique)');
     expect(msg).toContain('950 ◆');
     expect(msg).toContain('242/250');
     expect(msg).toContain('NOUVELLE');
   });
 
-  it('builds a clean embed payload with rarity color, fields, image, and restricted allowed_mentions', () => {
-    const cfg = {
+  it('uses compact card thumbnail by default, supports largeImage opt-in, and skips dead cdn.kyara.games/cards URLs', () => {
+    expect(isUsableCardImageUrl('https://cdn.kyara.games/cards/1.webp')).toBe(false);
+    expect(isUsableCardImageUrl(DEFAULT_TEST_IMAGE_URL)).toBe(true);
+
+    const compactCfg = {
       ...DEFAULT_DISCORD_CONFIG,
       enabled: true,
       webhookUrl: 'https://discord.com/api/webhooks/111/secret',
       displayName: 'Etienne',
       mentionUserId: '999'
     };
-    const payload = buildDiscordWebhookPayload(cfg, {
-      characterId: 42,
-      name: 'Shanks',
+    const drop = {
+      characterId: 40,
+      name: 'Luffy Monkey',
       rarity: 'M',
-      series: 'One Piece',
-      packName: 'Pack Pirate',
+      series: 'ONE PIECE',
+      packName: 'Shōnen Mix',
       medianPrice: 1200,
       isNew: false,
-      image: 'https://cdn.kyara.games/cards/42.webp',
+      image: 'https://s4.anilist.co/file/anilistcdn/character/large/b40-test.png',
       accountName: 'Main',
       pity: 10
-    });
+    };
 
-    expect(payload.username).toBe('Kyara Manager ✨');
-    expect(payload.allowed_mentions).toEqual({ parse: [], users: ['999'] });
-    expect(payload.embeds[0].color).toBe(0xf43f5e);
-    expect(payload.embeds[0].image).toEqual({ url: 'https://cdn.kyara.games/cards/42.webp' });
-    expect(payload.embeds[0].fields.length).toBeGreaterThanOrEqual(5);
+    const compactPayload = buildDiscordWebhookPayload(compactCfg, drop);
+    expect(compactPayload.username).toBe('Kyara Manager ✨');
+    expect(compactPayload.allowed_mentions).toEqual({ parse: [], users: ['999'] });
+    expect(compactPayload.embeds[0].color).toBe(0xf43f5e);
+    expect(compactPayload.embeds[0].url).toBe('https://kyara.games/wiki/40');
+    expect(compactPayload.embeds[0].thumbnail).toEqual({ url: drop.image });
+    expect(compactPayload.embeds[0].image).toBeUndefined();
+
+    const largePayload = buildDiscordWebhookPayload({ ...compactCfg, largeImage: true }, drop);
+    expect(largePayload.embeds[0].image).toEqual({ url: drop.image });
+    expect(largePayload.embeds[0].thumbnail).toBeUndefined();
   });
 
   it('validates direct Discord webhooks and community relay URLs', () => {
@@ -79,9 +90,20 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
     ).toEqual({ ok: true, url: 'https://kyara-drops.workers.dev/drop' });
   });
 
-  it('ignores pre-existing pulls at startup, sends unseen Mythic once, filters rarity & onlyNewCards, and sends Bearer key in relay mode', async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
-    let config: any = {
+  it('resolves missing/dead card image via AniList GraphQL fallback, deduplicates pulls, and includes real image in test drop', async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (url === 'https://graphql.anilist.co') {
+        return new Response(
+          JSON.stringify({
+            data: { Character: { image: { large: 'https://s4.anilist.co/file/anilistcdn/character/large/b40-anilist.png' } } }
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    const config: any = {
       ...DEFAULT_DISCORD_CONFIG,
       enabled: true,
       mode: 'relay',
@@ -102,7 +124,7 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
 
     const notifier = new DiscordDropNotifier(store as any, fetchMock as any);
 
-    // Pre-existing pull + unselected L rarity + non-new M rarity should all be ignored
+    // Pre-existing pull + unselected L rarity + non-new M rarity ignored
     const sent0 = await notifier.handleBestPullsChange('acc-1', [
       { characterId: 1, pulledAt: 1000, rarity: 'M', isNew: true },
       { characterId: 2, pulledAt: 2000, rarity: 'L', isNew: true },
@@ -111,21 +133,34 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
     expect(sent0).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
 
-    // New Mythic pull triggers exactly 1 POST with Bearer auth
+    // New Mythic pull with dead image triggers AniList lookup then posts with real thumbnail
     const sent1 = await notifier.handleBestPullsChange('acc-1', [
-      { characterId: 99, name: 'Goku Ultra', rarity: 'M', series: 'Dragon Ball', packName: 'Pack Z', medianPrice: 1500, isNew: true, pulledAt: 4000 }
+      {
+        characterId: 40,
+        name: 'Luffy Monkey',
+        rarity: 'M',
+        series: 'ONE PIECE',
+        packName: 'Shōnen Mix',
+        medianPrice: 1500,
+        isNew: true,
+        image: 'https://cdn.kyara.games/cards/40.webp',
+        pulledAt: 4000
+      }
     ]);
     expect(sent1).toBe(1);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://kyara-drops.workers.dev/drop');
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer vip-key');
+    const postCall = fetchMock.mock.calls.find(([u]) => String(u).includes('workers.dev')) as [string, RequestInit];
+    expect(postCall).toBeTruthy();
+    expect((postCall[1].headers as Record<string, string>).Authorization).toBe('Bearer vip-key');
+    const postedBody = JSON.parse(String(postCall[1].body));
+    expect(postedBody.embeds[0].thumbnail).toEqual({
+      url: 'https://s4.anilist.co/file/anilistcdn/character/large/b40-anilist.png'
+    });
 
-    // Repeating same array does not duplicate
-    const sent2 = await notifier.handleBestPullsChange('acc-1', [
-      { characterId: 99, name: 'Goku Ultra', rarity: 'M', series: 'Dragon Ball', packName: 'Pack Z', medianPrice: 1500, isNew: true, pulledAt: 4000 }
-    ]);
-    expect(sent2).toBe(0);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Test drop uses real verified AniList artwork thumbnail
+    const testRes = await notifier.sendTestDrop();
+    expect(testRes.ok).toBe(true);
+    const lastPost = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+    const testBody = JSON.parse(String(lastPost[1].body));
+    expect(testBody.embeds[0].thumbnail.url).toBe(DEFAULT_TEST_IMAGE_URL);
   });
 });

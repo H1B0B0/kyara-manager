@@ -18,9 +18,11 @@ const DEFAULT_CFG: DiscordConfig = {
   botUsername: 'Kyara Manager ✨',
   rarities: ['M', 'L'],
   onlyNewCards: false,
-  largeImage: true,
+  largeImage: false,
   template: DEFAULT_TEMPLATE
 };
+
+const SAMPLE_CARD_IMAGE = 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png';
 
 function renderPreviewText(draft: DiscordConfig): string {
   const pseudo = draft.displayName.trim() || 'Etienne';
@@ -214,7 +216,7 @@ export const DiscordModal: React.FC<{
                   checked={draft.largeImage}
                   onChange={(e) => setDraft({ ...draft, largeImage: e.target.checked })}
                 />
-                <span>Grande image pour M / L</span>
+                <span>Grande image (sinon petite vignette à droite)</span>
               </label>
             </div>
           </div>
@@ -255,17 +257,27 @@ export const DiscordModal: React.FC<{
               </div>
               <div className="discord-msg-body">{previewText}</div>
               <div className="discord-embed">
-                <div className="discord-embed__author">{draft.displayName.trim() || 'Etienne'} · Kyara.games</div>
-                <div className="discord-embed__title">🔥 DROP MYTHIQUE — Satoru Gojo</div>
-                <div className="discord-embed__desc">✨ Nouvelle carte débloquée dans la collection !</div>
-                <div className="discord-fields">
-                  <div><span>Rareté</span><b>[M] Mythique</b></div>
-                  <div><span>Valeur estimée</span><b>950 ◆</b></div>
-                  <div><span>Pitié Mythique</span><b>241 / 250</b></div>
-                  <div><span>Série</span><b>Jujutsu Kaisen</b></div>
-                  <div><span>Booster</span><b>Pack Éveil</b></div>
-                  <div><span>Compte</span><b>Compte 1</b></div>
+                <div className="discord-embed__top">
+                  <div className="discord-embed__main">
+                    <div className="discord-embed__author">{draft.displayName.trim() || 'Etienne'} · Kyara.games</div>
+                    <div className="discord-embed__title">🔥 DROP MYTHIQUE — Satoru Gojou</div>
+                    <div className="discord-embed__desc">✨ Nouvelle carte débloquée dans la collection !</div>
+                    <div className="discord-fields">
+                      <div><span>Rareté</span><b>[M] Mythique</b></div>
+                      <div><span>Valeur estimée</span><b>950 ◆</b></div>
+                      <div><span>Pitié Mythique</span><b>241 / 250</b></div>
+                      <div><span>Série</span><b>Jujutsu Kaisen</b></div>
+                      <div><span>Booster</span><b>Pack Éveil</b></div>
+                      <div><span>Compte</span><b>Compte 1</b></div>
+                    </div>
+                  </div>
+                  {!draft.largeImage && (
+                    <img className="discord-embed__thumb" src={SAMPLE_CARD_IMAGE} alt="Satoru Gojou" />
+                  )}
                 </div>
+                {draft.largeImage && (
+                  <img className="discord-embed__img-lg" src={SAMPLE_CARD_IMAGE} alt="Satoru Gojou" />
+                )}
                 <div className="discord-embed__foot">Kyara Manager Desktop • Partage auto #drop</div>
               </div>
             </div>

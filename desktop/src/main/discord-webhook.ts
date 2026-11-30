@@ -4,6 +4,9 @@ import type { DiscordConfig } from '../shared/types';
 export const DEFAULT_DISCORD_TEMPLATE =
   '✨ Coucou ! **{pseudo}** vient de drop une **{rarity}** : **{card}** ({series}) dans *{pack}* !';
 
+export const DEFAULT_TEST_IMAGE_URL =
+  'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png';
+
 export const DEFAULT_DISCORD_CONFIG: DiscordConfig = {
   enabled: false,
   mode: 'webhook',
@@ -15,7 +18,7 @@ export const DEFAULT_DISCORD_CONFIG: DiscordConfig = {
   botUsername: 'Kyara Manager ✨',
   rarities: ['M', 'L'],
   onlyNewCards: false,
-  largeImage: true,
+  largeImage: false,
   template: DEFAULT_DISCORD_TEMPLATE
 };
 
@@ -60,6 +63,14 @@ const RARITY_META: Record<string, { label: string; emoji: string; color: number 
 const VALID_DISCORD_WEBHOOK_RE =
   /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+(?:\?.*)?$/i;
 
+export function isUsableCardImageUrl(url: unknown): url is string {
+  return (
+    typeof url === 'string' &&
+    /^https:\/\//i.test(url) &&
+    !url.includes('cdn.kyara.games/cards/')
+  );
+}
+
 export function normalizeDiscordConfig(raw?: Partial<DiscordConfig>): DiscordConfig {
   const validRarities = Array.isArray(raw?.rarities)
     ? Array.from(new Set(raw!.rarities.map((r) => String(r).toUpperCase()).filter((r) => ['M', 'L', 'E', 'R'].includes(r))))
@@ -79,7 +90,7 @@ export function normalizeDiscordConfig(raw?: Partial<DiscordConfig>): DiscordCon
         : DEFAULT_DISCORD_CONFIG.botUsername,
     rarities: validRarities,
     onlyNewCards: Boolean(raw?.onlyNewCards ?? false),
-    largeImage: raw?.largeImage !== false,
+    largeImage: Boolean(raw?.largeImage ?? false),
     template:
       typeof raw?.template === 'string' && raw.template.trim()
         ? raw.template
@@ -105,7 +116,11 @@ export function validateDiscordEndpoint(cfg: DiscordConfig): { ok: true; url: st
   return { ok: true, url: wh };
 }
 
-export function renderDiscordTemplate(template: string, cfg: Pick<DiscordConfig, 'displayName' | 'mentionUserId'>, drop: DiscordDropContext): string {
+export function renderDiscordTemplate(
+  template: string,
+  cfg: Pick<DiscordConfig, 'displayName' | 'mentionUserId'>,
+  drop: DiscordDropContext
+): string {
   const code = String(drop.rarity || 'M').toUpperCase();
   const meta = RARITY_META[code] || RARITY_META.M;
   const pseudo = cfg.displayName?.trim() || drop.kyaraPseudo?.trim() || drop.accountName || 'Joueur Kyara';
@@ -142,11 +157,11 @@ export function buildDiscordWebhookPayload(cfg: DiscordConfig, drop: DiscordDrop
   const content = renderDiscordTemplate(cfg.template, cfg, drop);
   const priceText = drop.medianPrice && drop.medianPrice > 0 ? `${Math.round(drop.medianPrice).toLocaleString('fr-FR')} ◆` : 'N/A';
   const pityText = Number.isFinite(Number(drop.pity)) ? `${Number(drop.pity)} / 250` : '—';
-  const imageUrl =
-    typeof drop.image === 'string' && /^https:\/\//i.test(drop.image) ? drop.image : undefined;
+  const imageUrl = isUsableCardImageUrl(drop.image) ? drop.image : undefined;
 
   const embed: Record<string, any> = {
     title: `${meta.emoji} DROP ${meta.label.toUpperCase()} — ${drop.name}`,
+    ...(drop.characterId > 0 ? { url: `https://kyara.games/wiki/${drop.characterId}` } : {}),
     color: meta.color,
     author: {
       name: `${pseudo} · Kyara.games`
@@ -167,8 +182,7 @@ export function buildDiscordWebhookPayload(cfg: DiscordConfig, drop: DiscordDrop
   };
 
   if (imageUrl) {
-    const useLarge = cfg.largeImage && (code === 'M' || code === 'L');
-    if (useLarge) embed.image = { url: imageUrl };
+    if (cfg.largeImage) embed.image = { url: imageUrl };
     else embed.thumbnail = { url: imageUrl };
   }
 
@@ -182,6 +196,62 @@ export function buildDiscordWebhookPayload(cfg: DiscordConfig, drop: DiscordDrop
   };
 }
 
+/** Resolves a card artwork URL from payload, local caches, or AniList GraphQL (matching Kyara character IDs). */
+export async function resolveCardImageUrl(
+  characterId: number,
+  candidateUrl: unknown,
+  store: Pick<AccountStore, 'getAccounts' | 'storageGet'>,
+  fetchImpl: typeof fetch,
+  cache: Map<number, string>
+): Promise<string | undefined> {
+  if (isUsableCardImageUrl(candidateUrl)) {
+    if (characterId > 0) cache.set(characterId, candidateUrl);
+    return candidateUrl;
+  }
+  if (!Number.isFinite(characterId) || characterId <= 0) return undefined;
+  const cachedMem = cache.get(characterId);
+  if (cachedMem) return cachedMem;
+
+  for (const acc of store.getAccounts()) {
+    const raw = store.storageGet(acc.id, 'local', ['kmBestPulls', 'kmCatalogCache']);
+    const pullMatch = Array.isArray(raw.kmBestPulls)
+      ? raw.kmBestPulls.find((p: any) => Number(p?.characterId) === characterId && isUsableCardImageUrl(p?.image))
+      : null;
+    if (pullMatch?.image) {
+      cache.set(characterId, pullMatch.image);
+      return pullMatch.image;
+    }
+    const catList = raw.kmCatalogCache?.list;
+    const catMatch = Array.isArray(catList)
+      ? catList.find((c: any) => Number(c?.id) === characterId && isUsableCardImageUrl(c?.image))
+      : null;
+    if (catMatch?.image) {
+      cache.set(characterId, catMatch.image);
+      return catMatch.image;
+    }
+  }
+
+  try {
+    const resp = await fetchImpl('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        query: 'query($id:Int){Character(id:$id){image{large medium}}}',
+        variables: { id: characterId }
+      }),
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!resp.ok) return undefined;
+    const json: any = await resp.json().catch(() => null);
+    const url = json?.data?.Character?.image?.large || json?.data?.Character?.image?.medium;
+    if (isUsableCardImageUrl(url)) {
+      cache.set(characterId, url);
+      return url;
+    }
+  } catch {}
+  return undefined;
+}
+
 function pullKey(accountId: string, pull: any): string {
   return `${accountId}:${pull?.characterId ?? ''}:${pull?.pulledAt ?? ''}`;
 }
@@ -189,6 +259,7 @@ function pullKey(accountId: string, pull: any): string {
 /** Watches per-account best pulls and dispatches formatted Discord Webhook / Community Relay messages. */
 export class DiscordDropNotifier {
   private seenKeys = new Set<string>();
+  private imageCache = new Map<number, string>();
   private readonly fetchImpl: typeof fetch;
 
   constructor(
@@ -205,6 +276,10 @@ export class DiscordDropNotifier {
       if (!Array.isArray(kmBestPulls)) continue;
       for (const p of kmBestPulls) {
         this.seenKeys.add(pullKey(acc.id, p));
+        const cid = Number(p?.characterId);
+        if (cid > 0 && isUsableCardImageUrl(p?.image)) {
+          this.imageCache.set(cid, p.image);
+        }
       }
     }
   }
@@ -228,7 +303,7 @@ export class DiscordDropNotifier {
 
     if (!cfg.enabled || unseen.length === 0) return 0;
     const endpoint = validateDiscordEndpoint(cfg);
-    if (!endpoint.ok) return 0;
+    if (endpoint.ok === false) return 0;
 
     const acc = this.store.getAccount(accountId);
     const { kmDashboard } = this.store.storageGet(accountId, 'local', 'kmDashboard');
@@ -241,15 +316,17 @@ export class DiscordDropNotifier {
       if (!cfg.rarities.includes(rarity)) continue;
       if (cfg.onlyNewCards && !p.isNew) continue;
 
+      const cid = Number(p.characterId);
+      const image = await resolveCardImageUrl(cid, p.image, this.store, this.fetchImpl, this.imageCache);
       const drop: DiscordDropContext = {
-        characterId: Number(p.characterId),
+        characterId: cid,
         name: String(p.name || `Carte #${p.characterId}`),
         rarity,
         series: String(p.series || 'Autre'),
         packName: String(p.packName || 'Booster'),
         medianPrice: Number(p.medianPrice || 0),
         isNew: Boolean(p.isNew),
-        image: typeof p.image === 'string' ? p.image : undefined,
+        image,
         pulledAt: Number(p.pulledAt || Date.now()),
         accountName: acc?.name || accountId,
         kyaraPseudo,
@@ -268,16 +345,23 @@ export class DiscordDropNotifier {
       return { ok: false, message: endpoint.reason };
     }
     const firstAcc = this.store.getAccounts()[0];
-    const dash = firstAcc ? this.store.storageGet(firstAcc.id, 'local', 'kmDashboard').kmDashboard : null;
+    const raw = firstAcc
+      ? this.store.storageGet(firstAcc.id, 'local', ['kmDashboard', 'kmBestPulls'])
+      : {};
+    const dash = raw.kmDashboard || null;
+    const realPull = Array.isArray(raw.kmBestPulls)
+      ? raw.kmBestPulls.find((p: any) => isUsableCardImageUrl(p?.image))
+      : null;
+
     const sampleDrop: DiscordDropContext = {
-      characterId: 1,
-      name: 'Satoru Gojo',
-      rarity: 'M',
-      series: 'Jujutsu Kaisen',
-      packName: 'Pack Éveil (Test)',
-      medianPrice: 950,
-      isNew: true,
-      image: 'https://cdn.kyara.games/cards/1.webp',
+      characterId: realPull?.characterId ? Number(realPull.characterId) : 127691,
+      name: realPull?.name || 'Satoru Gojou',
+      rarity: realPull?.rarity || 'M',
+      series: realPull?.series || 'JUJUTSU KAISEN',
+      packName: realPull?.packName || 'Pack Éveil (Test)',
+      medianPrice: Number(realPull?.medianPrice || 950),
+      isNew: realPull ? Boolean(realPull.isNew) : true,
+      image: realPull?.image || DEFAULT_TEST_IMAGE_URL,
       pulledAt: Date.now(),
       accountName: firstAcc?.name || 'Compte 1',
       kyaraPseudo: dash?.me?.pseudo || null,

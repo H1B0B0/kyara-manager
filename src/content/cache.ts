@@ -53,7 +53,10 @@ export async function ensureCatalog(force = false): Promise<Map<number, CatalogI
     name: c.name,
     series: c.series || '',
     rarity: c.rarity || 'C',
-    rank: c.rank ?? 999999
+    rank: c.rank ?? 999999,
+    ...(typeof (c.image || c.imageUrl) === 'string' && /^https:\/\//i.test(c.image || c.imageUrl)
+      ? { image: c.image || c.imageUrl }
+      : {})
   }));
   const map = new Map<number, CatalogItem>();
   for (const c of slim) {
