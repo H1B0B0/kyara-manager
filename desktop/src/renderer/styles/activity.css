@@ -15,16 +15,19 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-auto-rows: max-content;
   gap: 8px;
   overflow-y: auto;
   align-content: start;
+  padding-right: 4px;
 }
 
 .pull-card {
   display: flex;
   align-items: center;
   gap: 9px;
+  min-height: 70px;
   padding: 8px 10px;
   border-radius: var(--r-md);
   background: var(--panel2);
@@ -40,7 +43,7 @@
 }
 .pull-card__info { min-width: 0; flex: 1; }
 .pull-card__name { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
-.pull-card__sub { font-size: 11px; color: var(--mut); margin-top: 2px; }
+.pull-card__sub { font-size: 11px; color: var(--mut); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .journal-list {
   flex: 1;
@@ -52,6 +55,7 @@
 }
 
 .journal-row {
+  flex-shrink: 0;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
