@@ -10,6 +10,7 @@ import { SharedMarketHub } from './shared-market-hub';
 import { DiscordDropNotifier } from './discord-webhook';
 import { AutoTraderService } from './auto-trader';
 import { DesktopUpdater } from './updater';
+import { parseExtensionMigrationJson } from './migration';
 import type { AccountMode, AccountSnapshot, CatalogPayload, CockpitDrawerBounds, DesktopStatePayload, ViewportBounds } from '../shared/types';
 
 protocol.registerSchemesAsPrivileged([
@@ -58,6 +59,8 @@ let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
 let currentBounds: ViewportBounds | null = null;
 let currentCockpitDrawer: CockpitDrawerBounds | null = null;
+let miniMode = false;
+let savedNormalBounds: Electron.Rectangle | null = null;
 
 async function boot(): Promise<void> {
   if (!app.requestSingleInstanceLock()) {
@@ -185,19 +188,33 @@ async function boot(): Promise<void> {
     config: store.getConfig(),
     updater: updater.getStatus(),
     sharedHub: sharedHub.getStats(),
-    autoTradeStatus: autoTrader.getStatus()
+    autoTradeStatus: autoTrader.getStatus(),
+    miniMode
   });
 
   const syncLayout = () => {
     const cfg = store.getConfig();
     const sel = cfg.selectedAccountId ? store.getAccount(cfg.selectedAccountId) : store.getAccounts()[0];
-    views.layoutViewport(sel?.id || null, sel?.mode || 'silent', currentBounds, currentCockpitDrawer);
+    views.layoutViewport(sel?.id || null, miniMode ? 'silent' : sel?.mode || 'silent', currentBounds, miniMode ? null : currentCockpitDrawer);
   };
 
+  let applyMiniMode = (_enabled: boolean) => false;
+
   const pushStateNow = () => {
+    const payload = buildPayload();
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('km:desktop:state', buildPayload());
+      mainWindow.webContents.send('km:desktop:state', payload);
     }
+    powerTray.updateTraySummary(payload.accounts, {
+      miniMode,
+      onToggleMiniMode: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+        applyMiniMode(!miniMode);
+      }
+    });
     syncLayout();
   };
 
@@ -290,6 +307,7 @@ async function boot(): Promise<void> {
   ipcMain.handle('km:desktop:update-config', (_e, p) => {
     const cfg = store.updateConfig(p?.patch || {});
     powerTray.setPreventSleep(cfg.preventSleep);
+    powerTray.setLaunchAtLogin(Boolean(cfg.launchAtLogin));
     pushStateNow();
     return cfg;
   });
@@ -330,6 +348,30 @@ async function boot(): Promise<void> {
     }
   });
   ipcMain.handle('km:desktop:test-discord', (_e, patch) => discordNotifier.sendTestDrop(patch));
+  ipcMain.handle('km:desktop:set-mini-mode', (_e, p) => applyMiniMode(Boolean(p?.enabled)));
+  ipcMain.handle('km:desktop:import-extension-config', (_e, p) => {
+    const targetId = String(p?.accountId || store.getConfig().selectedAccountId || '');
+    const acc = store.getAccount(targetId);
+    if (!acc) return { ok: false, message: 'Compte cible introuvable.' };
+    const parsed = parseExtensionMigrationJson(String(p?.rawJson || ''));
+    if (!parsed.ok) return { ok: false, message: 'error' in parsed ? parsed.error : 'JSON invalide.' };
+    const snap = buildSnapshot(acc.id);
+    const curSettings = store.storageGet(acc.id, 'local', 'settings').settings || {};
+    const nextSettings = {
+      ...curSettings,
+      ...parsed.settings,
+      masterEnabled: snap?.needsLogin ? false : Boolean(curSettings.masterEnabled)
+    };
+    const items: Record<string, any> = { settings: nextSettings };
+    if (parsed.pinnedCards.length > 0) items.kmPinnedCards = parsed.pinnedCards;
+    if (parsed.wishlist.length > 0) items.kmWishlist = parsed.wishlist;
+    store.storageSet(acc.id, 'local', items);
+    pushStateNow();
+    return {
+      ok: true,
+      message: `Importé sur ${acc.name} (${parsed.pinnedCards.length} carte(s) protégée(s), ${parsed.wishlist.length} envie(s)).`
+    };
+  });
 
   const iconFile = fs.existsSync(path.join(desktopRoot, 'resources', 'icon.png'))
     ? path.join(desktopRoot, 'resources', 'icon.png')
@@ -341,7 +383,7 @@ async function boot(): Promise<void> {
     minWidth: 1020,
     minHeight: 680,
     title: 'Kyara Manager Desktop',
-    backgroundColor: '#0e0d12',
+    backgroundColor: '#050507',
     icon: iconFile,
     webPreferences: {
       preload: path.join(preloadDir, 'shell-preload.cjs'),
@@ -351,11 +393,38 @@ async function boot(): Promise<void> {
     }
   });
 
+  applyMiniMode = (enabled: boolean) => {
+    miniMode = Boolean(enabled);
+    if (!mainWindow || mainWindow.isDestroyed()) return miniMode;
+    if (miniMode) {
+      savedNormalBounds = mainWindow.getBounds();
+      currentCockpitDrawer = null;
+      for (const a of store.getAccounts()) {
+        if (a.mode !== 'silent') store.updateAccount(a.id, { mode: 'silent' });
+      }
+      mainWindow.setMinimumSize(320, 420);
+      mainWindow.setSize(368, 560);
+      mainWindow.setAlwaysOnTop(true, 'floating');
+    } else {
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setMinimumSize(1020, 680);
+      if (savedNormalBounds) {
+        mainWindow.setBounds(savedNormalBounds);
+        savedNormalBounds = null;
+      } else {
+        mainWindow.setSize(1440, 920);
+      }
+    }
+    pushStateNow();
+    return miniMode;
+  };
+
   views.attachWindow(mainWindow);
   for (const acc of store.getAccounts()) {
     views.ensureAccountView(acc.id);
   }
   powerTray.setPreventSleep(store.getConfig().preventSleep);
+  powerTray.setLaunchAtLogin(Boolean(store.getConfig().launchAtLogin));
   powerTray.setupTray({
     iconPath: iconFile,
     getWindow: () => mainWindow,

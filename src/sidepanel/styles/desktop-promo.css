@@ -1,0 +1,172 @@
+/* Kyara Manager Extension — Native Obsidian Desktop Upgrade Showcase */
+.desktop-promo-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  padding: 12px 13px;
+  background:
+    radial-gradient(65% 110px at 14% 0%, rgba(255, 77, 46, 0.14), transparent 72%),
+    radial-gradient(50% 90px at 90% 0%, rgba(245, 197, 24, 0.08), transparent 74%),
+    linear-gradient(#0d0c14, #0d0c14) padding-box,
+    linear-gradient(90deg, rgba(255, 77, 46, 0.72), rgba(245, 197, 24, 0.56), rgba(46, 43, 62, 0.75)) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.desktop-promo-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.desktop-promo-card__brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.desktop-promo-card__seal {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #ff4d2e, #d92d17);
+  border: 1px solid rgba(255, 200, 140, 0.32);
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(255, 77, 46, 0.3);
+}
+
+.desktop-promo-card__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.desktop-promo-card__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f5c518;
+  text-transform: uppercase;
+}
+
+.desktop-promo-card__title {
+  margin: 0;
+  font-family: var(--disp);
+  font-size: 13px;
+  font-weight: 700;
+  color: #f4f3f6;
+  line-height: 1.25;
+}
+
+.desktop-promo-card__close {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--mut);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.desktop-promo-card__close:hover { color: var(--fg); border-color: rgba(255, 255, 255, 0.2); }
+
+.desktop-promo-card__perks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desktop-promo-perk {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--fg2);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.desktop-promo-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.desktop-promo-cta {
+  flex: 1;
+  min-width: 150px;
+  padding: 7px 11px;
+  border-radius: 7px;
+  border: 1px solid #ff4d2e;
+  background: linear-gradient(180deg, #ff583b, #db3118);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px rgba(255, 77, 46, 0.28);
+}
+.desktop-promo-cta:hover { background: linear-gradient(180deg, #ff674d, #e7381f); }
+
+.desktop-promo-export {
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line2);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--fg2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.desktop-promo-export:hover { color: var(--fg); border-color: var(--line3); background: rgba(255, 255, 255, 0.07); }
+.desktop-promo-export.is-copied { border-color: rgba(63, 191, 127, 0.55); color: #84dfb1; background: rgba(63, 191, 127, 0.12); }
+
+/* Minimized quiet pill when user dismisses the card */
+.desktop-promo-mini {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 77, 46, 0.28);
+  background: rgba(15, 14, 22, 0.9);
+  font-size: 11px;
+  color: var(--fg2);
+}
+.desktop-promo-mini__left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.desktop-promo-mini__seal {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: #ff4d2e;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}

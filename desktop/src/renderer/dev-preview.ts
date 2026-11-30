@@ -156,7 +156,23 @@ function makeAccount(
           { ts: now - 360000, type: 'info', message: 'Salle de Jeux : +8 tickets Arcade récupérés automatiquement.' },
           { ts: now - 540000, type: 'info', message: 'Cycle terminé — prochaine vérification dans 2 min.' }
         ],
-    cumulativeStats: { totalNetGenerated: 3420, cardsSold: 29, cardsRecycled: 14 },
+    cumulativeStats: opts.needsLogin
+      ? null
+      : {
+          chakraFromSales: id === 'acc-1' ? 2840 : 1490,
+          chakraFromRecycle: id === 'acc-1' ? 580 : 390,
+          cardsSold: id === 'acc-1' ? 29 : 16,
+          cardsRecycled: id === 'acc-1' ? 42 : 31,
+          boostersOpenedCount: 420 + opts.pity,
+          mythicsPulledCount: id === 'acc-1' ? 2 : 1,
+          legendariesPulledCount: id === 'acc-1' ? 9 : 5,
+          hourlyHistory: Array.from({ length: 18 }, (_, i) => {
+            const hourTs = Math.floor((now - (17 - i) * 3_600_000) / 3_600_000) * 3_600_000;
+            const salesChakra = ((i * 53 + (id === 'acc-1' ? 90 : 40)) % 220) + (i === 15 ? 420 : 0);
+            const recycleChakra = ((i * 29 + 15) % 85) + 10;
+            return { hourTs, salesChakra, recycleChakra, totalChakra: salesChakra + recycleChakra };
+          })
+        },
     pinnedCards: [],
     wishlist: [],
     ownedIds: opts.ownedIds,
@@ -205,12 +221,14 @@ export function installDevPreviewIfNeeded(): void {
           ];
 
   const state: DesktopStatePayload = {
-    appVersion: '1.0.8-preview',
+    appVersion: '1.2.0-preview',
+    miniMode: mode === 'mini',
     accounts,
     config: {
       preventSleep: true,
       minimizeToTray: true,
       autoInstallUpdates: true,
+      launchAtLogin: false,
       selectedAccountId: accounts[0]?.account.id || null,
       autoTrade: {
         enabled: true,
@@ -221,7 +239,7 @@ export function installDevPreviewIfNeeded(): void {
         maxTradesPerCycle: 6
       }
     },
-    updater: { status: 'idle', currentVersion: '1.0.8-preview' },
+    updater: { status: 'idle', currentVersion: '1.2.0-preview' },
     sharedHub: { hits: 148, misses: 19, entries: 82, sisterListingsTracked: 9, selfUndercutPrevented: 4 },
     autoTradeStatus: {
       running: false,
@@ -271,6 +289,8 @@ export function installDevPreviewIfNeeded(): void {
     installUpdateNow: async () => false,
     openExternal: async () => {},
     testDiscordWebhook: async () => ({ ok: true, message: 'Test OK (preview)' }),
+    setMiniMode: async (enabled: boolean) => { state.miniMode = Boolean(enabled); emit(); return Boolean(state.miniMode); },
+    importExtensionConfig: async () => ({ ok: true, message: 'Importé en preview.' }),
     onStateChanged: (cb: (p: DesktopStatePayload) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
     onUpdaterChanged: () => () => {}
   };

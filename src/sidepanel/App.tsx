@@ -16,7 +16,7 @@ import { useJournal, useCumulativeStats } from './hooks/useJournal';
 import { useWishlist } from './hooks/useWishlist';
 import { useBestPulls } from './hooks/useBestPulls';
 import { UpdateNotice } from './components/UpdateNotice';
-import { DesktopPromoBanner } from './components/DesktopPromoBanner';
+import { DesktopPromoBanner, openDesktopReleaseUrl } from './components/DesktopPromoBanner';
 
 const VALID_TABS: readonly TabId[] = ['autopilot', 'duplicates', 'market', 'wishlist', 'boosters', 'settings'];
 
@@ -107,7 +107,14 @@ export const App: React.FC = () => {
         <DesktopPromoBanner />
         {(error || dashboard?.error) && <div className="connection-notice" role="alert">
           <p>{error || dashboard?.error}</p>
-          <button className="btn btn--ghost btn--xs" onClick={() => void chrome.runtime.sendMessage({ type: 'km:open-kyara-tab' })}>Ouvrir Kyara</button>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <button className="btn btn--ghost btn--xs" onClick={() => void chrome.runtime.sendMessage({ type: 'km:open-kyara-tab' })}>Ouvrir Kyara</button>
+            {chrome.runtime?.id !== 'kyara-manager-desktop' && (
+              <button className="btn btn--ghost btn--xs" onClick={openDesktopReleaseUrl}>
+                Ou utiliser l'app Desktop sans onglet →
+              </button>
+            )}
+          </div>
         </div>}
         {settings.dryRun && <p className="connection-notice" role="status">Mode simulation actif : aucune modification envoyée à Kyara.</p>}
         {visitedTabs.has('autopilot') && (

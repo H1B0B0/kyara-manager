@@ -40,6 +40,10 @@ export const kyaraDesktopApi = {
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('km:desktop:open-external', url),
   testDiscordWebhook: (config?: Partial<DiscordConfig>): Promise<{ ok: boolean; message: string }> =>
     ipcRenderer.invoke('km:desktop:test-discord', config),
+  setMiniMode: (enabled: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('km:desktop:set-mini-mode', { enabled }),
+  importExtensionConfig: (accountId: string, rawJson: string): Promise<{ ok: boolean; message: string }> =>
+    ipcRenderer.invoke('km:desktop:import-extension-config', { accountId, rawJson }),
   onStateChanged: (cb: (payload: DesktopStatePayload) => void) => {
     const fn = (_ev: any, payload: DesktopStatePayload) => cb(payload);
     ipcRenderer.on('km:desktop:state', fn);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { HelpCircle, Pause, Play, Plus, Settings } from 'lucide-react';
+import { HelpCircle, Pause, PictureInPicture2, Play, Plus, Settings } from 'lucide-react';
 import type { UpdaterStatus } from '../shared/types';
 import { UpdateTopbarPill } from './UpdateOverlay';
 
@@ -12,6 +12,7 @@ interface TopbarProps {
   onAddAccount: () => void;
   onResumeAll: () => void;
   onPauseAll: () => void;
+  onToggleMiniMode: () => void;
   onOpenGuide: () => void;
   onOpenPreferences: () => void;
   onClickUpdater: () => void;
@@ -27,6 +28,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   onAddAccount,
   onResumeAll,
   onPauseAll,
+  onToggleMiniMode,
   onOpenGuide,
   onOpenPreferences,
   onClickUpdater
@@ -61,6 +63,17 @@ export const Topbar: React.FC<TopbarProps> = ({
         {accountsCount === 1 && !isOnboarding && (
           <button type="button" className="btn btn--sm btn--ghost" onClick={onAddAccount}>
             <Plus size={12} aria-hidden="true" /> Ajouter un compte
+          </button>
+        )}
+
+        {!isOnboarding && (
+          <button
+            type="button"
+            className="btn btn--sm btn--ghost"
+            onClick={onToggleMiniMode}
+            title="Basculer en widget compact toujours visible"
+          >
+            <PictureInPicture2 size={12} aria-hidden="true" /> Mini
           </button>
         )}
 

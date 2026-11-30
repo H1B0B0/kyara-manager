@@ -69,6 +69,7 @@ export interface DesktopConfig {
   preventSleep: boolean;
   minimizeToTray: boolean;
   autoInstallUpdates: boolean;
+  launchAtLogin?: boolean;
   selectedAccountId: string | null;
   discord?: DiscordConfig;
   autoTrade?: AutoTradeConfig;
@@ -138,4 +139,5 @@ export interface DesktopStatePayload {
   updater: UpdaterStatus;
   sharedHub: SharedHubStats;
   autoTradeStatus?: AutoTradeStatus;
+  miniMode?: boolean;
 }

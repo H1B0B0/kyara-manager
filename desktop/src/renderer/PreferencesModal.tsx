@@ -1,29 +1,53 @@
-import React from 'react';
-import { MessageSquareHeart, Moon, RefreshCw, X } from 'lucide-react';
-import type { DesktopConfig, UpdaterStatus } from '../shared/types';
+import React, { useState } from 'react';
+import { Download, MessageSquareHeart, Moon, Power, RefreshCw, X } from 'lucide-react';
+import type { AccountSnapshot, DesktopConfig, UpdaterStatus } from '../shared/types';
 import { useDialogA11y } from './useUiPolish';
 
 interface PreferencesModalProps {
   appVersion: string;
   config: DesktopConfig;
+  accounts: AccountSnapshot[];
   updater: UpdaterStatus;
   onTogglePreventSleep: (next: boolean) => void;
+  onToggleLaunchAtLogin: (next: boolean) => void;
+  onImportExtensionConfig: (accountId: string, rawJson: string) => Promise<{ ok: boolean; message: string }>;
   onOpenDiscord: () => void;
   onCheckUpdates: () => void;
   onClose: () => void;
 }
 
-/** Centralized preferences dialog (Anti-Sleep, Discord sharing, App Updates & Version). */
+/** Centralized preferences dialog (Anti-Sleep, Login Launch, Extension Migration, Discord & Updates). */
 export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   appVersion,
   config,
+  accounts,
   updater,
   onTogglePreventSleep,
+  onToggleLaunchAtLogin,
+  onImportExtensionConfig,
   onOpenDiscord,
   onCheckUpdates,
   onClose
 }) => {
   const dialogRef = useDialogA11y(onClose);
+  const [targetAccountId, setTargetAccountId] = useState<string>(
+    config.selectedAccountId || accounts[0]?.account.id || ''
+  );
+  const [rawJson, setRawJson] = useState('');
+  const [importFeedback, setImportFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  const handleImport = async () => {
+    if (!targetAccountId) return;
+    setImporting(true);
+    try {
+      const res = await onImportExtensionConfig(targetAccountId, rawJson);
+      setImportFeedback(res);
+      if (res.ok) setRawJson('');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -59,6 +83,21 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
         <div className="prefs-row">
           <div className="prefs-row__copy">
+            <b><Power size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />Lancer au démarrage du PC</b>
+            <span>Ouvre discrètement Kyara Manager en arrière-plan dès ta session ouverte.</span>
+          </div>
+          <button
+            type="button"
+            aria-pressed={Boolean(config.launchAtLogin)}
+            className={`pill ${config.launchAtLogin ? 'pill--ok' : ''}`}
+            onClick={() => onToggleLaunchAtLogin(!config.launchAtLogin)}
+          >
+            {config.launchAtLogin ? 'Actif' : 'Désactivé'}
+          </button>
+        </div>
+
+        <div className="prefs-row">
+          <div className="prefs-row__copy">
             <b><MessageSquareHeart size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />Partage Discord (#drop)</b>
             <span>
               {config.discord?.enabled
@@ -69,6 +108,47 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <button type="button" className="btn btn--sm" onClick={onOpenDiscord}>
             Configurer…
           </button>
+        </div>
+
+        <div className="prefs-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+          <div className="prefs-row__copy">
+            <b><Download size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />Importer depuis l'extension Chrome</b>
+            <span>Clique sur « Exporter ma config » dans l'extension Chrome puis colle le JSON ci-dessous.</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {accounts.length >= 2 && (
+              <select
+                className="cockpit-drawer__select"
+                value={targetAccountId}
+                onChange={(e) => setTargetAccountId(e.target.value)}
+                aria-label="Compte cible de l'import"
+              >
+                {accounts.map((a) => (
+                  <option key={a.account.id} value={a.account.id}>{a.account.name}</option>
+                ))}
+              </select>
+            )}
+            <textarea
+              className="input discord-textarea"
+              rows={2}
+              placeholder='{"format":"km-extension-migration-v1",...}'
+              value={rawJson}
+              onChange={(e) => setRawJson(e.target.value)}
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: 11, color: importFeedback ? (importFeedback.ok ? 'var(--ok)' : 'var(--danger)') : 'var(--mut)' }}>
+              {importFeedback ? importFeedback.message : 'Récupère réglages, cartes protégées et envies.'}
+            </span>
+            <button
+              type="button"
+              className="btn btn--sm btn--primary"
+              disabled={importing || !rawJson.trim()}
+              onClick={() => void handleImport()}
+            >
+              {importing ? 'Import…' : 'Importer'}
+            </button>
+          </div>
         </div>
 
         <div className="prefs-row">

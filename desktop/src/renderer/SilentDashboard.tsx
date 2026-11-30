@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, Layers, LayoutDashboard } from 'lucide-react';
+import { Activity, BarChart3, Layers, LayoutDashboard } from 'lucide-react';
 import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogPayload, CockpitDrawerBounds, SharedHubStats } from '../shared/types';
 import { AccountCard } from './AccountCard';
 import { ConnectionGuide } from './ConnectionGuide';
@@ -7,6 +7,7 @@ import { MultiAccountSummary } from './MultiAccountSummary';
 import { CockpitDrawer } from './CockpitDrawer';
 import { CollectionsPanel } from './CollectionsPanel';
 import { ActivityPanel } from './ActivityPanel';
+import { EconomyPanel } from './EconomyPanel';
 import { TrophyShowcase } from './TrophyShowcase';
 import { NextRewardRadar } from './NextRewardRadar';
 import { CardFoilModal, type InspectableCard } from './CardFoilModal';
@@ -34,8 +35,8 @@ interface Props {
   onRunAutoTrades: () => void;
 }
 
-type SilentTab = 'accounts' | 'collections' | 'activity';
-const TAB_ORDER: SilentTab[] = ['accounts', 'collections', 'activity'];
+type SilentTab = 'accounts' | 'collections' | 'activity' | 'economy';
+const TAB_ORDER: SilentTab[] = ['accounts', 'collections', 'activity', 'economy'];
 
 /** Main Arrière-plan workspace with adaptive 1-account/multi-account tabs and docked CockpitDrawer. */
 export const SilentDashboard: React.FC<Props> = ({
@@ -68,7 +69,7 @@ export const SilentDashboard: React.FC<Props> = ({
   );
 
   const isMulti = accounts.length >= 2;
-  const isFullHeightTab = activeTab === 'collections' || activeTab === 'activity';
+  const isFullHeightTab = activeTab === 'collections' || activeTab === 'activity' || activeTab === 'economy';
 
   const handleTabsKeyDown = (e: React.KeyboardEvent) => {
     const idx = TAB_ORDER.indexOf(activeTab);
@@ -137,6 +138,20 @@ export const SilentDashboard: React.FC<Props> = ({
               <span>Drops &amp; Activité</span>
             </button>
 
+            <button
+              id="tab-economy"
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'economy'}
+              aria-controls="panel-economy"
+              tabIndex={activeTab === 'economy' ? 0 : -1}
+              className={`silent-tab ${activeTab === 'economy' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('economy')}
+            >
+              <BarChart3 size={14} aria-hidden="true" />
+              <span>Économie</span>
+            </button>
+
             <span className="silent-tabs__indicator" aria-hidden="true" />
           </div>
         </div>
@@ -200,6 +215,8 @@ export const SilentDashboard: React.FC<Props> = ({
           )}
 
           {activeTab === 'activity' && <ActivityPanel accounts={accounts} onInspectCard={setInspectedCard} />}
+
+          {activeTab === 'economy' && <EconomyPanel accounts={accounts} onInspectCard={setInspectedCard} />}
         </div>
       </div>
 

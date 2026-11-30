@@ -19,6 +19,7 @@ import { AccountsSidebar } from './AccountsSidebar';
 import { PreferencesModal } from './PreferencesModal';
 import { AddAccountModal, DeleteAccountModal, RenameAccountModal } from './AccountModals';
 import { OnboardingHero } from './OnboardingHero';
+import { MiniCompanionView } from './MiniCompanionView';
 
 const RELEASES_FALLBACK_URL = 'https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest';
 
@@ -45,6 +46,8 @@ declare global {
       installUpdateNow: (opts?: { force?: boolean }) => Promise<boolean>;
       openExternal: (url: string) => Promise<void>;
       testDiscordWebhook: (config?: Partial<DiscordConfig>) => Promise<{ ok: boolean; message: string }>;
+      setMiniMode: (enabled: boolean) => Promise<boolean>;
+      importExtensionConfig: (accountId: string, rawJson: string) => Promise<{ ok: boolean; message: string }>;
       onStateChanged: (cb: (payload: DesktopStatePayload) => void) => () => void;
       onUpdaterChanged: (cb: (status: UpdaterStatus) => void) => () => void;
     };
@@ -153,6 +156,19 @@ export const App: React.FC = () => {
     setShowAddModal(false);
   };
 
+  if (data.miniMode) {
+    return (
+      <MiniCompanionView
+        accounts={data.accounts}
+        activeCount={activeCount}
+        onExpand={() => void window.kyaraDesktop.setMiniMode(false)}
+        onPauseAll={() => void window.kyaraDesktop.pauseAllAccounts()}
+        onResumeAll={() => void window.kyaraDesktop.resumeAllAccounts()}
+        onToggleAccountMaster={(id, next) => void window.kyaraDesktop.patchAccountSettings(id, { masterEnabled: next })}
+      />
+    );
+  }
+
   return (
     <div className="desktop-shell">
       <Topbar
@@ -164,6 +180,7 @@ export const App: React.FC = () => {
         onAddAccount={() => setShowAddModal(true)}
         onResumeAll={() => void window.kyaraDesktop.resumeAllAccounts()}
         onPauseAll={() => void window.kyaraDesktop.pauseAllAccounts()}
+        onToggleMiniMode={() => void window.kyaraDesktop.setMiniMode(true)}
         onOpenGuide={() => setShowGuideModal(true)}
         onOpenPreferences={() => setShowPrefsModal(true)}
         onClickUpdater={() => {
@@ -263,8 +280,11 @@ export const App: React.FC = () => {
         <PreferencesModal
           appVersion={data.appVersion}
           config={data.config}
+          accounts={data.accounts}
           updater={updater}
           onTogglePreventSleep={(preventSleep) => void window.kyaraDesktop.updateConfig({ preventSleep })}
+          onToggleLaunchAtLogin={(launchAtLogin) => void window.kyaraDesktop.updateConfig({ launchAtLogin })}
+          onImportExtensionConfig={(accountId, rawJson) => window.kyaraDesktop.importExtensionConfig(accountId, rawJson)}
           onOpenDiscord={() => {
             setShowPrefsModal(false);
             setShowDiscordModal(true);
