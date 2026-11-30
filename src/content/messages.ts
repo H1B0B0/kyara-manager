@@ -14,6 +14,7 @@ import { isMiniGameRoute, runDomainTask, runSpaPilotTask, type TaskDomain } from
 import { getCardAvailability, isInterrupted, loadCardLedger, positiveInteger } from './safety';
 import { fulfilled, mapLimit } from '../lib/concurrency';
 import { mergeSettings } from '../types/settings';
+import { handleTradeCommand } from './trade-commands';
 
 function getLiveBoosterGameBlockError(): string | null {
   if (state.isGamesRunning) {
@@ -264,6 +265,10 @@ export function setupMessageListener(): () => void {
           await appendJournal('info', `Annonce retirée : ${name}`);
           const dashboard = await refreshAfterAction({ forcePrices: false });
           sendResponse({ ok: true, dashboard });
+          return;
+        }
+
+        if (await handleTradeCommand(message, sendResponse)) {
           return;
         }
 

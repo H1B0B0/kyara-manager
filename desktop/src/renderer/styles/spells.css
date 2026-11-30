@@ -1,0 +1,76 @@
+/* Kyara Manager Desktop — Restrained Native Motion & Reduced-Motion Support */
+
+.acc-item, .btn, .pill, .seg-btn, .collection-row, .silent-tab {
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.btn:hover:not(:disabled):not(.btn--primary):not(.btn--ghost),
+.pill:hover:not(:disabled) {
+  border-color: var(--line3);
+  background: var(--raise);
+}
+
+/* Native Toggle Track */
+.master-switch__track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--raise);
+  border: 1px solid var(--line2);
+  flex-shrink: 0;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.master-switch.is-on .master-switch__track { background: rgba(48, 164, 108, 0.35); border-color: var(--ok-line); }
+.master-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--fg2);
+  transform: translate3d(0, 0, 0);
+  transition: transform 180ms var(--ease-out-quint), background-color 160ms ease;
+}
+.master-switch.is-on .master-switch__thumb { background: #84dfb1; transform: translate3d(12px, 0, 0); }
+
+.km-spin-once { animation: km-spin 550ms var(--ease-out-quint) 1; }
+
+/* Sliding Tab Underline Indicator */
+.silent-tabs__indicator {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 1px;
+  height: 2px;
+  background: var(--fg);
+  transform-origin: left center;
+  transform: translate3d(var(--ind-x, 0px), 0, 0) scaleX(var(--ind-w, 0));
+  opacity: var(--ind-opacity, 0);
+  transition: transform 200ms var(--ease-out-quint), opacity 140ms ease;
+  pointer-events: none;
+}
+
+/* Drawer & Modal Crisp Entrance */
+@keyframes km-drawer-in { from { opacity: 0; transform: translate3d(16px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes km-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes km-panel-enter { from { opacity: 0; } to { opacity: 1; } }
+
+.cockpit-drawer { animation: km-drawer-in 180ms var(--ease-out-quint) both; }
+.cockpit-drawer__skeleton { position: absolute; inset: 16px; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.cockpit-drawer__sk-line {
+  height: 14px; border-radius: var(--r-sm);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03) 25%, rgba(255, 255, 255, 0.07) 50%, rgba(255, 255, 255, 0.03) 75%);
+  background-size: 200% 100%; animation: km-shimmer 1.4s linear infinite;
+}
+.modal-backdrop { animation: km-fade-in 120ms ease-out both; }
+.modal-card { animation: km-modal-in 180ms var(--ease-out-quint) both; }
+.km-panel-enter { animation: km-panel-enter 120ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

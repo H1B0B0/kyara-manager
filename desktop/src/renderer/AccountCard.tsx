@@ -1,190 +1,335 @@
-import React from 'react';
-import { ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
-import type { AccountMode, AccountSnapshot } from '../shared/types';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp, ExternalLink, LogIn, RefreshCw, ShieldAlert, SlidersHorizontal } from 'lucide-react';
+import type { AccountSnapshot } from '../shared/types';
 import { extractAccountMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
+import { detectAccountPreset, getPresetPatch, type SelectablePresetId } from './account-presets';
 
 interface AccountCardProps {
   snap: AccountSnapshot;
   isSelected: boolean;
+  isSettingsOpen: boolean;
   onSelect: (id: string) => void;
-  onChangeMode: (id: string, mode: AccountMode) => void;
   onPatchSettings: (id: string, patch: Record<string, any>) => void;
   onSendCommand: (id: string, command: Record<string, any>) => void;
+  onOpenSettings: (id: string) => void;
+  onConnect: (id: string) => void;
 }
 
+const PRESETS: Array<{ id: SelectablePresetId; label: string; hint: string }> = [
+  { id: 'prudent', label: 'Prudent', hint: 'Boosters, ventes et tickets, sans dépenser de Chakra' },
+  { id: 'complet', label: 'Complet', hint: 'Inclut l’achat-revente automatique' },
+  { id: 'observation', label: 'Simulation', hint: 'Teste dans le journal sans rien modifier' }
+];
+
+function buildActiveSummary(settings: Record<string, any>): string {
+  const parts: string[] = [];
+  if (settings.autoBoosterEnabled ?? true) parts.push('boosters gratuits');
+  if (settings.autoSellEnabled ?? true) parts.push('vente des doublons');
+  if (settings.autoMarketEnabled) parts.push('achat-revente');
+  if (settings.autoGamesEnabled ?? true) parts.push('tickets Arcade');
+  return parts.length > 0 ? `Actif : ${parts.join(', ')}.` : 'Aucun module coché — déplie les détails ci-dessous.';
+}
+
+/** Flat hairline-separated command sheet per account with clean typographic hierarchy. */
 export const AccountCard: React.FC<AccountCardProps> = ({
   snap,
   isSelected,
+  isSettingsOpen,
   onSelect,
-  onChangeMode,
   onPatchSettings,
-  onSendCommand
+  onSendCommand,
+  onOpenSettings,
+  onConnect
 }) => {
   const { account, settings } = snap;
   const m = extractAccountMetrics(snap);
+  const needsInitialLogin = snap.needsLogin && !m.synced;
+  const storageKey = `km_card_expanded_${account.id}`;
 
-  const boosterValue = m.synced
-    ? `${m.freePacks} / ${m.freePacksMax}${m.bonusPacks > 0 ? ` +${m.bonusPacks}` : ''}`
-    : '—';
-  const boosterSub = !m.synced
-    ? 'En attente de synchro'
-    : m.isGoldenReady
-      ? 'Pack Doré prêt !'
-      : m.goldenIn !== null
-        ? `Doré dans ${m.goldenIn}${m.nextFreeLabel ? ` · +1: ${m.nextFreeLabel}` : ''}`
-        : m.nextFreeLabel
-          ? `Prochain : ${m.nextFreeLabel}`
-          : `${m.boostersOpened} ouverts`;
+  const [expanded, setExpanded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(storageKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [spinning, setSpinning] = useState(false);
 
+  useEffect(() => {
+    if (!spinning) return;
+    const t = window.setTimeout(() => setSpinning(false), 580);
+    return () => window.clearTimeout(t);
+  }, [spinning]);
+
+  const toggleExpanded = () => {
+    setExpanded((prev) => {
+      const next = !prev;
+      try { localStorage.setItem(storageKey, next ? '1' : '0'); } catch {}
+      return next;
+    });
+  };
+
+  const activePreset = detectAccountPreset(settings);
+  const isMasterOn = Boolean(settings.masterEnabled);
+  const isDryRun = Boolean(settings.dryRun);
   const syncLabel = m.updatedAt
-    ? new Date(m.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-    : null;
+    ? `Dernière synchro : ${new Date(m.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+    : 'Actualiser maintenant';
+
+  const boosterValue = m.synced ? `${m.freePacks} / ${m.freePacksMax}${m.bonusPacks > 0 ? ` +${m.bonusPacks}` : ''}` : '—';
+  const boosterSub = !m.synced
+    ? 'En attente'
+    : m.isGoldenReady
+      ? 'Pack Doré prêt'
+      : m.nextFreeLabel
+        ? `Prochain : ${m.nextFreeLabel}`
+        : `${m.boostersOpened} ouverts`;
 
   return (
-    <div
-      className="acc-card"
-      style={{ borderColor: isSelected ? 'rgba(255,77,46,0.45)' : undefined }}
-      onClick={() => onSelect(account.id)}
+    <section
+      className={`acc-card ${isSelected && !needsInitialLogin ? 'is-selected' : ''} ${needsInitialLogin ? 'acc-card--needs-login' : ''}`}
+      aria-label={`Compte ${account.name}`}
     >
-      <div className="acc-item__row">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-          <span className={`status-dot ${snap.needsLogin ? 'login' : settings.masterEnabled ? 'on' : ''}`} />
-          <span className="acc-item__name">{account.name}</span>
-          {m.pseudo && <span className="tag">{m.pseudo}</span>}
-          {syncLabel && <span className="tag">Sync {syncLabel}</span>}
-        </div>
-        <div style={{ display: 'flex', gap: 4 }}>
+      <div className="card-head">
+        <button
+          type="button"
+          className="acc-card__title-btn"
+          aria-pressed={isSelected}
+          onClick={() => (needsInitialLogin ? onConnect(account.id) : onSelect(account.id))}
+        >
+          <span className={`status-dot ${snap.needsLogin ? 'login' : isMasterOn ? 'on' : ''}`} />
+          <span className="acc-card__name">{account.name}</span>
+          {m.pseudo && <span className="acc-card__pseudo">@{m.pseudo}</span>}
+        </button>
+
+        <div style={{ display: 'flex', gap: 5 }}>
           <button
-            className="btn btn--sm"
-            title="Actualiser le snapshot"
-            onClick={(e) => {
-              e.stopPropagation();
+            type="button"
+            className="btn btn--sm btn--ghost"
+            title={syncLabel}
+            aria-label={`Actualiser ${account.name}`}
+            onClick={() => {
+              setSpinning(true);
               onSendCommand(account.id, { type: 'km:cmd:refresh' });
             }}
           >
-            <RefreshCw size={11} />
+            <RefreshCw size={12} aria-hidden="true" className={spinning ? 'km-spin-once' : undefined} />
           </button>
           <button
-            className="btn btn--sm btn--primary"
-            onClick={(e) => {
-              e.stopPropagation();
+            type="button"
+            className={`btn btn--sm ${isSettingsOpen ? 'btn--primary' : ''}`}
+            aria-pressed={isSettingsOpen}
+            title="Ouvrir les réglages complets"
+            onClick={() => {
               onSelect(account.id);
-              onChangeMode(account.id, 'hybrid');
+              onOpenSettings(account.id);
             }}
           >
-            <ExternalLink size={11} /> {snap.needsLogin ? 'Se connecter' : 'Hybride'}
+            <SlidersHorizontal size={11} aria-hidden="true" /> Réglages
           </button>
           <button
+            type="button"
             className="btn btn--sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(account.id);
-              onChangeMode(account.id, 'manual');
-            }}
+            title="Ouvrir le site Kyara dans l'application"
+            onClick={() => onConnect(account.id)}
           >
-            Manuel
+            <ExternalLink size={11} aria-hidden="true" /> {snap.needsLogin ? 'Se connecter' : 'Ouvrir Kyara'}
           </button>
         </div>
       </div>
 
-      {snap.needsLogin && (
-        <div className="pill pill--warn" style={{ justifyContent: 'space-between' }}>
-          <span><ShieldAlert size={12} /> Session Kyara non connectée</span>
-          <button
-            className="btn btn--sm btn--primary"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(account.id);
-              onChangeMode(account.id, 'hybrid');
-            }}
-          >
-            Ouvrir la connexion
+      {needsInitialLogin ? (
+        <div className="acc-login-cta">
+          <div className="acc-login-cta__text">
+            <b>Session Kyara non connectée</b> — Ouvre la fenêtre Kyara de <b>{account.name}</b> pour te connecter.
+          </div>
+          <button type="button" className="btn btn--primary" onClick={() => onConnect(account.id)}>
+            <LogIn size={13} aria-hidden="true" /> Se connecter à Kyara
           </button>
         </div>
-      )}
+      ) : (
+        <>
+          {snap.needsLogin && (
+            <div className="sim-notice-bar">
+              <span><ShieldAlert size={12} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />Session Kyara expirée</span>
+              <button type="button" className="btn btn--sm btn--primary" onClick={() => onConnect(account.id)}>
+                Reconnecter
+              </button>
+            </div>
+          )}
 
-      <div className="pity-box">
-        <div className="pity-box__head">
-          <span>Pitié Mythique</span>
-          <b style={{ color: m.isPityNear ? 'var(--gold)' : '#d8b4fe' }}>
-            {m.synced ? `${m.pity} / ${MYTHIC_PITY_CAP}` : '—'}
-            {m.synced && (
-              <span className="pity-box__rem">
-                {' '}· {m.isPityNear ? 'Seuil imminent !' : `reste ${m.pityRemaining}`}
+          {/* Open Typographic 3-Column Metrics Strip */}
+          <div className="metrics-strip">
+            <div className="stat-col">
+              <span className="stat-col__lbl">Chakra</span>
+              <b className="stat-col__val" style={{ color: 'var(--gold)' }}>
+                {m.synced ? `${m.chakra.toLocaleString('fr-FR')} ◆` : '—'}
+              </b>
+              <small className="stat-col__sub">{m.chakraHeld > 0 ? `+${m.chakraHeld} ◆ en vente` : 'Disponible'}</small>
+            </div>
+
+            <div className="stat-col">
+              <span className="stat-col__lbl">Boosters gratuits</span>
+              <b className="stat-col__val">{boosterValue}</b>
+              <small className="stat-col__sub" style={m.isGoldenReady ? { color: 'var(--gold)' } : undefined}>{boosterSub}</small>
+            </div>
+
+            <div className="stat-col">
+              <div className="stat-col__lbl">
+                <span title="Boosters ouverts depuis ta dernière Mythique">Pitié Mythique</span>
+                <span className="mono-num" style={{ color: m.isPityNear ? 'var(--gold)' : 'var(--fg2)', fontWeight: 600 }}>
+                  {m.synced ? `${m.pity}/${MYTHIC_PITY_CAP}` : '—'}
+                </span>
+              </div>
+              <div
+                className="pity-bar"
+                role="progressbar"
+                aria-label={`Pitié Mythique de ${account.name}`}
+                aria-valuenow={m.synced ? m.pity : 0}
+                aria-valuemin={0}
+                aria-valuemax={MYTHIC_PITY_CAP}
+              >
+                <div
+                  className={`pity-bar__fill ${m.isPityNear ? 'is-near' : ''}`}
+                  style={{ '--pity-scale': m.synced ? m.pityPct / 100 : 0 } as React.CSSProperties}
+                />
+              </div>
+              <small className="stat-col__sub">
+                {m.synced ? (m.isPityNear ? 'Seuil imminent' : `Encore ${m.pityRemaining} packs`) : 'En attente'}
+              </small>
+            </div>
+          </div>
+
+          {/* Master Pilot Row */}
+          <div className="pilot-row">
+            <div className="pilot-row__info">
+              <div className="pilot-row__title">
+                <span>{!isMasterOn ? 'Pilote auto en pause' : isDryRun ? 'Mode Simulation actif' : 'Pilote auto actif'}</span>
+              </div>
+              <span className="pilot-row__sub">
+                {!isMasterOn
+                  ? 'Active-le pour laisser Kyara Manager jouer automatiquement.'
+                  : isDryRun
+                    ? 'Teste dans le journal sans rien vendre ni dépenser.'
+                    : buildActiveSummary(settings)}
               </span>
-            )}
-          </b>
-        </div>
-        <div className="pity-bar" aria-hidden="true">
-          <div
-            className={`pity-bar__fill ${m.isPityNear ? 'is-near' : ''}`}
-            style={{ width: `${m.synced ? m.pityPct : 0}%` }}
-          />
-        </div>
-      </div>
+            </div>
 
-      <div className="acc-card__stats">
-        <div className="stat-mini">
-          <span>Chakra</span>
-          <b style={{ color: 'var(--gold)' }}>{m.synced ? `${m.chakra.toLocaleString('fr-FR')} ◆` : '—'}</b>
-          <small>{m.chakraHeld > 0 ? `+${m.chakraHeld} ◆ en vente` : 'Disponible'}</small>
-        </div>
-        <div className="stat-mini">
-          <span>Boosters</span>
-          <b style={{ color: m.isGoldenReady ? 'var(--gold)' : 'var(--cyan)' }}>{boosterValue}</b>
-          <small>{boosterSub}</small>
-        </div>
-        <div className="stat-mini">
-          <span>Marché</span>
-          <b>{m.synced ? `${m.listingsUsed} / ${m.listingsMax}` : '—'}</b>
-          <small>{m.sellableCount > 0 ? `${m.sellableCount} à vendre (${m.sellableNetTotal} ◆)` : `${m.dealsCount} deal(s)`}</small>
-        </div>
-        <div className="stat-mini">
-          <span>Album</span>
-          <b>{m.synced ? `${m.completionPct}%` : '—'}</b>
-          <small>{m.synced ? `${m.uniqueOwned}/${m.catalogSize} · Ren. ${m.renaissancePct}%` : 'Catalogue'}</small>
-        </div>
-        <div className="stat-mini">
-          <span>Tickets</span>
-          <b style={{ color: 'var(--purple)' }}>{m.synced ? `${m.ticketsBalance}` : '—'}</b>
-          <small>{m.synced ? `Jour ${m.ticketsToday}/${m.ticketsDayCap} · Sem. ${m.ticketsWeek}/${m.ticketsWeekCap}` : 'Arcade'}</small>
-        </div>
-        <div className="stat-mini">
-          <span>ROI généré</span>
-          <b style={{ color: 'var(--green)' }}>+{m.chakraGenerated.toLocaleString('fr-FR')} ◆</b>
-          <small>{m.cardsSold} v. · {m.cardsRecycled} rec.{m.claimableMissions > 0 ? ` · ${m.claimableMissions} miss.` : ''}</small>
-        </div>
-      </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isMasterOn}
+              className={`master-switch ${isMasterOn ? 'is-on' : ''}`}
+              onClick={() => onPatchSettings(account.id, { masterEnabled: !isMasterOn })}
+            >
+              <span className="master-switch__track" aria-hidden="true">
+                <span className="master-switch__thumb" />
+              </span>
+              <span>{isMasterOn ? 'Actif' : 'Pause'}</span>
+            </button>
+          </div>
 
-      <div className="toggles-grid" onClick={(e) => e.stopPropagation()}>
-        {[
-          { key: 'masterEnabled', label: 'Autopilot', val: Boolean(settings.masterEnabled) },
-          { key: 'autoBoosterEnabled', label: 'Boosters Auto', val: Boolean(settings.autoBoosterEnabled ?? true) },
-          { key: 'autoSellEnabled', label: 'Vente Auto', val: Boolean(settings.autoSellEnabled ?? true) },
-          { key: 'autoMarketEnabled', label: 'Achats Flips', val: Boolean(settings.autoMarketEnabled) },
-          { key: 'autoGamesEnabled', label: 'Salle de Jeux', val: Boolean(settings.autoGamesEnabled ?? true) },
-          { key: 'dryRun', label: 'Simulation (Dry-Run)', val: Boolean(settings.dryRun) }
-        ].map((item) => (
+          {isMasterOn && isDryRun && (
+            <div className="sim-notice-bar">
+              <span>Mode Simulation actif — aucune carte vendue ni achetée tant que ce mode est sélectionné.</span>
+              <button type="button" className="btn btn--sm btn--primary" onClick={() => onPatchSettings(account.id, { dryRun: false })}>
+                Passer en réel
+              </button>
+            </div>
+          )}
+
+          {/* Segmented Behavior Control */}
+          <div className="presets-row-bar">
+            <span className="presets-label">
+              Profil : {activePreset === 'custom' ? <b style={{ color: 'var(--fg)' }}>Personnalisé</b> : PRESETS.find((p) => p.id === activePreset)?.hint}
+            </span>
+            <div className="segmented-control" role="group" aria-label="Profil du bot">
+              {PRESETS.map((p) => {
+                const isOn = activePreset === p.id;
+                const activeCls = isOn ? (p.id === 'observation' ? 'is-active-obs' : 'is-active') : '';
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={isOn}
+                    title={p.hint}
+                    className={`seg-btn ${activeCls}`}
+                    onClick={() => onPatchSettings(account.id, getPresetPatch(p.id))}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Collapsible Details & Modules */}
           <button
-            key={item.key}
-            className={`toggle-btn ${item.val ? 'is-on' : ''}`}
-            onClick={() => onPatchSettings(account.id, { [item.key]: !item.val })}
+            type="button"
+            className="card-accordion__trigger"
+            aria-expanded={expanded}
+            onClick={toggleExpanded}
           >
-            <span>{item.label}</span>
-            <b>{item.val ? 'ON' : 'OFF'}</b>
+            <span>Détails des modules, marché et collection</span>
+            {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
           </button>
-        ))}
-      </div>
 
-      <div className="acc-item__meta" onClick={(e) => e.stopPropagation()}>
-        <span>{snap.gamesTabOpen ? '🎮 Salle de Jeux active en arrière-plan' : 'Salle en veille'}</span>
-        <button
-          className="btn btn--sm"
-          onClick={() => onSendCommand(account.id, { type: 'km:cmd:run-games-farm', manual: true })}
-        >
-          Farmer la Salle
-        </button>
-      </div>
-    </div>
+          {expanded && (
+            <div className="card-accordion__body km-panel-enter">
+              <div className="module-list">
+                {[
+                  { key: 'autoBoosterEnabled', label: 'Boosters gratuits', sub: 'Ouvre tes packs gratuits', risk: false, val: Boolean(settings.autoBoosterEnabled ?? true) },
+                  { key: 'autoSellEnabled', label: 'Vente des doublons', sub: 'Met tes doublons en vente', risk: false, val: Boolean(settings.autoSellEnabled ?? true) },
+                  { key: 'autoMarketEnabled', label: 'Achat-Revente', sub: 'Achète les bonnes affaires', risk: true, val: Boolean(settings.autoMarketEnabled) },
+                  { key: 'autoGamesEnabled', label: 'Salle de Jeux', sub: 'Récupère les tickets Arcade', risk: false, val: Boolean(settings.autoGamesEnabled ?? true) }
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    aria-pressed={item.val}
+                    className={`module-row ${item.val ? 'is-on' : ''}`}
+                    onClick={() => onPatchSettings(account.id, { [item.key]: !item.val })}
+                  >
+                    <div className="module-row__info">
+                      <b>
+                        {item.label}
+                        {item.risk && <span className="module-risk-tag">· Utilise le Chakra</span>}
+                      </b>
+                      <span>{item.sub}</span>
+                    </div>
+                    <span className="module-row__state">{item.val ? 'ON' : 'OFF'}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="secondary-stats-row">
+                <span>Marché : <b>{m.synced ? `${m.listingsUsed}/${m.listingsMax}` : '—'}</b> ({m.sellableCount} vendables)</span>
+                <span>Album : <b>{m.synced ? `${m.completionPct}%` : '—'}</b> ({m.uniqueOwned}/{m.catalogSize})</span>
+                <span>Arcade : <b>{m.ticketsBalance}</b> tickets</span>
+                <span>Gains : <b style={{ color: 'var(--ok)' }}>+{m.chakraGenerated.toLocaleString('fr-FR')} ◆</b> ({m.cardsSold} ventes)</span>
+              </div>
+
+              <div className="accordion-footer-row">
+                <button
+                  type="button"
+                  aria-pressed={isDryRun}
+                  className={`pill ${isDryRun ? 'pill--warn' : ''}`}
+                  onClick={() => onPatchSettings(account.id, { dryRun: !isDryRun })}
+                >
+                  Simulation (Dry-Run) : {isDryRun ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => onSendCommand(account.id, { type: 'km:cmd:run-games-farm', manual: true })}
+                >
+                  {snap.gamesTabOpen ? 'Salle en cours…' : 'Lancer la Salle maintenant'}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 };

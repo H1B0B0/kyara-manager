@@ -1,0 +1,247 @@
+import type { AccountSnapshot, CatalogCard, CatalogPayload, DesktopStatePayload } from '../shared/types';
+
+const PREVIEW_CATALOG: CatalogCard[] = [
+  { id: 101, name: 'Satoru Gojo', series: 'Jujutsu Kaisen', rarity: 'M', image: 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png' },
+  { id: 102, name: 'Yuji Itadori', series: 'Jujutsu Kaisen', rarity: 'L' },
+  { id: 103, name: 'Megumi Fushiguro', series: 'Jujutsu Kaisen', rarity: 'E' },
+  { id: 104, name: 'Nobara Kugisaki', series: 'Jujutsu Kaisen', rarity: 'R' },
+  { id: 201, name: 'Eren Yeager', series: 'Attack on Titan', rarity: 'M' },
+  { id: 202, name: 'Mikasa Ackerman', series: 'Attack on Titan', rarity: 'L' },
+  { id: 203, name: 'Levi Ackerman', series: 'Attack on Titan', rarity: 'L' },
+  { id: 204, name: 'Armin Arlert', series: 'Attack on Titan', rarity: 'E' },
+  { id: 205, name: 'Erwin Smith', series: 'Attack on Titan', rarity: 'R' },
+  { id: 206, name: 'Hange Zoe', series: 'Attack on Titan', rarity: 'U' },
+  { id: 301, name: 'Denji', series: 'Chainsaw Man', rarity: 'L' },
+  { id: 302, name: 'Makima', series: 'Chainsaw Man', rarity: 'M' },
+  { id: 303, name: 'Power', series: 'Chainsaw Man', rarity: 'E' },
+  { id: 304, name: 'Aki Hayakawa', series: 'Chainsaw Man', rarity: 'R' },
+  { id: 401, name: 'Monkey D. Luffy', series: 'One Piece', rarity: 'M' },
+  { id: 402, name: 'Roronoa Zoro', series: 'One Piece', rarity: 'L' },
+  { id: 403, name: 'Nami', series: 'One Piece', rarity: 'E' },
+  { id: 404, name: 'Sanji', series: 'One Piece', rarity: 'R' }
+];
+
+function makeAccount(
+  id: string,
+  name: string,
+  pseudo: string,
+  opts: {
+    chakra: number;
+    pity: number;
+    ownedIds: number[];
+    ownedCounts: Record<number, number>;
+    dryRun?: boolean;
+    market?: boolean;
+    needsLogin?: boolean;
+  }
+): AccountSnapshot {
+  const now = Date.now();
+  return {
+    account: { id, name, mode: 'silent', createdAt: now - 86400000 },
+    settings: {
+      masterEnabled: !opts.needsLogin,
+      autoBoosterEnabled: true,
+      autoSellEnabled: true,
+      autoGamesEnabled: true,
+      autoMarketEnabled: Boolean(opts.market),
+      dryRun: Boolean(opts.dryRun)
+    },
+    dashboard: opts.needsLogin
+      ? { authenticated: false, updatedAt: now }
+      : {
+          authenticated: true,
+          updatedAt: now - 45000,
+          me: {
+            id,
+            pseudo,
+            chakra: opts.chakra,
+            chakraHeld: 420,
+            freePacks: 4,
+            freePacksMax: 10,
+            nextFreeAt: new Date(now + 14 * 60000).toISOString(),
+            bonusPacks: 2,
+            pity: opts.pity,
+            goldenIn: 1,
+            boostersOpened: 420 + opts.pity
+          },
+          collectionStats: {
+            uniqueOwned: opts.ownedIds.length,
+            catalogSize: PREVIEW_CATALOG.length,
+            completionPct: Math.round((opts.ownedIds.length / PREVIEW_CATALOG.length) * 1000) / 10,
+            sellableDuplicatesCount: 8,
+            sellableNetTotal: 340,
+            listingsUsed: 6,
+            listingsMax: 10
+          },
+          activeListings: new Array(6).fill({}),
+          duplicates: Object.entries(opts.ownedCounts).map(([cid, qty]) => ({
+            characterId: Number(cid),
+            spare: Math.max(0, qty - 1)
+          })),
+          deals: [1, 2, 3],
+          renaissance: { overallPct: 68 },
+          arcade: {
+            ticketsBalance: 45,
+            ticketsToday: 24,
+            ticketsDayCap: 60,
+            ticketsWeek: 180,
+            ticketsWeekCap: 350
+          },
+          claimableMissions: 2
+        },
+    bestPulls: opts.needsLogin
+      ? []
+      : [
+          {
+            characterId: 101,
+            name: 'Satoru Gojo',
+            rarity: 'M',
+            medianPrice: 950,
+            packName: 'Pack Éveil',
+            pulledAt: now - 3600000,
+            image: 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png'
+          },
+          {
+            characterId: 102,
+            name: 'Yuji Itadori',
+            rarity: 'L',
+            medianPrice: 240,
+            packName: 'Pack Éveil',
+            pulledAt: now - 7200000
+          },
+          {
+            characterId: 103,
+            name: 'Megumi Fushiguro',
+            rarity: 'E',
+            medianPrice: 68,
+            packName: 'Pack Classique',
+            pulledAt: now - 14400000
+          }
+        ],
+    journal: opts.needsLogin
+      ? []
+      : [
+          { ts: now - 90000, message: 'Drop Mythique : Satoru Gojo (950 ◆) dans Pack Éveil !' },
+          { ts: now - 180000, message: 'Vente auto : Yuji Itadori ×1 mis en vente pour 235 ◆.' },
+          { ts: now - 320000, message: 'Salle de Jeux : +8 tickets Arcade récupérés automatiquement.' },
+          { ts: now - 540000, message: 'Cycle terminé — prochaine vérification dans 2 min.' }
+        ],
+    cumulativeStats: { totalNetGenerated: 3420, cardsSold: 29, cardsRecycled: 14 },
+    pinnedCards: [],
+    wishlist: [],
+    ownedIds: opts.ownedIds,
+    ownedCounts: opts.ownedCounts,
+    url: 'https://kyara.games/',
+    loading: false,
+    busy: false,
+    gamesTabOpen: false,
+    needsLogin: Boolean(opts.needsLogin),
+    lastError: null
+  };
+}
+
+/** Installs an in-browser preview shim for ?preview=onboarding|single|multi when running Vite dev outside Electron. */
+export function installDevPreviewIfNeeded(): void {
+  if (typeof window === 'undefined' || (window as any).kyaraDesktop) return;
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get('preview') || 'multi';
+
+  const accounts: AccountSnapshot[] =
+    mode === 'onboarding'
+      ? [makeAccount('acc-1', 'Compte 1', '', { chakra: 0, pity: 0, ownedIds: [], ownedCounts: {}, needsLogin: true })]
+      : mode === 'single'
+        ? [
+            makeAccount('acc-1', 'Compte Principal', 'Etienne', {
+              chakra: 1480,
+              pity: 234,
+              ownedIds: [101, 102, 103, 201, 202, 204, 205, 301, 303, 401],
+              ownedCounts: { 102: 3, 204: 2 }
+            })
+          ]
+        : [
+            makeAccount('acc-1', 'Main Account', 'Etienne', {
+              chakra: 1480,
+              pity: 234,
+              ownedIds: [101, 102, 103, 201, 202, 204, 205, 301, 303, 401],
+              ownedCounts: { 102: 3, 204: 2 }
+            }),
+            makeAccount('acc-2', 'Smurf Farm', 'EtienneAlt', {
+              chakra: 640,
+              pity: 112,
+              ownedIds: [104, 203, 301, 302, 402],
+              ownedCounts: { 104: 2, 301: 2 },
+              market: true
+            })
+          ];
+
+  const state: DesktopStatePayload = {
+    appVersion: '1.0.8-preview',
+    accounts,
+    config: {
+      preventSleep: true,
+      minimizeToTray: true,
+      autoInstallUpdates: true,
+      selectedAccountId: accounts[0]?.account.id || null,
+      autoTrade: {
+        enabled: true,
+        allowGifts: true,
+        rarities: ['C', 'U', 'R', 'E', 'L', 'M'],
+        safeGiftLimit48h: 2800,
+        minCounterChakra: 1,
+        maxTradesPerCycle: 6
+      }
+    },
+    updater: { status: 'idle', currentVersion: '1.0.8-preview' },
+    sharedHub: { hits: 148, misses: 19, entries: 82, sisterListingsTracked: 9, selfUndercutPrevented: 4 },
+    autoTradeStatus: {
+      running: false,
+      lastRunAt: Date.now() - 120000,
+      lastMessage: 'Prêt : 1 échange 1-pour-1 et 2 dons ciblés (1 ◆) disponibles.',
+      quotaUsed48h: 420,
+      quotaLimit48h: 2800,
+      pendingSwaps: 1,
+      pendingGifts: 2,
+      deferredByQuota: 0,
+      completedTotal: 3
+    }
+  };
+
+  const listeners = new Set<(p: DesktopStatePayload) => void>();
+  const emit = () => listeners.forEach((fn) => fn(structuredClone(state)));
+
+  (window as any).kyaraDesktop = {
+    getState: async () => structuredClone(state),
+    getCatalog: async (): Promise<CatalogPayload> => ({ updatedAt: Date.now(), items: PREVIEW_CATALOG }),
+    runAutoTrades: async () => {
+      state.autoTradeStatus = {
+        ...state.autoTradeStatus!,
+        lastRunAt: Date.now(),
+        lastMessage: '2 échange(s) exécuté(s) avec succès.'
+      };
+      emit();
+      return state.autoTradeStatus;
+    },
+    createAccount: async (name: string) => ({ id: 'acc-new', name, mode: 'hybrid', createdAt: Date.now() }),
+    updateAccount: async () => null,
+    deleteAccount: async () => true,
+    selectAccount: async (id: string) => { state.config.selectedAccountId = id; emit(); },
+    updateConfig: async (patch: any) => { state.config = { ...state.config, ...patch }; emit(); return state.config; },
+    patchAccountSettings: async (accountId: string, patch: Record<string, any>) => {
+      const target = state.accounts.find((a) => a.account.id === accountId);
+      if (target) { target.settings = { ...target.settings, ...patch }; emit(); }
+    },
+    sendAccountCommand: async () => ({ ok: true }),
+    navigateAccount: async () => {},
+    reloadAccount: async () => {},
+    pauseAllAccounts: async () => { state.accounts.forEach((a) => { a.settings.masterEnabled = false; }); emit(); },
+    resumeAllAccounts: async () => { state.accounts.forEach((a) => { a.settings.masterEnabled = true; }); emit(); },
+    setViewportBounds: async () => {},
+    setCockpitDrawer: async () => {},
+    checkUpdates: async () => state.updater,
+    installUpdateNow: async () => false,
+    openExternal: async () => {},
+    testDiscordWebhook: async () => ({ ok: true, message: 'Test OK (preview)' }),
+    onStateChanged: (cb: (p: DesktopStatePayload) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
+    onUpdaterChanged: () => () => {}
+  };
+}

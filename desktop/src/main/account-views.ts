@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { WebContentsView, type BrowserWindow, type WebContents } from 'electron';
-import type { AccountMode, ViewportBounds } from '../shared/types';
+import type { AccountMode, CockpitDrawerBounds, ViewportBounds } from '../shared/types';
 
 export interface ViewContextInfo {
   accountId: string;
@@ -26,6 +26,7 @@ export class AccountViewsManager {
   private contextByWcId = new Map<number, ViewContextInfo>();
   private cockpitView: WebContentsView | null = null;
   private cockpitAccountId: string | null = null;
+  private cockpitTab: string | null = null;
   private win: BrowserWindow | null = null;
   private cachedAssets: { pageHook: string; contentCss: string; inPageCss: string } | null = null;
 
@@ -186,12 +187,19 @@ export class AccountViewsManager {
     return Boolean(bundle?.gamesView && !bundle.gamesView.webContents.isDestroyed());
   }
 
-  private ensureCockpitView(accountId: string): WebContentsView {
+  private buildCockpitUrl(accountId: string, tab?: string): string {
+    return `km-ext://bundle/sidepanel/index.html?acc=${encodeURIComponent(accountId)}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
+  }
+
+  private ensureCockpitView(accountId: string, tab?: string): WebContentsView {
+    const resolvedTab = tab || null;
+    const url = this.buildCockpitUrl(accountId, tab);
     if (this.cockpitView && !this.cockpitView.webContents.isDestroyed()) {
-      if (this.cockpitAccountId !== accountId) {
+      if (this.cockpitAccountId !== accountId || (resolvedTab && this.cockpitTab !== resolvedTab)) {
         this.cockpitAccountId = accountId;
+        this.cockpitTab = resolvedTab;
         this.contextByWcId.set(this.cockpitView.webContents.id, { accountId, role: 'cockpit' });
-        void this.cockpitView.webContents.loadURL(`km-ext://bundle/sidepanel/index.html?acc=${encodeURIComponent(accountId)}`).catch(() => {});
+        void this.cockpitView.webContents.loadURL(url).catch(() => {});
       }
       return this.cockpitView;
     }
@@ -206,18 +214,24 @@ export class AccountViewsManager {
     const wcId = cv.webContents.id;
     this.cockpitView = cv;
     this.cockpitAccountId = accountId;
+    this.cockpitTab = resolvedTab;
     this.contextByWcId.set(wcId, { accountId, role: 'cockpit' });
-    cv.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/i.test(url)) this.onOpenExternal(url);
+    cv.webContents.setWindowOpenHandler(({ url: openUrl }) => {
+      if (/^https?:/i.test(openUrl)) this.onOpenExternal(openUrl);
       return { action: 'deny' };
     });
     cv.webContents.on('destroyed', () => this.contextByWcId.delete(wcId));
     this.ensureAttachedHidden(cv);
-    void cv.webContents.loadURL(`km-ext://bundle/sidepanel/index.html?acc=${encodeURIComponent(accountId)}`).catch(() => {});
+    void cv.webContents.loadURL(url).catch(() => {});
     return cv;
   }
 
-  layoutViewport(selectedAccountId: string | null, mode: AccountMode, bounds: ViewportBounds | null): void {
+  layoutViewport(
+    selectedAccountId: string | null,
+    mode: AccountMode,
+    bounds: ViewportBounds | null,
+    drawer?: CockpitDrawerBounds | null
+  ): void {
     const showLive = Boolean(bounds && bounds.width > 120 && bounds.height > 120 && selectedAccountId && mode !== 'silent');
     for (const [accId, bundle] of this.bundles.entries()) {
       const isSelected = showLive && accId === selectedAccountId;
@@ -244,6 +258,21 @@ export class AccountViewsManager {
         y: Math.round(bounds!.y),
         width: Math.round(bounds!.width - kyaraW),
         height: Math.round(bounds!.height)
+      });
+      cv.setVisible(true);
+    } else if (
+      mode === 'silent' &&
+      drawer &&
+      drawer.bounds.width > 120 &&
+      drawer.bounds.height > 120 &&
+      this.bundles.has(drawer.accountId)
+    ) {
+      const cv = this.ensureCockpitView(drawer.accountId, drawer.tab || 'settings');
+      cv.setBounds({
+        x: Math.round(drawer.bounds.x),
+        y: Math.round(drawer.bounds.y),
+        width: Math.round(drawer.bounds.width),
+        height: Math.round(drawer.bounds.height)
       });
       cv.setVisible(true);
     } else if (this.cockpitView && !this.cockpitView.webContents.isDestroyed()) {

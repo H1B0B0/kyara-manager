@@ -1,0 +1,154 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AutoTraderService } from '../src/main/auto-trader';
+import type { AccountSnapshot, AutoTradeConfig, CatalogCard } from '../src/shared/types';
+
+const tmpDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'km-autotrader-'));
+  tmpDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tmpDirs.length) {
+    fs.rmSync(tmpDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function makeSnap(
+  id: string,
+  userId: string,
+  name: string,
+  ownedIds: number[],
+  ownedCounts: Record<number, number>,
+  opts: { chakra?: number; dryRun?: boolean; mode?: 'silent' | 'manual' } = {}
+): AccountSnapshot {
+  return {
+    account: { id, name, mode: opts.mode || 'silent', createdAt: 1 },
+    settings: { dryRun: Boolean(opts.dryRun) },
+    dashboard: {
+      authenticated: true,
+      me: { id: userId, chakra: opts.chakra ?? 400 },
+      duplicates: Object.entries(ownedCounts).map(([cid, qty]) => ({
+        characterId: Number(cid),
+        spare: Math.max(0, qty - 1),
+        median7d: Number(cid) === 101 ? 300 : 120
+      }))
+    },
+    bestPulls: [],
+    journal: [],
+    cumulativeStats: null,
+    pinnedCards: [],
+    wishlist: [],
+    ownedIds,
+    ownedCounts,
+    url: 'https://kyara.games/',
+    loading: false,
+    busy: false,
+    gamesTabOpen: false,
+    needsLogin: false,
+    lastError: null
+  };
+}
+
+const CATALOG: CatalogCard[] = [
+  { id: 101, name: 'Gojo', series: 'JJK', rarity: 'M' },
+  { id: 102, name: 'Sukuna', series: 'JJK', rarity: 'M' },
+  { id: 103, name: 'Yuji', series: 'JJK', rarity: 'L' }
+];
+
+const DEFAULT_CFG: AutoTradeConfig = {
+  enabled: true,
+  allowGifts: true,
+  rarities: ['C', 'U', 'R', 'E', 'L', 'M'],
+  safeGiftLimit48h: 2800,
+  minCounterChakra: 1,
+  maxTradesPerCycle: 6
+};
+
+describe('AutoTraderService', () => {
+  it('executes 1-for-1 swaps and 1-Chakra gifts end-to-end and persists the 48h gift ledger', async () => {
+    const dir = makeTempDir();
+    const calls: Array<{ acc: string; cmd: any }> = [];
+    const main = makeSnap('a1', 'uid-1', 'Main', [101, 103], { 101: 2, 103: 2 });
+    const smurf = makeSnap('a2', 'uid-2', 'Smurf', [102], { 102: 2 });
+
+    const service = new AutoTraderService({
+      baseDir: dir,
+      getConfig: () => DEFAULT_CFG,
+      getSnapshots: () => [main, smurf],
+      getCatalog: () => CATALOG,
+      sendCommand: async (acc, cmd) => {
+        calls.push({ acc, cmd });
+        if (cmd.type === 'km:cmd:trade-create') return { ok: true, tradeId: `tr-${calls.length}` };
+        return { ok: true };
+      },
+      onStateChanged: () => {}
+    });
+
+    const status = await service.runCycle({ manual: true });
+
+    // Swap (101 <-> 102) + 1 gift (103 -> Smurf with 1 Chakra counter-offer)
+    expect(status.completedTotal).toBe(2);
+    expect(status.quotaUsed48h).toBe(119); // 120 - 1 Chakra counter-offer
+    expect(calls.some((c) => c.cmd.type === 'km:cmd:trade-create' && c.cmd.want.chakra === 1)).toBe(true);
+    expect(calls.some((c) => c.cmd.type === 'km:cmd:trade-accept')).toBe(true);
+
+    // Reloading service from same baseDir preserves the 48h ledger
+    const reloaded = new AutoTraderService({
+      baseDir: dir,
+      getConfig: () => DEFAULT_CFG,
+      getSnapshots: () => [main, smurf],
+      getCatalog: () => CATALOG,
+      sendCommand: async () => ({ ok: true }),
+      onStateChanged: () => {}
+    });
+    expect(reloaded.getStatus().quotaUsed48h).toBe(119);
+  });
+
+  it('rolls back pending trade via trade-cancel if accept fails, and ignores dryRun accounts', async () => {
+    const dir = makeTempDir();
+    const calls: Array<{ acc: string; cmd: any }> = [];
+    const main = makeSnap('a1', 'uid-1', 'Main', [101], { 101: 2 });
+    const smurfDry = makeSnap('a2', 'uid-2', 'Smurf', [], {}, { dryRun: true });
+
+    const drySvc = new AutoTraderService({
+      baseDir: dir,
+      getConfig: () => DEFAULT_CFG,
+      getSnapshots: () => [main, smurfDry],
+      getCatalog: () => CATALOG,
+      sendCommand: async (acc, cmd) => {
+        calls.push({ acc, cmd });
+        return { ok: true };
+      },
+      onStateChanged: () => {}
+    });
+    await drySvc.runCycle({ manual: true });
+    expect(calls).toHaveLength(0);
+
+    const smurfLive = makeSnap('a2', 'uid-2', 'Smurf', [102], {});
+    const failSvc = new AutoTraderService({
+      baseDir: dir,
+      getConfig: () => DEFAULT_CFG,
+      getSnapshots: () => [main, smurfLive],
+      getCatalog: () => CATALOG,
+      sendCommand: async (acc, cmd) => {
+        calls.push({ acc, cmd });
+        if (cmd.type === 'km:cmd:trade-create') return { ok: true, tradeId: 'tr-rollback' };
+        if (cmd.type === 'km:cmd:trade-accept') return { ok: false, error: 'Limite de dons 48h atteinte' };
+        return { ok: true };
+      },
+      onStateChanged: () => {}
+    });
+
+    const st = await failSvc.runCycle({ manual: true });
+    expect(st.completedTotal).toBe(0);
+    expect(st.quotaUsed48h).toBe(0);
+    expect(st.lastMessage).toContain('Limite de dons 48h');
+    expect(calls.some((c) => c.cmd.type === 'km:cmd:trade-cancel' && c.cmd.tradeId === 'tr-rollback')).toBe(true);
+  });
+});

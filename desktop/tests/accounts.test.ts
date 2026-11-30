@@ -81,4 +81,15 @@ describe('AccountStore', () => {
     store.storageSet(acc1.id, 'local', { a: 1 });
     expect(spy).toHaveBeenCalledTimes(1);
   });
+
+  it('supports creating an account directly in hybrid mode for immediate login and defaults to silent', () => {
+    const store = makeTempStore();
+    const accHybrid = store.createAccount('Smurf', 'hybrid');
+    const accSilent = store.createAccount('Alt Silent');
+
+    expect(accHybrid.mode).toBe('hybrid');
+    expect(accSilent.mode).toBe('silent');
+    expect(store.getAccount(accHybrid.id)?.mode).toBe('hybrid');
+    expect(store.getAccount(accSilent.id)?.mode).toBe('silent');
+  });
 });

@@ -17,6 +17,7 @@ export interface AccountSnapshot {
   pinnedCards: number[];
   wishlist: any[];
   ownedIds?: number[];
+  ownedCounts?: Record<number, number>;
   url: string;
   loading: boolean;
   busy: boolean;
@@ -42,12 +43,34 @@ export interface DiscordConfig {
   template: string;
 }
 
+export interface AutoTradeConfig {
+  enabled: boolean;
+  allowGifts: boolean;
+  rarities: string[];
+  safeGiftLimit48h: number;
+  minCounterChakra: number;
+  maxTradesPerCycle: number;
+}
+
+export interface AutoTradeStatus {
+  running: boolean;
+  lastRunAt: number | null;
+  lastMessage: string;
+  quotaUsed48h: number;
+  quotaLimit48h: number;
+  pendingSwaps: number;
+  pendingGifts: number;
+  deferredByQuota: number;
+  completedTotal: number;
+}
+
 export interface DesktopConfig {
   preventSleep: boolean;
   minimizeToTray: boolean;
   autoInstallUpdates: boolean;
   selectedAccountId: string | null;
   discord?: DiscordConfig;
+  autoTrade?: AutoTradeConfig;
 }
 
 export interface UpdaterStatus {
@@ -79,6 +102,12 @@ export interface ViewportBounds {
   height: number;
 }
 
+export interface CockpitDrawerBounds {
+  accountId: string;
+  tab?: string;
+  bounds: ViewportBounds;
+}
+
 export interface SharedHubStats {
   hits: number;
   misses: number;
@@ -87,10 +116,25 @@ export interface SharedHubStats {
   selfUndercutPrevented: number;
 }
 
+export interface CatalogCard {
+  id: number;
+  name: string;
+  series: string;
+  rarity: string;
+  rank?: number;
+  image?: string;
+}
+
+export interface CatalogPayload {
+  updatedAt: number;
+  items: CatalogCard[];
+}
+
 export interface DesktopStatePayload {
   appVersion: string;
   accounts: AccountSnapshot[];
   config: DesktopConfig;
   updater: UpdaterStatus;
   sharedHub: SharedHubStats;
+  autoTradeStatus?: AutoTradeStatus;
 }

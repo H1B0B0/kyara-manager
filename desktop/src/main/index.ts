@@ -8,8 +8,9 @@ import { ChromeBridge } from './chrome-bridge';
 import { PowerAndTrayManager } from './power-and-tray';
 import { SharedMarketHub } from './shared-market-hub';
 import { DiscordDropNotifier } from './discord-webhook';
+import { AutoTraderService } from './auto-trader';
 import { DesktopUpdater } from './updater';
-import type { AccountMode, AccountSnapshot, DesktopStatePayload, ViewportBounds } from '../shared/types';
+import type { AccountMode, AccountSnapshot, CatalogPayload, CockpitDrawerBounds, DesktopStatePayload, ViewportBounds } from '../shared/types';
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -56,6 +57,7 @@ function registerExtensionProtocol(extensionDir: string): void {
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
 let currentBounds: ViewportBounds | null = null;
+let currentCockpitDrawer: CockpitDrawerBounds | null = null;
 
 async function boot(): Promise<void> {
   if (!app.requestSingleInstanceLock()) {
@@ -79,6 +81,7 @@ async function boot(): Promise<void> {
   });
 
   let stateTimer: NodeJS.Timeout | null = null;
+  let schedulePushState = () => {};
   const views = new AccountViewsManager(
     extensionDir,
     path.join(preloadDir, 'kyara-preload.cjs'),
@@ -98,7 +101,8 @@ async function boot(): Promise<void> {
       'kmCumulativeStats',
       'kmPinnedCards',
       'kmWishlist',
-      'kmOwnedIds'
+      'kmOwnedIds',
+      'kmOwnedCounts'
     ]);
     const meta = views.getViewMeta(accountId);
     const dashboard = raw.kmDashboard || null;
@@ -116,6 +120,7 @@ async function boot(): Promise<void> {
       pinnedCards: Array.isArray(raw.kmPinnedCards) ? raw.kmPinnedCards : [],
       wishlist: Array.isArray(raw.kmWishlist) ? raw.kmWishlist : [],
       ownedIds: Array.isArray(raw.kmOwnedIds) ? raw.kmOwnedIds.map(Number).filter(Number.isFinite) : [],
+      ownedCounts: raw.kmOwnedCounts && typeof raw.kmOwnedCounts === 'object' ? raw.kmOwnedCounts : {},
       url: meta.url,
       loading: meta.loading,
       busy: bridge.isGamesRunActive(accountId),
@@ -124,6 +129,29 @@ async function boot(): Promise<void> {
       lastError: meta.lastError
     };
   };
+
+  const readCachedCatalog = (): CatalogPayload => {
+    let best: { at: number; list: any[] } | null = null;
+    for (const acc of store.getAccounts()) {
+      const cached = store.storageGet(acc.id, 'local', 'kmCatalogCache').kmCatalogCache;
+      if (cached && Array.isArray(cached.list) && cached.list.length > 0) {
+        const at = Number(cached.at || 0);
+        if (!best || at > best.at) {
+          best = { at, list: cached.list };
+        }
+      }
+    }
+    return best ? { updatedAt: best.at, items: best.list } : { updatedAt: 0, items: [] };
+  };
+
+  const autoTrader = new AutoTraderService({
+    baseDir: app.getPath('userData'),
+    getConfig: () => store.getConfig().autoTrade!,
+    getSnapshots: () => store.getAccounts().map((a) => buildSnapshot(a.id)).filter((s): s is AccountSnapshot => Boolean(s)),
+    getCatalog: () => readCachedCatalog().items,
+    sendCommand: (accountId, command) => bridge.handleRuntimeMessage(accountId, 'shell', command),
+    onStateChanged: () => schedulePushState()
+  });
 
   const updater = new DesktopUpdater({
     currentVersion: app.getVersion(),
@@ -134,6 +162,7 @@ async function boot(): Promise<void> {
       isQuitting = true;
       mainWindow?.removeAllListeners('close');
       updater.dispose();
+      autoTrader.dispose();
       bridge.dispose();
       powerTray.dispose();
       views.disposeAll();
@@ -151,13 +180,14 @@ async function boot(): Promise<void> {
     accounts: store.getAccounts().map((a) => buildSnapshot(a.id)).filter((s): s is AccountSnapshot => Boolean(s)),
     config: store.getConfig(),
     updater: updater.getStatus(),
-    sharedHub: sharedHub.getStats()
+    sharedHub: sharedHub.getStats(),
+    autoTradeStatus: autoTrader.getStatus()
   });
 
   const syncLayout = () => {
     const cfg = store.getConfig();
     const sel = cfg.selectedAccountId ? store.getAccount(cfg.selectedAccountId) : store.getAccounts()[0];
-    views.layoutViewport(sel?.id || null, sel?.mode || 'silent', currentBounds);
+    views.layoutViewport(sel?.id || null, sel?.mode || 'silent', currentBounds, currentCockpitDrawer);
   };
 
   const pushStateNow = () => {
@@ -167,7 +197,7 @@ async function boot(): Promise<void> {
     syncLayout();
   };
 
-  const schedulePushState = () => {
+  schedulePushState = () => {
     if (stateTimer) return;
     stateTimer = setTimeout(() => {
       stateTimer = null;
@@ -218,7 +248,7 @@ async function boot(): Promise<void> {
   // Desktop shell IPC
   ipcMain.handle('km:desktop:get-state', () => buildPayload());
   ipcMain.handle('km:desktop:create-account', (_e, p) => {
-    const acc = store.createAccount(String(p?.name || ''));
+    const acc = store.createAccount(String(p?.name || ''), p?.mode);
     views.ensureAccountView(acc.id);
     pushStateNow();
     return acc;
@@ -240,8 +270,12 @@ async function boot(): Promise<void> {
     return updated;
   });
   ipcMain.handle('km:desktop:delete-account', (_e, p) => {
-    const ok = store.deleteAccount(String(p?.id || ''));
-    if (ok) views.removeAccountViews(String(p.id));
+    const targetId = String(p?.id || '');
+    const ok = store.deleteAccount(targetId);
+    if (ok) {
+      views.removeAccountViews(targetId);
+      if (currentCockpitDrawer?.accountId === targetId) currentCockpitDrawer = null;
+    }
     pushStateNow();
     return ok;
   });
@@ -276,6 +310,12 @@ async function boot(): Promise<void> {
     currentBounds = bounds;
     syncLayout();
   });
+  ipcMain.handle('km:desktop:set-cockpit-drawer', (_e, drawer: CockpitDrawerBounds | null) => {
+    currentCockpitDrawer = drawer;
+    syncLayout();
+  });
+  ipcMain.handle('km:desktop:get-catalog', (): CatalogPayload => readCachedCatalog());
+  ipcMain.handle('km:desktop:run-auto-trades', () => autoTrader.runCycle({ manual: true }));
   ipcMain.handle('km:desktop:check-updates', () => updater.checkNow());
   ipcMain.handle('km:desktop:install-update', (_e, p?: { force?: boolean }) =>
     updater.tryInstallWhenIdle({ force: p?.force ?? true })
@@ -329,6 +369,7 @@ async function boot(): Promise<void> {
 
   await mainWindow.loadFile(rendererHtml);
   bridge.startScheduler();
+  autoTrader.start();
   updater.start();
   pushStateNow();
 
@@ -342,6 +383,7 @@ async function boot(): Promise<void> {
   app.on('before-quit', () => {
     isQuitting = true;
     updater.dispose();
+    autoTrader.dispose();
     bridge.dispose();
     powerTray.dispose();
     views.disposeAll();

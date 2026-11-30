@@ -18,9 +18,16 @@ import { useBestPulls } from './hooks/useBestPulls';
 import { UpdateNotice } from './components/UpdateNotice';
 import { DesktopPromoBanner } from './components/DesktopPromoBanner';
 
+const VALID_TABS: readonly TabId[] = ['autopilot', 'duplicates', 'market', 'wishlist', 'boosters', 'settings'];
+
+function resolveInitialTab(): TabId {
+  const raw = new URLSearchParams(window.location.search).get('tab');
+  return raw && (VALID_TABS as readonly string[]).includes(raw) ? (raw as TabId) : 'autopilot';
+}
+
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabId>('autopilot');
-  const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set(['autopilot']));
+  const [activeTab, setActiveTab] = useState<TabId>(resolveInitialTab);
+  const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set([resolveInitialTab()]));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const { dashboard, pinnedCards, loading, error, refresh, scanDeals, togglePin } = useDashboard();

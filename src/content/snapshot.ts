@@ -267,12 +267,15 @@ async function buildDashboardSnapshot({
   }
 
   const ownedSet = new Set<number>();
+  const ownedCounts: Record<number, number> = {};
   const duplicateEntries: any[] = [];
   for (const entry of Array.isArray(collection) ? collection : []) {
     const cid = Number(entry.characterId ?? entry.id);
-    if (!Number.isFinite(cid) || entry.qty <= 0) continue;
+    const qty = Number(entry.qty ?? entry.count ?? entry.quantity ?? 1);
+    if (!Number.isFinite(cid) || cid <= 0 || qty <= 0) continue;
     ownedSet.add(cid);
-    if (entry.qty >= 2) {
+    if (qty > 1) {
+      ownedCounts[cid] = qty;
       duplicateEntries.push(entry.characterId !== undefined ? entry : { ...entry, characterId: cid });
     }
   }
@@ -486,7 +489,7 @@ async function buildDashboardSnapshot({
     ...(marketWatch ? { marketWatch } : {})
   };
 
-  await chrome.storage.local.set({ kmDashboard: dashboard, kmOwnedIds: Array.from(ownedSet) });
+  await chrome.storage.local.set({ kmDashboard: dashboard, kmOwnedIds: Array.from(ownedSet), kmOwnedCounts: ownedCounts });
   updateFloatingHud(dashboard);
   return dashboard;
 }

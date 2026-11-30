@@ -2,18 +2,50 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DEFAULT_DISCORD_CONFIG, normalizeDiscordConfig } from './discord-webhook';
-import type { AccountMode, DesktopConfig, KyaraAccount } from '../shared/types';
+import type { AccountMode, AutoTradeConfig, DesktopConfig, KyaraAccount } from '../shared/types';
 
 export type StorageArea = 'local' | 'session';
 export type StorageChanges = Record<string, { oldValue?: any; newValue?: any }>;
 export type StorageChangeListener = (accountId: string, area: StorageArea, changes: StorageChanges) => void;
+
+const VALID_TRADE_RARITIES = ['C', 'U', 'R', 'E', 'L', 'M'];
+
+export const DEFAULT_AUTO_TRADE_CONFIG: AutoTradeConfig = {
+  enabled: false,
+  allowGifts: true,
+  rarities: [...VALID_TRADE_RARITIES],
+  safeGiftLimit48h: 2800,
+  minCounterChakra: 1,
+  maxTradesPerCycle: 6
+};
+
+export function normalizeAutoTradeConfig(raw?: Partial<AutoTradeConfig> | null): AutoTradeConfig {
+  const rarities = Array.isArray(raw?.rarities)
+    ? Array.from(new Set(raw!.rarities.map((r) => String(r).toUpperCase()).filter((r) => VALID_TRADE_RARITIES.includes(r))))
+    : [...DEFAULT_AUTO_TRADE_CONFIG.rarities];
+  const rawLimit = Number(raw?.safeGiftLimit48h ?? DEFAULT_AUTO_TRADE_CONFIG.safeGiftLimit48h);
+  const safeGiftLimit48h = Math.min(3000, Math.max(100, Number.isFinite(rawLimit) ? Math.round(rawLimit) : 2800));
+  const rawCounter = Number(raw?.minCounterChakra ?? DEFAULT_AUTO_TRADE_CONFIG.minCounterChakra);
+  const minCounterChakra = Math.max(1, Number.isFinite(rawCounter) ? Math.round(rawCounter) : 1);
+  const rawMax = Number(raw?.maxTradesPerCycle ?? DEFAULT_AUTO_TRADE_CONFIG.maxTradesPerCycle);
+  const maxTradesPerCycle = Math.min(15, Math.max(1, Number.isFinite(rawMax) ? Math.round(rawMax) : 6));
+  return {
+    enabled: Boolean(raw?.enabled ?? DEFAULT_AUTO_TRADE_CONFIG.enabled),
+    allowGifts: Boolean(raw?.allowGifts ?? DEFAULT_AUTO_TRADE_CONFIG.allowGifts),
+    rarities,
+    safeGiftLimit48h,
+    minCounterChakra,
+    maxTradesPerCycle
+  };
+}
 
 const DEFAULT_CONFIG: DesktopConfig = {
   preventSleep: true,
   minimizeToTray: true,
   autoInstallUpdates: true,
   selectedAccountId: null,
-  discord: DEFAULT_DISCORD_CONFIG
+  discord: DEFAULT_DISCORD_CONFIG,
+  autoTrade: DEFAULT_AUTO_TRADE_CONFIG
 };
 
 function safeReadJson<T>(filePath: string, fallback: T): T {
@@ -59,7 +91,8 @@ export class AccountStore {
     this.config = {
       ...DEFAULT_CONFIG,
       ...rawCfg,
-      discord: normalizeDiscordConfig(rawCfg.discord)
+      discord: normalizeDiscordConfig(rawCfg.discord),
+      autoTrade: normalizeAutoTradeConfig(rawCfg.autoTrade)
     };
     if (!this.config.selectedAccountId || !this.accounts.some((a) => a.id === this.config.selectedAccountId)) {
       this.config.selectedAccountId = this.accounts[0].id;
@@ -69,11 +102,12 @@ export class AccountStore {
     }
   }
 
-  private makeDefaultAccount(name: string): KyaraAccount {
+  private makeDefaultAccount(name: string, mode: AccountMode = 'silent'): KyaraAccount {
+    const safeMode: AccountMode = ['silent', 'hybrid', 'manual'].includes(mode) ? mode : 'silent';
     return {
       id: `acc-${crypto.randomUUID().slice(0, 8)}`,
       name: name.trim() || 'Compte Kyara',
-      mode: 'silent',
+      mode: safeMode,
       createdAt: Date.now()
     };
   }
@@ -99,9 +133,9 @@ export class AccountStore {
     return found ? { ...found } : undefined;
   }
 
-  createAccount(name: string): KyaraAccount {
+  createAccount(name: string, mode: AccountMode = 'silent'): KyaraAccount {
     const label = name.trim() || `Compte ${this.accounts.length + 1}`;
-    const acc = this.makeDefaultAccount(label);
+    const acc = this.makeDefaultAccount(label, mode);
     this.accounts.push(acc);
     this.config.selectedAccountId = acc.id;
     atomicWriteJson(this.accountsFile, this.accounts);
@@ -138,14 +172,21 @@ export class AccountStore {
   }
 
   getConfig(): DesktopConfig {
-    return { ...this.config, discord: normalizeDiscordConfig(this.config.discord) };
+    return {
+      ...this.config,
+      discord: normalizeDiscordConfig(this.config.discord),
+      autoTrade: normalizeAutoTradeConfig(this.config.autoTrade)
+    };
   }
 
   updateConfig(patch: Partial<DesktopConfig>): DesktopConfig {
     const nextDiscord = patch.discord
       ? normalizeDiscordConfig({ ...this.config.discord, ...patch.discord })
       : normalizeDiscordConfig(this.config.discord);
-    this.config = { ...this.config, ...patch, discord: nextDiscord };
+    const nextAutoTrade = patch.autoTrade
+      ? normalizeAutoTradeConfig({ ...this.config.autoTrade, ...patch.autoTrade })
+      : normalizeAutoTradeConfig(this.config.autoTrade);
+    this.config = { ...this.config, ...patch, discord: nextDiscord, autoTrade: nextAutoTrade };
     if (this.config.selectedAccountId && !this.accounts.some((a) => a.id === this.config.selectedAccountId)) {
       this.config.selectedAccountId = this.accounts[0]?.id ?? null;
     }

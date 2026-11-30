@@ -1,13 +1,27 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
-import './styles.css';
+import './styles/tokens.css';
+import './styles/shell.css';
+import './styles/account-card.css';
+import './styles/collections.css';
+import './styles/activity.css';
+import './styles/overlays.css';
+import './styles/spells.css';
 
-const rootEl = document.getElementById('root');
-if (rootEl) {
-  ReactDOM.createRoot(rootEl).render(
-    <React.StrictMode>
-      <App />
-    </React.StrictMode>
-  );
+async function bootstrap(): Promise<void> {
+  if (import.meta.env.DEV) {
+    const { installDevPreviewIfNeeded } = await import('./dev-preview');
+    installDevPreviewIfNeeded();
+  }
+  const rootEl = document.getElementById('root');
+  if (rootEl) {
+    ReactDOM.createRoot(rootEl).render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>
+    );
+  }
 }
+
+void bootstrap();

@@ -1,9 +1,20 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AccountMode, DesktopConfig, DesktopStatePayload, DiscordConfig, UpdaterStatus, ViewportBounds } from '../shared/types';
+import type {
+  AccountMode,
+  CatalogPayload,
+  CockpitDrawerBounds,
+  DesktopConfig,
+  DesktopStatePayload,
+  DiscordConfig,
+  UpdaterStatus,
+  ViewportBounds
+} from '../shared/types';
 
 export const kyaraDesktopApi = {
   getState: (): Promise<DesktopStatePayload> => ipcRenderer.invoke('km:desktop:get-state'),
-  createAccount: (name: string) => ipcRenderer.invoke('km:desktop:create-account', { name }),
+  getCatalog: (): Promise<CatalogPayload> => ipcRenderer.invoke('km:desktop:get-catalog'),
+  runAutoTrades: () => ipcRenderer.invoke('km:desktop:run-auto-trades'),
+  createAccount: (name: string, mode?: AccountMode) => ipcRenderer.invoke('km:desktop:create-account', { name, mode }),
   updateAccount: (id: string, patch: { name?: string; mode?: AccountMode }) =>
     ipcRenderer.invoke('km:desktop:update-account', { id, patch }),
   deleteAccount: (id: string) => ipcRenderer.invoke('km:desktop:delete-account', { id }),
@@ -21,6 +32,8 @@ export const kyaraDesktopApi = {
   resumeAllAccounts: () => ipcRenderer.invoke('km:desktop:resume-all'),
   setViewportBounds: (bounds: ViewportBounds | null) =>
     ipcRenderer.invoke('km:desktop:set-viewport-bounds', bounds),
+  setCockpitDrawer: (drawer: CockpitDrawerBounds | null) =>
+    ipcRenderer.invoke('km:desktop:set-cockpit-drawer', drawer),
   checkUpdates: (): Promise<UpdaterStatus> => ipcRenderer.invoke('km:desktop:check-updates'),
   installUpdateNow: (opts?: { force?: boolean }): Promise<boolean> =>
     ipcRenderer.invoke('km:desktop:install-update', opts),

@@ -1,11 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Moon, Plus, Trash2, Pause, Play, Pencil, MessageSquareHeart } from 'lucide-react';
-import type { AccountMode, DesktopStatePayload, DiscordConfig, UpdaterStatus, ViewportBounds } from '../shared/types';
+import type {
+  AccountMode,
+  CatalogPayload,
+  CockpitDrawerBounds,
+  DesktopStatePayload,
+  DiscordConfig,
+  UpdaterStatus,
+  ViewportBounds
+} from '../shared/types';
 import { SilentDashboard } from './SilentDashboard';
 import { HybridViewport } from './HybridViewport';
 import { extractAccountMetrics } from './dashboard-metrics';
-import { UpdateOverlay, UpdateTopbarPill } from './UpdateOverlay';
+import { UpdateOverlay } from './UpdateOverlay';
 import { DiscordModal } from './DiscordModal';
+import { QuickGuideModal } from './QuickGuideModal';
+import { Topbar } from './Topbar';
+import { AccountsSidebar } from './AccountsSidebar';
+import { PreferencesModal } from './PreferencesModal';
+import { AddAccountModal, DeleteAccountModal, RenameAccountModal } from './AccountModals';
+import { OnboardingHero } from './OnboardingHero';
 
 const RELEASES_FALLBACK_URL = 'https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest';
 
@@ -13,7 +26,9 @@ declare global {
   interface Window {
     kyaraDesktop: {
       getState: () => Promise<DesktopStatePayload>;
-      createAccount: (name: string) => Promise<any>;
+      getCatalog: () => Promise<CatalogPayload>;
+      runAutoTrades: () => Promise<any>;
+      createAccount: (name: string, mode?: AccountMode) => Promise<any>;
       updateAccount: (id: string, patch: { name?: string; mode?: AccountMode }) => Promise<any>;
       deleteAccount: (id: string) => Promise<boolean>;
       selectAccount: (id: string) => Promise<void>;
@@ -25,6 +40,7 @@ declare global {
       pauseAllAccounts: () => Promise<void>;
       resumeAllAccounts: () => Promise<void>;
       setViewportBounds: (bounds: ViewportBounds | null) => Promise<void>;
+      setCockpitDrawer: (drawer: CockpitDrawerBounds | null) => Promise<void>;
       checkUpdates: () => Promise<UpdaterStatus>;
       installUpdateNow: (opts?: { force?: boolean }) => Promise<boolean>;
       openExternal: (url: string) => Promise<void>;
@@ -40,9 +56,13 @@ export const App: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newAccName, setNewAccName] = useState('');
   const [renamingAcc, setRenamingAcc] = useState<{ id: string; name: string } | null>(null);
+  const [deletingAcc, setDeletingAcc] = useState<{ id: string; name: string } | null>(null);
+  const [showPrefsModal, setShowPrefsModal] = useState(false);
   const [showDiscordModal, setShowDiscordModal] = useState(false);
+  const [showGuideModal, setShowGuideModal] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
+  const [settingsDrawerAccountId, setSettingsDrawerAccountId] = useState<string | null>(null);
 
   useEffect(() => {
     const api = window.kyaraDesktop;
@@ -77,229 +97,187 @@ export const App: React.FC = () => {
     void window.kyaraDesktop?.setViewportBounds(b);
   }, []);
 
+  const setDrawerBounds = useCallback((drawer: CockpitDrawerBounds | null) => {
+    void window.kyaraDesktop?.setCockpitDrawer(drawer);
+  }, []);
+
+  const selected =
+    data?.accounts.find((a) => a.account.id === data.config.selectedAccountId) || data?.accounts[0];
+
+  useEffect(() => {
+    if (!data || !settingsDrawerAccountId) return;
+    const exists = data.accounts.some((a) => a.account.id === settingsDrawerAccountId);
+    if (!exists || (selected && selected.account.mode !== 'silent')) {
+      setSettingsDrawerAccountId(null);
+    }
+  }, [data, selected, settingsDrawerAccountId]);
+
   if (!data) {
     return <div className="desktop-shell" style={{ padding: 24 }}>Chargement de Kyara Manager Desktop…</div>;
   }
 
-  const selected =
-    data.accounts.find((a) => a.account.id === data.config.selectedAccountId) || data.accounts[0];
   const updater = data.updater;
   const activeCount = data.accounts.filter((a) => a.settings?.masterEnabled && a.account.mode !== 'manual').length;
+  const isFirstTimeOnboarding =
+    data.accounts.length === 0 ||
+    data.accounts.every((a) => a.needsLogin && !extractAccountMetrics(a).synced);
+  const anyModalOpen =
+    showAddModal ||
+    Boolean(renamingAcc) ||
+    Boolean(deletingAcc) ||
+    showPrefsModal ||
+    showDiscordModal ||
+    showGuideModal ||
+    updateModalOpen ||
+    updater.status === 'installing';
 
-  const handleAddAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const openAccountLogin = (id: string) => {
+    setSettingsDrawerAccountId(null);
+    void window.kyaraDesktop.selectAccount(id);
+    void window.kyaraDesktop.updateAccount(id, { mode: 'hybrid' });
+  };
+
+  const handleConnectFirstAccount = async () => {
+    if (data.accounts.length > 0) {
+      openAccountLogin(data.accounts[0].account.id);
+      return;
+    }
+    await window.kyaraDesktop.createAccount('Compte 1', 'hybrid');
+  };
+
+  const handleCreateAccount = async () => {
     const label = newAccName.trim() || `Compte ${data.accounts.length + 1}`;
-    await window.kyaraDesktop.createAccount(label);
+    setSettingsDrawerAccountId(null);
+    await window.kyaraDesktop.createAccount(label, 'hybrid');
     setNewAccName('');
     setShowAddModal(false);
   };
 
   return (
     <div className="desktop-shell">
-      <header className="topbar">
-        <div className="topbar__brand">
-          <span>Kyara Manager Desktop</span>
-          <span className="topbar__badge">v{data.appVersion}</span>
-          <span className="pill">{activeCount}/{data.accounts.length} actif(s)</span>
-        </div>
-
-        <div className="topbar__controls">
-          <button
-            className={`pill ${data.config.preventSleep ? 'pill--ok' : ''}`}
-            onClick={() => void window.kyaraDesktop.updateConfig({ preventSleep: !data.config.preventSleep })}
-            title="Empêche macOS / Windows de mettre l'app en veille pendant la nuit"
-          >
-            <Moon size={13} /> Anti-Veille Nuit : {data.config.preventSleep ? 'ON' : 'OFF'}
-          </button>
-
-          <button className="btn btn--sm" onClick={() => void window.kyaraDesktop.resumeAllAccounts()}>
-            <Play size={12} /> Tout activer
-          </button>
-          <button className="btn btn--sm" onClick={() => void window.kyaraDesktop.pauseAllAccounts()}>
-            <Pause size={12} /> Tout pauser
-          </button>
-
-          <button
-            className={`pill ${data.config.discord?.enabled ? 'pill--ok' : ''}`}
-            onClick={() => setShowDiscordModal(true)}
-            title="Configurer les messages automatiques Discord sur tes drops"
-          >
-            <MessageSquareHeart size={13} /> Discord {data.config.discord?.enabled ? 'ON' : ''}
-          </button>
-
-          <UpdateTopbarPill
-            updater={updater}
-            onClick={() => {
-              setDismissedVersion(null);
-              if (updater.status === 'idle') {
-                setUpdateModalOpen(true);
-                void window.kyaraDesktop.checkUpdates();
-              } else {
-                setUpdateModalOpen(true);
-              }
-            }}
-          />
-        </div>
-      </header>
+      <Topbar
+        accountsCount={data.accounts.length}
+        activeCount={activeCount}
+        isOnboarding={isFirstTimeOnboarding}
+        discordEnabled={Boolean(data.config.discord?.enabled)}
+        updater={updater}
+        onAddAccount={() => setShowAddModal(true)}
+        onResumeAll={() => void window.kyaraDesktop.resumeAllAccounts()}
+        onPauseAll={() => void window.kyaraDesktop.pauseAllAccounts()}
+        onOpenGuide={() => setShowGuideModal(true)}
+        onOpenPreferences={() => setShowPrefsModal(true)}
+        onClickUpdater={() => {
+          setDismissedVersion(null);
+          setUpdateModalOpen(true);
+        }}
+      />
 
       <div className="workspace">
-        <aside className="rail">
-          <div className="rail__head">
-            <span>Comptes ({data.accounts.length})</span>
-            <button className="btn btn--sm btn--primary" onClick={() => setShowAddModal(true)}>
-              <Plus size={12} /> Ajouter
-            </button>
-          </div>
-
-          <div className="rail__list">
-            {data.accounts.map((snap) => {
-              const { account, settings, dashboard } = snap;
-              const isSel = selected?.account.id === account.id;
-              return (
-                <div
-                  key={account.id}
-                  role="button"
-                  tabIndex={0}
-                  className={`acc-item ${isSel ? 'is-selected' : ''}`}
-                  onClick={() => void window.kyaraDesktop.selectAccount(account.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void window.kyaraDesktop.selectAccount(account.id);
-                  }}
-                >
-                  <div className="acc-item__row">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                      <span className={`status-dot ${snap.needsLogin ? 'login' : settings.masterEnabled ? 'on' : ''}`} />
-                      <span className="acc-item__name">{account.name}</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      <button
-                        className="btn btn--sm"
-                        title="Renommer ce compte"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRenamingAcc({ id: account.id, name: account.name });
-                        }}
-                      >
-                        <Pencil size={11} />
-                      </button>
-                      {data.accounts.length > 1 && (
-                        <button
-                          className="btn btn--sm btn--danger"
-                          title="Supprimer ce compte"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void window.kyaraDesktop.deleteAccount(account.id);
-                          }}
-                        >
-                          <Trash2 size={11} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="acc-item__meta">
-                    <span className={`tag tag--${account.mode}`}>
-                      {account.mode === 'silent' ? 'Silencieux' : account.mode === 'hybrid' ? 'Hybride' : 'Manuel'}
-                    </span>
-                    <span>
-                      {snap.needsLogin
-                        ? 'À connecter'
-                        : dashboard?.me?.chakra !== undefined
-                          ? `${dashboard.me.chakra} ◆`
-                          : 'Chargement…'}
-                    </span>
-                  </div>
-                  {(() => {
-                    const m = extractAccountMetrics(snap);
-                    if (!m.synced) return null;
-                    return (
-                      <div className="acc-item__meta" style={{ fontSize: 10.5 }}>
-                        <span>札 {m.freePacks}/{m.freePacksMax}{m.bonusPacks > 0 ? `+${m.bonusPacks}` : ''}</span>
-                        <span style={{ color: m.isPityNear ? 'var(--gold)' : '#d8b4fe' }}>神 {m.pity}/250</span>
-                      </div>
-                    );
-                  })()}
-                </div>
-              );
-            })}
-          </div>
-        </aside>
+        {!isFirstTimeOnboarding && (
+          <AccountsSidebar
+            accounts={data.accounts}
+            selectedAccountId={selected?.account.id || null}
+            onAddAccount={() => setShowAddModal(true)}
+            onSelectAccount={(id) => void window.kyaraDesktop.selectAccount(id)}
+            onConnectAccount={openAccountLogin}
+            onRenameAccount={setRenamingAcc}
+            onRequestDeleteAccount={setDeletingAcc}
+          />
+        )}
 
         <main className="main-area">
           {selected && selected.account.mode !== 'silent' ? (
             <HybridViewport
               snapshot={selected}
-              modalOpen={showAddModal || Boolean(renamingAcc) || showDiscordModal || updateModalOpen || updater.status === 'installing'}
+              modalOpen={anyModalOpen}
               onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
               onReload={(id) => void window.kyaraDesktop.reloadAccount(id)}
+              onRefresh={(id) => void window.kyaraDesktop.sendAccountCommand(id, { type: 'km:cmd:refresh' })}
               onBounds={setBounds}
             />
+          ) : isFirstTimeOnboarding ? (
+            <OnboardingHero onConnectFirstAccount={() => void handleConnectFirstAccount()} />
           ) : (
             <SilentDashboard
               accounts={data.accounts}
               selectedAccountId={selected?.account.id || null}
+              settingsDrawerAccountId={settingsDrawerAccountId}
+              modalOpen={anyModalOpen}
               sharedHub={data.sharedHub}
+              autoTradeConfig={data.config.autoTrade}
+              autoTradeStatus={data.autoTradeStatus}
               onSelectAccount={(id) => void window.kyaraDesktop.selectAccount(id)}
               onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
               onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
               onSendCommand={(id, cmd) => void window.kyaraDesktop.sendAccountCommand(id, cmd)}
-              onOpenTrades={(id) => {
-                void window.kyaraDesktop.updateAccount(id, { mode: 'hybrid' });
-                void window.kyaraDesktop.selectAccount(id);
-                void window.kyaraDesktop.navigateAccount(id, 'https://kyara.games/echanges');
-              }}
+              onOpenSettings={(id) => setSettingsDrawerAccountId((cur) => (cur === id ? null : id))}
+              onCloseSettings={() => setSettingsDrawerAccountId(null)}
+              onConnectAccount={openAccountLogin}
+              onDrawerBounds={setDrawerBounds}
+              onLoadCatalog={() => window.kyaraDesktop.getCatalog()}
+              onUpdateAutoTrade={(patch) =>
+                void window.kyaraDesktop.updateConfig({
+                  autoTrade: { ...(data.config.autoTrade || {}), ...patch }
+                })
+              }
+              onRunAutoTrades={() => void window.kyaraDesktop.runAutoTrades()}
             />
           )}
         </main>
       </div>
 
       {showAddModal && (
-        <div className="modal-backdrop" onClick={() => setShowAddModal(false)}>
-          <form className="modal-card" onSubmit={(e) => void handleAddAccount(e)} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: 0 }}>Nouveau compte Kyara</h3>
-            <p style={{ margin: 0, color: 'var(--muted)', fontSize: 12 }}>
-              Chaque compte dispose de sa session persistante totalement isolée et de ses propres réglages.
-            </p>
-            <input
-              className="input"
-              autoFocus
-              placeholder={`Ex. Compte ${data.accounts.length + 1}`}
-              value={newAccName}
-              onChange={(e) => setNewAccName(e.target.value)}
-            />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn" onClick={() => setShowAddModal(false)}>Annuler</button>
-              <button type="submit" className="btn btn--primary">Créer le compte</button>
-            </div>
-          </form>
-        </div>
+        <AddAccountModal
+          defaultPlaceholder={`Ex. Compte ${data.accounts.length + 1}`}
+          value={newAccName}
+          onChange={setNewAccName}
+          onConfirm={() => void handleCreateAccount()}
+          onClose={() => setShowAddModal(false)}
+        />
       )}
       {renamingAcc && (
-        <div className="modal-backdrop" onClick={() => setRenamingAcc(null)}>
-          <form
-            className="modal-card"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (renamingAcc.name.trim()) {
-                void window.kyaraDesktop.updateAccount(renamingAcc.id, { name: renamingAcc.name.trim() });
-              }
-              setRenamingAcc(null);
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 style={{ margin: 0 }}>Renommer le compte</h3>
-            <input
-              className="input"
-              autoFocus
-              value={renamingAcc.name}
-              onChange={(e) => setRenamingAcc({ ...renamingAcc, name: e.target.value })}
-            />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn" onClick={() => setRenamingAcc(null)}>Annuler</button>
-              <button type="submit" className="btn btn--primary">Enregistrer</button>
-            </div>
-          </form>
-        </div>
+        <RenameAccountModal
+          name={renamingAcc.name}
+          onChange={(name) => setRenamingAcc({ ...renamingAcc, name })}
+          onSave={() => {
+            if (renamingAcc.name.trim()) {
+              void window.kyaraDesktop.updateAccount(renamingAcc.id, { name: renamingAcc.name.trim() });
+            }
+            setRenamingAcc(null);
+          }}
+          onClose={() => setRenamingAcc(null)}
+        />
       )}
+      {deletingAcc && (
+        <DeleteAccountModal
+          accountName={deletingAcc.name}
+          onConfirm={() => {
+            void window.kyaraDesktop.deleteAccount(deletingAcc.id);
+            setDeletingAcc(null);
+          }}
+          onClose={() => setDeletingAcc(null)}
+        />
+      )}
+      {showPrefsModal && (
+        <PreferencesModal
+          appVersion={data.appVersion}
+          config={data.config}
+          updater={updater}
+          onTogglePreventSleep={(preventSleep) => void window.kyaraDesktop.updateConfig({ preventSleep })}
+          onOpenDiscord={() => {
+            setShowPrefsModal(false);
+            setShowDiscordModal(true);
+          }}
+          onCheckUpdates={() => {
+            setShowPrefsModal(false);
+            setDismissedVersion(null);
+            setUpdateModalOpen(true);
+            void window.kyaraDesktop.checkUpdates();
+          }}
+          onClose={() => setShowPrefsModal(false)}
+        />
+      )}
+      {showGuideModal && <QuickGuideModal onClose={() => setShowGuideModal(false)} />}
       {showDiscordModal && (
         <DiscordModal
           initial={data.config.discord}
