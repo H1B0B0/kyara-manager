@@ -78,6 +78,8 @@ describe('dashboard-metrics', () => {
     expect(m.pityRemaining).toBe(8);
     expect(m.pityPct).toBe(97);
     expect(m.isPityNear).toBe(true);
+    expect(m.pityHeat).toBe('hot');
+    expect(m.nextFreeAt).toBe(now + 24 * 60_000);
     expect(m.listingsUsed).toBe(3);
     expect(m.listingsMax).toBe(10);
     expect(m.sellableCount).toBe(14);
@@ -132,5 +134,15 @@ describe('dashboard-metrics', () => {
     expect(agg.totalDealsCount).toBe(1);
     expect(agg.totalTickets).toBe(170);
     expect(agg.totalClaimableMissions).toBe(1);
+  });
+
+  it('classifies pityHeat stages across calm, warm, and hot thresholds', () => {
+    const calm = extractAccountMetrics(makeSnapshot({ dashboard: { authenticated: true, me: { pity: 150 } } }));
+    const warm = extractAccountMetrics(makeSnapshot({ dashboard: { authenticated: true, me: { pity: 215 } } }));
+    const hot = extractAccountMetrics(makeSnapshot({ dashboard: { authenticated: true, me: { pity: 245 } } }));
+
+    expect(calm.pityHeat).toBe('calm');
+    expect(warm.pityHeat).toBe('warm');
+    expect(hot.pityHeat).toBe('hot');
   });
 });

@@ -5,16 +5,16 @@
   width: 100%;
   height: 100%;
   background:
-    radial-gradient(62% 240px at 18% 0%, rgba(255, 92, 57, 0.075), transparent 72%),
-    radial-gradient(50% 220px at 84% 0%, rgba(251, 191, 36, 0.055), transparent 70%),
+    radial-gradient(38% 100px at 10% 0%, rgba(255, 70, 50, 0.055), transparent 72%),
     var(--bg);
 }
 
-/* Compact Warm Topbar */
+/* Compact True-Obsidian Topbar */
 .topbar {
   height: 46px;
   padding: 0 16px;
-  background: rgba(27, 30, 48, 0.88);
+  background: rgba(9, 9, 13, 0.92);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -27,12 +27,12 @@
   width: 11px;
   height: 11px;
   border-radius: 3px;
-  background: linear-gradient(135deg, #ff5c39, #fbbf24);
-  box-shadow: 0 0 10px rgba(255, 92, 57, 0.35);
+  background: linear-gradient(135deg, #ff4632, #f5b82e);
+  box-shadow: 0 0 12px rgba(255, 70, 50, 0.42);
   transform: rotate(45deg);
   flex-shrink: 0;
 }
-.topbar__title { font-size: 13.5px; font-weight: 700; letter-spacing: -0.015em; color: var(--fg); }
+.topbar__title { font-family: var(--disp); font-size: 14px; font-weight: 700; letter-spacing: -0.015em; color: var(--fg); }
 .topbar__sub { font-size: 11px; color: var(--dim); font-weight: 500; }
 .topbar__badge {
   font-family: var(--mono);
@@ -82,9 +82,9 @@
   gap: 4px;
 }
 .acc-item.is-selected {
-  background: var(--panel2);
+  background: var(--panel);
   border-color: var(--line2);
-  box-shadow: inset 2.5px 0 0 var(--acc);
+  box-shadow: inset 2.5px 0 0 var(--acc), inset 0 1px 0 var(--rim-top);
 }
 .rail-avatar {
   width: 20px;
@@ -209,8 +209,16 @@
   background: var(--panel2);
   color: var(--fg);
 }
-.btn--primary { background: var(--acc-btn); border-color: var(--acc-btn); color: #ffffff; }
-.btn--primary:hover:not(:disabled) { background: var(--acc-btn-hover); border-color: var(--acc-btn-hover); }
+.btn--primary {
+  background: linear-gradient(180deg, #ff543d, #dc3321);
+  border-color: #ff4632;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 14px rgba(255, 70, 50, 0.26);
+}
+.btn--primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ff644e, #e63926);
+  border-color: #ff644e;
+}
 .btn--primary:active:not(:disabled) { background: var(--acc-btn-active); }
 .btn--sm { padding: 4px 8px; font-size: 11.5px; }
 .btn--danger { color: #f58a8e; border-color: var(--danger-line); background: var(--danger-soft); }
@@ -251,7 +259,7 @@
   gap: 12px;
 }
 .panel__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.panel__title { font-size: 13.5px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 7px; }
+.panel__title { font-family: var(--disp); font-size: 14px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 7px; }
 .input {
   width: 100%;
   padding: 7px 10px;
@@ -262,14 +270,16 @@
   font-size: 13px;
 }
 
-/* Multi-Account Summary Row (Warm Game Companion Strip) */
+/* Multi-Account Summary Row (Obsidian Vault Strip with Ember-Gold Crown) */
 .summary-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   border: 1px solid var(--line);
-  border-top: 2px solid rgba(255, 92, 57, 0.35);
+  border-top: 2px solid transparent;
   border-radius: var(--r-lg);
-  background: var(--panel);
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    linear-gradient(90deg, var(--acc), var(--gold) 52%, transparent) border-box;
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
@@ -333,7 +343,7 @@
   text-align: left;
   gap: 20px;
 }
-.onboarding-hero__title { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.025em; color: var(--fg); }
+.onboarding-hero__title { margin: 0; font-family: var(--disp); font-size: 23px; font-weight: 800; letter-spacing: -0.025em; color: var(--fg); }
 .onboarding-hero__sub { margin: 6px 0 0; font-size: 13.5px; color: var(--fg2); line-height: 1.55; }
 .onboarding-checklist {
   width: 100%;

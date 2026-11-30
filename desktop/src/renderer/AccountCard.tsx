@@ -17,6 +17,7 @@ import {
 import type { AccountSnapshot } from '../shared/types';
 import { extractAccountMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
 import { detectAccountPreset, getPresetPatch, type SelectablePresetId } from './account-presets';
+import { useAnimatedNumber, useLiveCountdown } from './useGameFeel';
 
 const AVATAR_GRADIENTS = [
   'linear-gradient(135deg, #ff5c39, #fbbf24)',
@@ -99,6 +100,9 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   const activePreset = detectAccountPreset(settings);
   const isMasterOn = Boolean(settings.masterEnabled);
   const isDryRun = Boolean(settings.dryRun);
+  const chakraAnim = useAnimatedNumber(m.chakra);
+  const liveCountdown = useLiveCountdown(m.nextFreeAt);
+  const nextPackDisplay = liveCountdown || m.nextFreeLabel;
   const syncLabel = m.updatedAt
     ? `Dernière synchro : ${new Date(m.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
     : 'Actualiser maintenant';
@@ -108,8 +112,8 @@ export const AccountCard: React.FC<AccountCardProps> = ({
     ? 'En attente'
     : m.isGoldenReady
       ? 'Pack Doré prêt'
-      : m.nextFreeLabel
-        ? `Prochain : ${m.nextFreeLabel}`
+      : nextPackDisplay
+        ? `Prochain : ${nextPackDisplay}`
         : `${m.boostersOpened} ouverts`;
 
   const ribbonClass = snap.needsLogin
@@ -135,7 +139,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
           onClick={() => (needsInitialLogin ? onConnect(account.id) : onSelect(account.id))}
         >
           <span
-            className="acc-avatar"
+            className={`acc-avatar ${(m.isPityNear || m.isGoldenReady) && !needsInitialLogin ? 'acc-avatar--prestige' : ''}`}
             style={m.avatar ? undefined : { background: pickAvatarGradient(account.name) }}
           >
             {m.avatar ? <img src={m.avatar} alt="" /> : avatarInitial}
@@ -150,7 +154,13 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                 </span>
               )}
             </span>
-            {m.pseudo && <span className="acc-card__pseudo">@{m.pseudo}</span>}
+            {(m.pseudo || m.synced) && (
+              <span className="acc-card__meta-line">
+                {m.pseudo && <span>@{m.pseudo}</span>}
+                {m.pseudo && m.synced && <span>·</span>}
+                {m.synced && <span className="acc-card__album-tag">Album {m.completionPct}%</span>}
+              </span>
+            )}
           </span>
         </button>
 
@@ -218,9 +228,16 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                   <Gem size={11} color="var(--gold)" aria-hidden="true" /> Chakra
                 </span>
               </span>
-              <b className="stat-col__val" style={{ color: 'var(--gold)' }}>
-                {m.synced ? `${m.chakra.toLocaleString('fr-FR')} ◆` : '—'}
-              </b>
+              <span className="km-delta-wrap">
+                <b className={`stat-col__val ${chakraAnim.isFlashing ? 'km-delta-flash' : ''}`} style={{ color: 'var(--gold)' }}>
+                  {m.synced ? `${chakraAnim.display.toLocaleString('fr-FR')} ◆` : '—'}
+                </b>
+                {chakraAnim.delta && m.synced && (
+                  <span key={`${m.chakra}-${chakraAnim.delta}`} className="km-delta-pop">
+                    +{chakraAnim.delta.toLocaleString('fr-FR')} ◆
+                  </span>
+                )}
+              </span>
               <small className="stat-col__sub">{m.chakraHeld > 0 ? `+${m.chakraHeld} ◆ en vente` : 'Disponible'}</small>
             </div>
 
@@ -252,7 +269,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                 aria-valuemax={MYTHIC_PITY_CAP}
               >
                 <div
-                  className={`pity-bar__fill ${m.isPityNear ? 'is-near' : ''}`}
+                  className={`pity-bar__fill is-${m.pityHeat}`}
                   style={{ '--pity-scale': m.synced ? m.pityPct / 100 : 0 } as React.CSSProperties}
                 />
               </div>

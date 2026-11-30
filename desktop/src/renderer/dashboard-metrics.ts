@@ -2,6 +2,8 @@ import type { AccountSnapshot } from '../shared/types';
 
 export const MYTHIC_PITY_CAP = 250;
 
+export type PityHeat = 'calm' | 'warm' | 'hot';
+
 export interface AccountMetrics {
   synced: boolean;
   pseudo: string | null;
@@ -14,11 +16,13 @@ export interface AccountMetrics {
   bonusPacks: number;
   goldenIn: number | null;
   isGoldenReady: boolean;
+  nextFreeAt: number | null;
   nextFreeLabel: string | null;
   pity: number;
   pityRemaining: number;
   pityPct: number;
   isPityNear: boolean;
+  pityHeat: PityHeat;
   listingsUsed: number;
   listingsMax: number;
   sellableCount: number;
@@ -101,6 +105,15 @@ export function extractAccountMetrics(snap: AccountSnapshot, now = Date.now()): 
 
   const pity = Math.max(0, Number(me?.pity ?? 0));
   const pityPct = Math.min(100, Math.max(0, Math.round((pity / MYTHIC_PITY_CAP) * 100)));
+  const pityHeat: PityHeat = pity >= 240 ? 'hot' : pity >= 200 ? 'warm' : 'calm';
+  const rawNextFree = me?.nextFreeAt;
+  const parsedNextFree =
+    typeof rawNextFree === 'number'
+      ? rawNextFree
+      : rawNextFree
+        ? Date.parse(String(rawNextFree))
+        : NaN;
+  const nextFreeAt = synced && Number.isFinite(parsedNextFree) ? parsedNextFree : null;
   const listingsMax = Math.max(1, Math.min(10, Number(snap.settings?.autoSellMaxListings || 10)));
 
   return {
@@ -115,11 +128,13 @@ export function extractAccountMetrics(snap: AccountSnapshot, now = Date.now()): 
     bonusPacks,
     goldenIn,
     isGoldenReady: goldenIn !== null && goldenIn <= 1,
+    nextFreeAt,
     nextFreeLabel: synced ? formatNextPackCountdown(me?.nextFreeAt, now) : null,
     pity,
     pityRemaining: Math.max(0, MYTHIC_PITY_CAP - pity),
     pityPct,
     isPityNear: pity >= 240,
+    pityHeat,
     listingsUsed: Array.isArray(d?.activeListings) ? d.activeListings.length : 0,
     listingsMax,
     sellableCount: Number(col.sellableDuplicatesCount ?? 0),

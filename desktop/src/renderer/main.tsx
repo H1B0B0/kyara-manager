@@ -8,6 +8,7 @@ import './styles/collections.css';
 import './styles/activity.css';
 import './styles/overlays.css';
 import './styles/shiny.css';
+import './styles/foil-modal.css';
 import './styles/spells.css';
 
 async function bootstrap(): Promise<void> {

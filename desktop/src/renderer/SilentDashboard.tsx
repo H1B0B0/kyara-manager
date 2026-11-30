@@ -7,6 +7,9 @@ import { MultiAccountSummary } from './MultiAccountSummary';
 import { CockpitDrawer } from './CockpitDrawer';
 import { CollectionsPanel } from './CollectionsPanel';
 import { ActivityPanel } from './ActivityPanel';
+import { TrophyShowcase } from './TrophyShowcase';
+import { NextRewardRadar } from './NextRewardRadar';
+import { CardFoilModal, type InspectableCard } from './CardFoilModal';
 import { useSlidingTabIndicator } from './useUiPolish';
 import type { AccountMode } from '../shared/types';
 
@@ -56,6 +59,7 @@ export const SilentDashboard: React.FC<Props> = ({
   onRunAutoTrades
 }) => {
   const [activeTab, setActiveTab] = useState<SilentTab>('accounts');
+  const [inspectedCard, setInspectedCard] = useState<InspectableCard | null>(null);
   const tabsNavRef = useSlidingTabIndicator(activeTab);
 
   const drawerAccount = useMemo(
@@ -153,6 +157,16 @@ export const SilentDashboard: React.FC<Props> = ({
             <>
               <ConnectionGuide accounts={accounts} onConnect={onConnectAccount} />
               <MultiAccountSummary accounts={accounts} sharedHub={sharedHub} />
+              <TrophyShowcase
+                accounts={accounts}
+                onInspectCard={setInspectedCard}
+                onOpenActivity={() => setActiveTab('activity')}
+              />
+              <NextRewardRadar
+                accounts={accounts}
+                onConnectAccount={onConnectAccount}
+                onOpenCollections={() => setActiveTab('collections')}
+              />
 
               <div className={`accounts-grid ${!isMulti ? 'accounts-grid--single' : ''}`}>
                 {accounts.map((snap) => (
@@ -181,12 +195,15 @@ export const SilentDashboard: React.FC<Props> = ({
               onLoadCatalog={onLoadCatalog}
               onUpdateAutoTrade={onUpdateAutoTrade}
               onRunAutoTrades={onRunAutoTrades}
+              onInspectCard={setInspectedCard}
             />
           )}
 
-          {activeTab === 'activity' && <ActivityPanel accounts={accounts} />}
+          {activeTab === 'activity' && <ActivityPanel accounts={accounts} onInspectCard={setInspectedCard} />}
         </div>
       </div>
+
+      <CardFoilModal card={inspectedCard} onClose={() => setInspectedCard(null)} />
 
       {drawerAccount && (
         <CockpitDrawer

@@ -6,6 +6,8 @@ const FOCUSABLE_SELECTOR =
 /** Escape dismissal, Tab focus trapping, and focus restoration for accessible modal dialogs. */
 export function useDialogA11y(onClose: () => void, active = true) {
   const containerRef = useRef<any>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!active) return;
@@ -18,7 +20,7 @@ export function useDialogA11y(onClose: () => void, active = true) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab' || !containerRef.current) return;
@@ -42,7 +44,7 @@ export function useDialogA11y(onClose: () => void, active = true) {
       window.removeEventListener('keydown', onKeyDown);
       prevFocused?.focus?.();
     };
-  }, [active, onClose]);
+  }, [active]);
 
   return containerRef;
 }

@@ -58,7 +58,7 @@ function makeAccount(
             chakraHeld: 420,
             freePacks: 4,
             freePacksMax: 10,
-            nextFreeAt: new Date(now + 14 * 60000).toISOString(),
+            nextFreeAt: new Date(now + 4 * 60000 + 20_000).toISOString(),
             bonusPacks: 2,
             pity: opts.pity,
             goldenIn: 1,
@@ -92,33 +92,60 @@ function makeAccount(
         },
     bestPulls: opts.needsLogin
       ? []
-      : [
-          {
-            characterId: 101,
-            name: 'Satoru Gojo',
-            rarity: 'M',
-            medianPrice: 950,
-            packName: 'Pack Éveil',
-            pulledAt: now - 3600000,
-            image: 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png'
-          },
-          {
-            characterId: 102,
-            name: 'Yuji Itadori',
-            rarity: 'L',
-            medianPrice: 240,
-            packName: 'Pack Éveil',
-            pulledAt: now - 7200000
-          },
-          {
-            characterId: 103,
-            name: 'Megumi Fushiguro',
-            rarity: 'E',
-            medianPrice: 68,
-            packName: 'Pack Classique',
-            pulledAt: now - 14400000
-          }
-        ],
+      : id === 'acc-2'
+        ? [
+            {
+              characterId: 201,
+              name: 'Eren Yeager',
+              rarity: 'M',
+              medianPrice: 2450,
+              packName: 'Pack Titans',
+              pulledAt: now - 2400000
+            },
+            {
+              characterId: 203,
+              name: 'Levi Ackerman',
+              rarity: 'L',
+              medianPrice: 410,
+              packName: 'Pack Titans',
+              pulledAt: now - 6100000
+            }
+          ]
+        : [
+            {
+              characterId: 101,
+              name: 'Satoru Gojo',
+              rarity: 'M',
+              medianPrice: 3650,
+              packName: 'Pack Éveil',
+              pulledAt: now - 3600000,
+              image: 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png'
+            },
+            {
+              characterId: 302,
+              name: 'Makima',
+              rarity: 'M',
+              medianPrice: 1890,
+              packName: 'Pack Chaîne',
+              pulledAt: now - 5200000
+            },
+            {
+              characterId: 102,
+              name: 'Yuji Itadori',
+              rarity: 'L',
+              medianPrice: 240,
+              packName: 'Pack Éveil',
+              pulledAt: now - 7200000
+            },
+            {
+              characterId: 103,
+              name: 'Megumi Fushiguro',
+              rarity: 'E',
+              medianPrice: 68,
+              packName: 'Pack Classique',
+              pulledAt: now - 14400000
+            }
+          ],
     journal: opts.needsLogin
       ? []
       : [
@@ -164,7 +191,7 @@ export function installDevPreviewIfNeeded(): void {
         : [
             makeAccount('acc-1', 'Main Account', 'Etienne', {
               chakra: 1480,
-              pity: 234,
+              pity: 242,
               ownedIds: [101, 102, 103, 201, 202, 204, 205, 301, 303, 401],
               ownedCounts: { 102: 3, 204: 2 }
             }),

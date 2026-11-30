@@ -1,0 +1,287 @@
+/* Kyara Manager Desktop — Trophy Showcase, Next Reward Radar & Foil Inspector Modal */
+
+/* --- Vitrine des Trophées (Obsidian Velvet Strip) --- */
+.trophy-showcase {
+  background:
+    radial-gradient(60% 130px at 14% 0%, rgba(255, 70, 50, 0.08), transparent 70%),
+    radial-gradient(45% 120px at 86% 0%, rgba(245, 184, 46, 0.06), transparent 72%),
+    var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-card);
+}
+
+.trophy-showcase__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.trophy-showcase__title {
+  margin: 0;
+  font-family: var(--disp);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.trophy-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.trophy-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line2);
+  background: var(--bg2);
+  color: var(--fg);
+  text-align: left;
+  min-height: 78px;
+}
+
+.trophy-card__art {
+  width: 44px;
+  height: 62px;
+  border-radius: var(--r-xs);
+  object-fit: cover;
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+.trophy-card__placeholder {
+  width: 44px;
+  height: 62px;
+  border-radius: var(--r-xs);
+  background: var(--panel2);
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+
+.trophy-card__body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.trophy-card__name {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trophy-card__meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--gold);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trophy-card__pack {
+  font-size: 10.5px;
+  color: var(--mut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Next Reward Radar (Max 3 Compact Chips) --- */
+.reward-radar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.radar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--rim-top);
+}
+.radar-chip:hover { border-color: var(--line3); background: var(--panel2); color: var(--fg); }
+.radar-chip--gold { border-color: var(--gold-line); background: rgba(245, 184, 46, 0.08); color: #ffe6a6; }
+.radar-chip--hot { border-color: var(--acc-line); background: rgba(255, 70, 50, 0.1); color: #ffd4ce; }
+.radar-chip--ok { border-color: var(--ok-line); background: rgba(46, 229, 157, 0.08); color: #b5f5d9; }
+.radar-chip__num { font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
+
+/* --- Foil Card Inspector Lightbox Modal --- */
+.foil-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 2, 4, 0.84);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: 80;
+}
+
+.foil-modal {
+  position: relative;
+  width: 380px;
+  max-width: 100%;
+  background:
+    radial-gradient(75% 240px at 50% 24%, rgba(255, 70, 50, 0.16), transparent 72%),
+    var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-xl);
+  padding: 18px 20px 20px;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.foil-modal--legendary {
+  background:
+    radial-gradient(75% 240px at 50% 24%, rgba(245, 184, 46, 0.15), transparent 72%),
+    var(--panel);
+}
+
+.foil-modal__top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.foil-stage {
+  position: relative;
+  width: 224px;
+  height: 314px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #08070c;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(245, 184, 46, 0.35);
+  transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+  transition: transform 280ms var(--ease-out-quint);
+  cursor: grab;
+  user-select: none;
+}
+
+.foil-stage:hover { transition: transform 45ms linear; will-change: transform; }
+
+.foil-stage__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.foil-stage__fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-family: var(--disp);
+  font-size: 46px;
+  font-weight: 800;
+  color: var(--gold);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 70, 50, 0.24), #08070c 70%);
+}
+
+.foil-stage__holo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: calc(0.28 + var(--foil-o, 0) * 0.45);
+  background: linear-gradient(
+    118deg,
+    transparent 12%,
+    rgba(255, 70, 50, 0.36) 30%,
+    rgba(245, 184, 46, 0.44) 46%,
+    rgba(56, 217, 255, 0.34) 60%,
+    rgba(181, 123, 255, 0.36) 74%,
+    transparent 90%
+  );
+  background-position: var(--mx, 50%) var(--my, 50%);
+  background-size: 200% 200%;
+}
+
+.foil-modal--legendary .foil-stage__holo {
+  background: linear-gradient(
+    118deg,
+    transparent 16%,
+    rgba(245, 184, 46, 0.42) 45%,
+    rgba(255, 240, 185, 0.48) 54%,
+    transparent 84%
+  );
+}
+
+.foil-stage__glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--foil-o, 0);
+  transition: opacity 180ms ease;
+  background: radial-gradient(
+    circle 150px at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.36),
+    rgba(255, 232, 168, 0.14) 45%,
+    transparent 74%
+  );
+}
+
+.foil-modal__info {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.foil-modal__name {
+  margin: 0;
+  font-family: var(--disp);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--fg);
+}
+
+.foil-modal__meta {
+  font-size: 12px;
+  color: var(--fg2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.foil-modal__hint { font-size: 11px; color: var(--mut); }
+
+@media (prefers-reduced-motion: reduce) {
+  .foil-stage { transform: none !important; cursor: default; }
+  .foil-stage__glare { display: none; }
+}

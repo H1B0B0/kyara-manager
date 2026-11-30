@@ -2,9 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { History, Sparkles } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
 import { classifyActivityHighlight, type ActivityHighlight, type ActivityHighlightTier } from './activity-highlights';
+import type { InspectableCard } from './CardFoilModal';
+import { useFoilTilt } from './useGameFeel';
 
 interface ActivityPanelProps {
   accounts: AccountSnapshot[];
+  onInspectCard?: (card: InspectableCard) => void;
 }
 
 type RarityFilter = 'ALL' | 'M' | 'L' | 'E';
@@ -34,8 +37,74 @@ const TIER_PILL_CLASS: Record<ActivityHighlightTier, string> = {
   'mega-chakra': 'shiny-pill--mega-chakra'
 };
 
+const PullCardItem: React.FC<{
+  pull: any;
+  idx: number;
+  isMulti: boolean;
+  onInspectCard?: (card: InspectableCard) => void;
+}> = ({ pull: p, idx, isMulti, onInspectCard }) => {
+  const isRare = p.rarity === 'M' || p.rarity === 'L';
+  const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 5, enabled: isRare });
+  const pullMod = p.rarity === 'M' ? 'pull-card--mythic km-foil-card' : p.rarity === 'L' ? 'pull-card--legendary km-foil-card km-foil-card--legendary' : '';
+  const pullStyle = p.rarity === 'M' ? ({ '--shiny-delay': `${(idx % 5) * 1.15}s` } as React.CSSProperties) : undefined;
+
+  return (
+    <div
+      ref={tilt.ref}
+      className={`pull-card ${pullMod}`}
+      style={pullStyle}
+      role={isRare && onInspectCard ? 'button' : undefined}
+      tabIndex={isRare && onInspectCard ? 0 : undefined}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      onClick={() => {
+        if (isRare && onInspectCard) {
+          onInspectCard({
+            name: String(p.name || 'Carte'),
+            rarity: p.rarity,
+            image: p.image || null,
+            medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
+            packName: p.packName || null,
+            accountName: isMulti ? p.accountName : null
+          });
+        }
+      }}
+      onKeyDown={(e) => {
+        if (isRare && onInspectCard && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          onInspectCard({
+            name: String(p.name || 'Carte'),
+            rarity: p.rarity,
+            image: p.image || null,
+            medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
+            packName: p.packName || null,
+            accountName: isMulti ? p.accountName : null
+          });
+        }
+      }}
+    >
+      {p.image ? (
+        <img src={p.image} alt={p.name} width={38} height={52} loading="lazy" decoding="async" />
+      ) : (
+        <div className="collection-card-tile__placeholder">{p.rarity}</div>
+      )}
+      <div className="pull-card__info">
+        <div className="pull-card__name">
+          <span className={`rarity-dot rarity-dot--${p.rarity}`} aria-hidden="true" />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
+          {p.rarity === 'M' && <span className="shiny-tag shiny-tag--mythic">Mythique</span>}
+        </div>
+        <div className="pull-card__sub">
+          {p.medianPrice ? `${p.medianPrice} ◆` : 'Prix N/A'} · {p.packName || 'Booster'}
+          {isMulti ? ` · ${p.accountName}` : ''}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /** Clean drops gallery and readable recent player activity list. */
-export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts }) => {
+export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspectCard }) => {
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
   const [journalAccountId, setJournalAccountId] = useState<string>('ALL');
   const [logFilter, setLogFilter] = useState<LogFilter>('ALL');
@@ -93,32 +162,15 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts }) => {
           </div>
         ) : (
           <div className="pulls-grid">
-            {bestPulls.map((p, idx) => {
-              const pullMod = p.rarity === 'M' ? 'pull-card--mythic' : p.rarity === 'L' ? 'pull-card--legendary' : '';
-              const pullStyle =
-                p.rarity === 'M' ? ({ '--shiny-delay': `${(idx % 5) * 1.15}s` } as React.CSSProperties) : undefined;
-
-              return (
-                <div key={`${p.characterId}-${p.pulledAt}-${idx}`} className={`pull-card ${pullMod}`} style={pullStyle}>
-                  {p.image ? (
-                    <img src={p.image} alt={p.name} width={38} height={52} loading="lazy" decoding="async" />
-                  ) : (
-                    <div className="collection-card-tile__placeholder">{p.rarity}</div>
-                  )}
-                  <div className="pull-card__info">
-                    <div className="pull-card__name">
-                      <span className={`rarity-dot rarity-dot--${p.rarity}`} aria-hidden="true" />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
-                      {p.rarity === 'M' && <span className="shiny-tag shiny-tag--mythic">Mythique</span>}
-                    </div>
-                    <div className="pull-card__sub">
-                      {p.medianPrice ? `${p.medianPrice} ◆` : 'Prix N/A'} · {p.packName || 'Booster'}
-                      {isMulti ? ` · ${p.accountName}` : ''}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {bestPulls.map((p, idx) => (
+              <PullCardItem
+                key={`${p.characterId}-${p.pulledAt}-${idx}`}
+                pull={p}
+                idx={idx}
+                isMulti={isMulti}
+                onInspectCard={onInspectCard}
+              />
+            ))}
           </div>
         )}
       </section>

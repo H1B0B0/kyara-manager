@@ -4,6 +4,7 @@ import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogCard, Ca
 import { buildMultiAccountCollections } from './collections-aggregator';
 import { CollectionDetailPane } from './CollectionDetailPane';
 import { AutoTradeBar } from './AutoTradeBar';
+import type { InspectableCard } from './CardFoilModal';
 
 interface CollectionsPanelProps {
   accounts: AccountSnapshot[];
@@ -13,6 +14,7 @@ interface CollectionsPanelProps {
   onLoadCatalog: () => Promise<CatalogPayload>;
   onUpdateAutoTrade: (patch: Partial<AutoTradeConfig>) => void;
   onRunAutoTrades: () => void;
+  onInspectCard?: (card: InspectableCard) => void;
 }
 
 type StatusFilter = 'all' | 'complete' | 'near' | 'incomplete';
@@ -27,7 +29,8 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
   autoTradeStatus,
   onLoadCatalog,
   onUpdateAutoTrade,
-  onRunAutoTrades
+  onRunAutoTrades,
+  onInspectCard
 }) => {
   const [catalog, setCatalog] = useState<CatalogCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -314,6 +317,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
             isMultiAccount={isMultiAccount}
             cardFilter={cardFilter}
             onChangeCardFilter={setCardFilter}
+            onInspectCard={onInspectCard}
           />
         </div>
       </section>

@@ -1,12 +1,19 @@
 /* Kyara Manager Desktop — Restrained Native Motion & Reduced-Motion Support */
 
 .acc-item, .btn, .pill, .seg-btn, .collection-row, .silent-tab {
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
 }
 .btn:hover:not(:disabled):not(.btn--primary):not(.btn--ghost),
 .pill:hover:not(:disabled) {
   border-color: var(--line3);
   background: var(--raise);
+}
+.btn:active:not(:disabled),
+.pill:active:not(:disabled),
+.seg-btn:active:not(:disabled),
+.module-row:active:not(:disabled),
+.km-foil-card:active {
+  transform: scale(0.98) translateZ(0);
 }
 
 /* Native Toggle Track */
@@ -20,7 +27,7 @@
   flex-shrink: 0;
   transition: background-color 160ms ease, border-color 160ms ease;
 }
-.master-switch.is-on .master-switch__track { background: rgba(48, 164, 108, 0.35); border-color: var(--ok-line); }
+.master-switch.is-on .master-switch__track { background: rgba(46, 229, 157, 0.28); border-color: var(--ok-line); }
 .master-switch__thumb {
   position: absolute;
   top: 2px;
@@ -30,8 +37,10 @@
   border-radius: 999px;
   background: var(--fg2);
   transform: translate3d(0, 0, 0);
-  transition: transform 180ms var(--ease-out-quint), background-color 160ms ease;
+  transition: transform 220ms cubic-bezier(0.34, 1.45, 0.64, 1), background-color 160ms ease;
 }
+.master-switch:active .master-switch__thumb { transform: translate3d(0, 0, 0) scaleX(1.16); }
+.master-switch.is-on:active .master-switch__thumb { transform: translate3d(12px, 0, 0) scaleX(1.16); }
 .master-switch.is-on .master-switch__thumb { background: #84dfb1; transform: translate3d(12px, 0, 0); }
 
 .km-spin-once { animation: km-spin 550ms var(--ease-out-quint) 1; }

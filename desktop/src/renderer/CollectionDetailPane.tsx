@@ -1,5 +1,7 @@
 import React from 'react';
-import type { AggregatedCollection } from './collections-aggregator';
+import type { AggregatedCollection, AggregatedCollectionCard } from './collections-aggregator';
+import type { InspectableCard } from './CardFoilModal';
+import { useFoilTilt } from './useGameFeel';
 
 type CardFilter = 'all' | 'owned' | 'missing';
 
@@ -9,7 +11,101 @@ interface CollectionDetailPaneProps {
   isMultiAccount: boolean;
   cardFilter: CardFilter;
   onChangeCardFilter: (f: CardFilter) => void;
+  onInspectCard?: (card: InspectableCard) => void;
 }
+
+const CollectionCardTile: React.FC<{
+  card: AggregatedCollectionCard;
+  idx: number;
+  series: string;
+  primaryAccountId: string | null;
+  isMultiAccount: boolean;
+  onInspectCard?: (card: InspectableCard) => void;
+}> = ({ card, idx, series, primaryAccountId, isMultiAccount, onInspectCard }) => {
+  const isRareOwned = card.isOwnedCombined && (card.rarity === 'M' || card.rarity === 'L');
+  const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 5, enabled: isRareOwned });
+  const tileMod =
+    card.rarity === 'M'
+      ? card.isOwnedCombined
+        ? 'collection-card-tile--mythic km-foil-card'
+        : 'collection-card-tile--mythic-missing'
+      : card.rarity === 'L' && card.isOwnedCombined
+        ? 'collection-card-tile--legendary km-foil-card km-foil-card--legendary'
+        : '';
+  const tileStyle =
+    card.rarity === 'M' && card.isOwnedCombined
+      ? ({ '--shiny-delay': `${(idx % 6) * 0.95}s` } as React.CSSProperties)
+      : undefined;
+
+  const inspect = () => {
+    if (isRareOwned && onInspectCard) {
+      onInspectCard({
+        name: card.name,
+        rarity: card.rarity as 'M' | 'L',
+        image: card.image || null,
+        series,
+        owners: card.ownedBy.map((o) => ({ accountName: o.accountName, spare: o.spare }))
+      });
+    }
+  };
+
+  return (
+    <div
+      ref={tilt.ref}
+      className={`collection-card-tile ${card.isOwnedCombined ? 'is-owned' : 'is-missing'} ${tileMod}`}
+      style={tileStyle}
+      role={isRareOwned && onInspectCard ? 'button' : undefined}
+      tabIndex={isRareOwned && onInspectCard ? 0 : undefined}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      onClick={inspect}
+      onKeyDown={(e) => {
+        if (isRareOwned && onInspectCard && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          inspect();
+        }
+      }}
+    >
+      {card.image ? (
+        <img
+          className="collection-card-tile__img"
+          src={card.image}
+          alt={card.name}
+          width={36}
+          height={50}
+          loading="lazy"
+          decoding="async"
+        />
+      ) : (
+        <div className="collection-card-tile__placeholder">{card.rarity}</div>
+      )}
+
+      <div className="collection-card-tile__body">
+        <div className="collection-card-tile__top">
+          <span className={`rarity-dot rarity-dot--${card.rarity}`} aria-hidden="true" />
+          <span className="collection-card-tile__name" title={card.name}>{card.name}</span>
+          {card.rarity === 'M' && card.isOwnedCombined && (
+            <span className="shiny-tag shiny-tag--mythic" title="Carte Mythique">M</span>
+          )}
+        </div>
+        <div className="collection-card-tile__owners">
+          {card.ownedBy.length > 0 ? (
+            card.ownedBy.map((o) => {
+              const isOther = isMultiAccount && primaryAccountId && o.accountId !== primaryAccountId;
+              return (
+                <span key={o.accountId} className={`owner-chip ${isOther ? 'owner-chip--other' : ''}`}>
+                  {o.accountName}{o.spare > 0 ? ` ×${o.spare + 1}` : ''}
+                </span>
+              );
+            })
+          ) : (
+            <span className="missing-pill">{isMultiAccount ? 'Manquante partout' : 'Manquante'}</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 /** Right-hand collection grid showing clean card status and owning accounts. */
 export const CollectionDetailPane: React.FC<CollectionDetailPaneProps> = ({
@@ -17,7 +113,8 @@ export const CollectionDetailPane: React.FC<CollectionDetailPaneProps> = ({
   primaryAccountId,
   isMultiAccount,
   cardFilter,
-  onChangeCardFilter
+  onChangeCardFilter,
+  onInspectCard
 }) => {
   if (!collection) {
     return (
@@ -78,66 +175,17 @@ export const CollectionDetailPane: React.FC<CollectionDetailPaneProps> = ({
         </div>
 
         <div className="collection-cards-grid">
-          {visibleCards.map((card, idx) => {
-            const tileMod =
-              card.rarity === 'M'
-                ? card.isOwnedCombined
-                  ? 'collection-card-tile--mythic'
-                  : 'collection-card-tile--mythic-missing'
-                : card.rarity === 'L' && card.isOwnedCombined
-                  ? 'collection-card-tile--legendary'
-                  : '';
-            const tileStyle =
-              card.rarity === 'M' && card.isOwnedCombined
-                ? ({ '--shiny-delay': `${(idx % 6) * 0.95}s` } as React.CSSProperties)
-                : undefined;
-
-            return (
-              <div
-                key={card.id}
-                className={`collection-card-tile ${card.isOwnedCombined ? 'is-owned' : 'is-missing'} ${tileMod}`}
-                style={tileStyle}
-              >
-                {card.image ? (
-                  <img
-                    className="collection-card-tile__img"
-                    src={card.image}
-                    alt={card.name}
-                    width={36}
-                    height={50}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <div className="collection-card-tile__placeholder">{card.rarity}</div>
-                )}
-
-                <div className="collection-card-tile__body">
-                  <div className="collection-card-tile__top">
-                    <span className={`rarity-dot rarity-dot--${card.rarity}`} aria-hidden="true" />
-                    <span className="collection-card-tile__name" title={card.name}>{card.name}</span>
-                    {card.rarity === 'M' && card.isOwnedCombined && (
-                      <span className="shiny-tag shiny-tag--mythic" title="Carte Mythique">M</span>
-                    )}
-                  </div>
-                  <div className="collection-card-tile__owners">
-                    {card.ownedBy.length > 0 ? (
-                      card.ownedBy.map((o) => {
-                        const isOther = isMultiAccount && primaryAccountId && o.accountId !== primaryAccountId;
-                        return (
-                          <span key={o.accountId} className={`owner-chip ${isOther ? 'owner-chip--other' : ''}`}>
-                            {o.accountName}{o.spare > 0 ? ` ×${o.spare + 1}` : ''}
-                          </span>
-                        );
-                      })
-                    ) : (
-                      <span className="missing-pill">{isMultiAccount ? 'Manquante partout' : 'Manquante'}</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {visibleCards.map((card, idx) => (
+            <CollectionCardTile
+              key={card.id}
+              card={card}
+              idx={idx}
+              series={collection.series}
+              primaryAccountId={primaryAccountId}
+              isMultiAccount={isMultiAccount}
+              onInspectCard={onInspectCard}
+            />
+          ))}
         </div>
       </div>
     </div>
