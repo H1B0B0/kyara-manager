@@ -15,6 +15,7 @@ import kotlin.math.roundToInt
 
 interface BridgeWebViewHooks {
     fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean
+    fun setCycleWake(accountId: String, active: Boolean) {}
     fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit)
     fun closeGamesView(accountId: String)
     fun broadcastStorageChanged(accountId: String, area: String, changesJson: String)
@@ -203,50 +204,61 @@ class ChromeBridge(
         return JSONObject().put("ok", true)
     }
 
-    fun tickScheduler() {
+    fun tickScheduler(): Boolean {
         val prefs = store.getPrefs()
         val accounts = store.getAccounts()
         val active = accounts.filter { acc ->
             if (acc.mode == AccountMode.MANUAL) return@filter false
-            val settings = store.storageGet(acc.id, "local", "settings").optJSONObject("settings")
-            settings?.optBoolean("masterEnabled", false) == true
+            val stored = store.storageGet(acc.id, "local", listOf("settings", "kmDashboard"))
+            val settings = stored.optJSONObject("settings")
+            val dash = stored.optJSONObject("kmDashboard")
+            val masterOn = settings?.optBoolean("masterEnabled", false) == true
+            val isAuth = dash?.optBoolean("authenticated", false) == true && dash.optBoolean("isGuest", false) == false
+            masterOn && isAuth
         }
         val now = nowProvider()
-        val minIntervalSec = if (prefs.batteryEcoMode) 60L else 20L
+        val minIntervalSec = if (prefs.batteryEcoMode) 120L else 60L
+        var dispatchedAny = false
 
         for (i in active.indices) {
             val acc = active[i]
             val stored = store.storageGet(acc.id, "local", listOf("settings", "kmDashboard"))
             val settings = stored.optJSONObject("settings")
             val dashboard = stored.optJSONObject("kmDashboard")
-            val loopSec = settings?.optLong("loopIntervalSec", 45L) ?: 45L
+            val loopSec = settings?.optLong("loopIntervalSec", 60L) ?: 60L
             val cycleIntervalMs = max(minIntervalSec, loopSec) * 1000L
             val stagger = computeStaggerOffsetMs(i, active.size, minOf(cycleIntervalMs, 15_000L))
             val lastCycle = lastCycleSentAt[acc.id] ?: 0L
             if (now - lastCycle >= cycleIntervalMs + stagger) {
                 lastCycleSentAt[acc.id] = now
+                dispatchedAny = true
+                hooks?.setCycleWake(acc.id, true)
                 sendToAccountRole(acc.id, "kyara", JSONObject().put("type", "km:alarm-tick"), 90_000L)
+                    .whenComplete { _, _ -> hooks?.setCycleWake(acc.id, false) }
                     .exceptionally { null }
             }
 
-            val gamesEnabled = (settings?.optBoolean("autoGamesEnabled", true) ?: true) &&
+            val gamesEnabled = !prefs.batteryEcoMode &&
+                (settings?.optBoolean("autoGamesEnabled", true) ?: true) &&
                 (settings?.optBoolean("autoGamesDedicatedTab", true) ?: true)
             val arcade = dashboard?.optJSONObject("arcade")
             if (!gamesEnabled || isArcadeDoneOrBlocked(arcade)) {
                 if (!isGamesRunActive(acc.id)) hooks?.closeGamesView(acc.id)
                 continue
             }
-            val gamesCooldown = if (prefs.batteryEcoMode) 5 * 60_000L else GAMES_COOLDOWN_MS
+            val gamesCooldown = GAMES_COOLDOWN_MS
             val lastGames = lastGamesSentAt[acc.id] ?: 0L
             val gamesStagger = computeStaggerOffsetMs(i, active.size, 30_000L)
             if (!isGamesRunActive(acc.id) && now - lastGames >= gamesCooldown + gamesStagger) {
                 lastGamesSentAt[acc.id] = now
+                dispatchedAny = true
                 runDedicatedGamesFarm(
                     acc.id,
                     JSONObject().put("type", "km:cmd:run-games-farm").put("manual", false)
                 ).exceptionally { null }
             }
         }
+        return dispatchedAny || activeGamesAccountCount() > 0
     }
 
     fun dispose() {

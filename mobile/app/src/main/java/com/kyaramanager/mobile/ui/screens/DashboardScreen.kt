@@ -19,12 +19,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,9 +59,10 @@ fun DashboardScreen(
     onDeleteAccount: (String) -> Unit,
     onRequestAddAccount: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
-    onSyncAll: () -> Unit
+    onSyncAll: () -> Unit,
+    onInstallUpdate: () -> Unit
 ) {
-    val activePilots = state.snapshots.count { it.stats.masterEnabled }
+    val activePilots = state.snapshots.count { it.stats.masterEnabled && !it.needsLogin }
     val totalChakra = state.snapshots.sumOf { it.stats.chakra }
 
     LazyColumn(
@@ -76,7 +83,17 @@ fun DashboardScreen(
             )
         }
 
-        if (!state.ignoringBatteryOptimizations && state.prefs.backgroundServiceEnabled) {
+        if (state.updateInfo?.hasUpdate == true) {
+            item {
+                UpdateAvailableCard(
+                    latestVersion = state.updateInfo.latestVersion,
+                    downloadProgress = state.downloadProgress,
+                    onInstallClick = onInstallUpdate
+                )
+            }
+        }
+
+        if (!state.ignoringBatteryOptimizations && state.prefs.backgroundServiceEnabled && activePilots > 0) {
             item {
                 BatteryOptimizationBanner(onClick = onRequestBatteryExemption)
             }
@@ -242,6 +259,62 @@ private fun DashboardHeader(
                     fontFamily = FontFamily.Monospace
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateAvailableCard(
+    latestVersion: String,
+    downloadProgress: Int?,
+    onInstallClick: () -> Unit
+) {
+    Surface(
+        color = ObsidianColors.VermilionSoft,
+        border = BorderStroke(1.dp, ObsidianColors.Vermilion.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = ObsidianColors.Vermilion,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Mise à jour v$latestVersion disponible",
+                        color = ObsidianColors.TextPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (downloadProgress != null) "Téléchargement en cours : $downloadProgress %" else "Installation directe en 1 clic dans l'app.",
+                        color = ObsidianColors.TextSecondary,
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+            if (downloadProgress != null) {
+                LinearProgressIndicator(
+                    progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                    color = ObsidianColors.Vermilion,
+                    trackColor = ObsidianColors.SurfaceElevated,
+                    modifier = Modifier.fillMaxWidth().height(4.dp)
+                )
+            } else {
+                Button(
+                    onClick = onInstallClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianColors.Vermilion),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Télécharger & Installer v$latestVersion", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                }
+            }
+            Spacer(Modifier.height(1.dp))
         }
     }
 }

@@ -62,9 +62,9 @@ class AccountStore(private val baseDir: File) {
         readJsonObject(prefsFile)?.let { obj ->
             prefs = MobilePrefs(
                 selectedAccountId = obj.optString("selectedAccountId").ifBlank { accounts.first().id },
-                backgroundServiceEnabled = obj.optBoolean("backgroundServiceEnabled", true),
-                batteryEcoMode = obj.optBoolean("batteryEcoMode", false),
-                keepWakeLock = obj.optBoolean("keepWakeLock", true),
+                backgroundServiceEnabled = obj.optBoolean("backgroundServiceEnabled", false),
+                batteryEcoMode = obj.optBoolean("batteryEcoMode", true),
+                keepWakeLock = obj.optBoolean("keepWakeLock", false),
                 localDropAlerts = obj.optBoolean("localDropAlerts", true),
                 autoCheckUpdates = obj.optBoolean("autoCheckUpdates", true),
                 multiProfileSupported = obj.optBoolean("multiProfileSupported", true)

@@ -16,11 +16,16 @@ class AccountStoreTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun createsDefaultPrimaryAccountAndPersistsStorageChanges() {
+    fun createsDefaultPrimaryAccountWithBatterySafeDefaultsAndPersistsStorageChanges() {
         val store = AccountStore(tempFolder.newFolder("store1"))
         val accounts = store.getAccounts()
         assertEquals(1, accounts.size)
         assertEquals("acc-1", accounts.first().id)
+
+        val prefs = store.getPrefs()
+        assertFalse(prefs.backgroundServiceEnabled)
+        assertTrue(prefs.batteryEcoMode)
+        assertFalse(prefs.keepWakeLock)
 
         var emittedKey: String? = null
         store.addStorageListener { accountId, area, changes ->

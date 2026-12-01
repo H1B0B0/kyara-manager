@@ -10,6 +10,7 @@ import android.webkit.CookieManager
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.core.AccountSnapshot
 import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.core.ApkSelfUpdater
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.DiscordDropNotifier
 import com.kyaramanager.mobile.core.ExtensionMigrationResult
@@ -53,6 +54,7 @@ data class MobileUiState(
     val ignoringBatteryOptimizations: Boolean = true,
     val multiProfileSupported: Boolean = true,
     val updateInfo: UpdateInfo? = null,
+    val downloadProgress: Int? = null,
     val statusBanner: String? = null
 )
 
@@ -63,6 +65,7 @@ class KyaraRuntime(private val appContext: Context) {
     val store = AccountStore(appContext.filesDir)
     val bridge = ChromeBridge(store)
     val updateChecker = UpdateChecker(BuildConfig.VERSION_NAME)
+    val apkSelfUpdater = ApkSelfUpdater(appContext)
 
     val discordNotifier = DiscordDropNotifier(
         store = store,
@@ -95,6 +98,9 @@ class KyaraRuntime(private val appContext: Context) {
         bridge.attachHooks(object : BridgeWebViewHooks {
             override fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean =
                 webViewPool.deliverMessage(accountId, role, reqId, messageJson)
+
+            override fun setCycleWake(accountId: String, active: Boolean) =
+                webViewPool.setAccountCycleWake(accountId, active)
 
             override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) =
                 webViewPool.ensureGamesView(accountId, onReady)
@@ -134,12 +140,25 @@ class KyaraRuntime(private val appContext: Context) {
         })
 
         refreshState()
-        if (store.getPrefs().backgroundServiceEnabled) {
+        if (shouldRunBackgroundService()) {
             KyaraForegroundService.start(appContext)
         }
         if (store.getPrefs().autoCheckUpdates) {
             checkForUpdates(silent = true)
         }
+    }
+
+    fun hasAnyActiveAuthenticatedPilot(): Boolean = store.getAccounts().any { acc ->
+        if (acc.mode == AccountMode.MANUAL) return@any false
+        val stats = store.readSummaryStats(acc.id)
+        stats.authenticated && stats.masterEnabled
+    }
+
+    fun shouldRunBackgroundService(): Boolean =
+        store.getPrefs().backgroundServiceEnabled && hasAnyActiveAuthenticatedPilot()
+
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        webViewPool.setAppForeground(inForeground)
     }
 
     fun setActiveTab(tab: MobileTab) {
@@ -195,9 +214,13 @@ class KyaraRuntime(private val appContext: Context) {
         val existing = store.storageGet(accountId, "local", "settings").optJSONObject("settings") ?: JSONObject()
         val updated = JSONObject(existing.toString()).put("masterEnabled", enabled)
         store.storageSet(accountId, "local", JSONObject().put("settings", updated))
-        if (enabled && !store.getPrefs().backgroundServiceEnabled) {
-            updatePrefs { it.copy(backgroundServiceEnabled = true) }
+        if (enabled && hasAnyActiveAuthenticatedPilot()) {
+            if (!store.getPrefs().backgroundServiceEnabled) {
+                store.updatePrefs { it.copy(backgroundServiceEnabled = true) }
+            }
             KyaraForegroundService.start(appContext)
+        } else if (!shouldRunBackgroundService() && _uiState.value.serviceRunning) {
+            KyaraForegroundService.stop(appContext)
         }
         refreshState()
     }
@@ -226,12 +249,47 @@ class KyaraRuntime(private val appContext: Context) {
 
     fun updatePrefs(transform: (MobilePrefs) -> MobilePrefs) {
         val updated = store.updatePrefs(transform)
-        if (updated.backgroundServiceEnabled && !_uiState.value.serviceRunning) {
+        if (updated.backgroundServiceEnabled && hasAnyActiveAuthenticatedPilot() && !_uiState.value.serviceRunning) {
             KyaraForegroundService.start(appContext)
-        } else if (!updated.backgroundServiceEnabled && _uiState.value.serviceRunning) {
+        } else if (!shouldRunBackgroundService() && _uiState.value.serviceRunning) {
             KyaraForegroundService.stop(appContext)
         }
         refreshState()
+    }
+
+    fun downloadAndInstallUpdate() {
+        val upd = _uiState.value.updateInfo ?: return
+        val dlUrl = upd.downloadUrl ?: return
+        if (_uiState.value.downloadProgress != null) return
+
+        _uiState.value = _uiState.value.copy(downloadProgress = 0)
+        scope.launch {
+            val res = apkSelfUpdater.downloadApk(dlUrl, upd.apkSizeBytes) { pct ->
+                mainHandler.post {
+                    _uiState.value = _uiState.value.copy(downloadProgress = pct)
+                }
+            }
+            mainHandler.post {
+                _uiState.value = _uiState.value.copy(downloadProgress = null)
+                res.onSuccess { file ->
+                    when (val outcome = apkSelfUpdater.triggerInstall(file)) {
+                        ApkSelfUpdater.InstallOutcome.LaunchedInstaller -> Unit
+                        ApkSelfUpdater.InstallOutcome.NeedsUnknownSourcesPermission -> {
+                            _uiState.value = _uiState.value.copy(
+                                statusBanner = "Autorisez « Sources inconnues » pour Kyara Manager puis réessayez."
+                            )
+                        }
+                        is ApkSelfUpdater.InstallOutcome.Failed -> {
+                            _uiState.value = _uiState.value.copy(statusBanner = outcome.reason)
+                        }
+                    }
+                }.onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        statusBanner = err.message ?: "Téléchargement impossible."
+                    )
+                }
+            }
+        }
     }
 
     fun saveDiscordConfig(cfg: DiscordConfig) {

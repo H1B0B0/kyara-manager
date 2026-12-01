@@ -123,4 +123,39 @@ object CockpitWebViewHelper {
         relPath.endsWith(".woff2", true) -> "font/woff2"
         else -> "application/octet-stream"
     }
+
+    fun isInAppAuthOrGameHost(host: String): Boolean {
+        val h = host.lowercase()
+        val allowed = listOf(
+            "kyara.games",
+            "discord.com",
+            "discordapp.com",
+            "supabase.co",
+            "google.com",
+            "gstatic.com",
+            "cloudflare.com",
+            "hcaptcha.com",
+            "apple.com",
+            "github.com",
+            "twitch.tv"
+        )
+        return allowed.any { h == it || h.endsWith(".$it") }
+    }
+
+    fun handlePopupWindow(view: WebView, resultMsg: android.os.Message?): Boolean {
+        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+        val popup = WebView(view.context).apply {
+            settings.javaScriptEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
+                    view.loadUrl(req.url.toString())
+                    v.destroy()
+                    return true
+                }
+            }
+        }
+        transport.webView = popup
+        resultMsg.sendToTarget()
+        return true
+    }
 }

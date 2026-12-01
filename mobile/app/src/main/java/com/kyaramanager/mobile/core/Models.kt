@@ -95,9 +95,9 @@ data class DiscordConfig(
 
 data class MobilePrefs(
     val selectedAccountId: String = "acc-1",
-    val backgroundServiceEnabled: Boolean = true,
-    val batteryEcoMode: Boolean = false,
-    val keepWakeLock: Boolean = true,
+    val backgroundServiceEnabled: Boolean = false,
+    val batteryEcoMode: Boolean = true,
+    val keepWakeLock: Boolean = false,
     val localDropAlerts: Boolean = true,
     val autoCheckUpdates: Boolean = true,
     val multiProfileSupported: Boolean = true
@@ -109,6 +109,7 @@ data class UpdateInfo(
     val latestVersion: String,
     val downloadUrl: String?,
     val releaseNotesUrl: String?,
+    val apkSizeBytes: Long? = null,
     val checkedAt: Long = System.currentTimeMillis()
 )
 

@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -52,6 +53,7 @@ fun SettingsScreen(
     onImportJson: (String) -> ExtensionMigrationResult,
     onExportJson: () -> String,
     onCheckUpdates: () -> Unit,
+    onInstallUpdate: () -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -76,14 +78,14 @@ fun SettingsScreen(
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(backgroundServiceEnabled = v) } }
                 )
                 SettingSwitchRow(
-                    title = "Mode Éco batterie",
-                    subtitle = "Espace les cycles (60s+) et les mini-jeux (5 min).",
+                    title = "Mode Éco batterie (recommandé)",
+                    subtitle = "Espace les cycles (120s+) et coupe les mini-jeux en veille.",
                     checked = state.prefs.batteryEcoMode,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(batteryEcoMode = v) } }
                 )
                 SettingSwitchRow(
-                    title = "Maintenir processeur éveillé (WakeLock)",
-                    subtitle = "Évite la mise en pause réseau durant le farming (inactif en mode Éco).",
+                    title = "Court maintien processeur par cycle",
+                    subtitle = "Court WakeLock pendant la requête (inactif en mode Éco).",
                     checked = state.prefs.keepWakeLock,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(keepWakeLock = v) } }
                 )
@@ -281,6 +283,7 @@ fun SettingsScreen(
                     fontSize = 13.5.sp
                 )
                 val upd = state.updateInfo
+                val progress = state.downloadProgress
                 if (upd?.hasUpdate == true) {
                     Text(
                         text = "Mise à jour disponible : v${upd.latestVersion}",
@@ -288,13 +291,35 @@ fun SettingsScreen(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Button(
-                        onClick = { onOpenUrl(upd.downloadUrl ?: UpdateChecker.RELEASES_PAGE_URL) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ObsidianColors.Vermilion),
-                        shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Télécharger l'APK v${upd.latestVersion}", fontWeight = FontWeight.SemiBold)
+                    if (progress != null) {
+                        LinearProgressIndicator(
+                            progress = { (progress / 100f).coerceIn(0f, 1f) },
+                            color = ObsidianColors.Vermilion,
+                            trackColor = ObsidianColors.SurfaceElevated,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "Téléchargement de l'APK : $progress %",
+                            color = ObsidianColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        Button(
+                            onClick = onInstallUpdate,
+                            colors = ButtonDefaults.buttonColors(containerColor = ObsidianColors.Vermilion),
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Télécharger & Installer v${upd.latestVersion}", fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenUrl(upd.downloadUrl ?: UpdateChecker.RELEASES_PAGE_URL) },
+                            border = BorderStroke(1.dp, ObsidianColors.BorderStrong),
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Ouvrir la page GitHub Release", color = ObsidianColors.TextSecondary, fontSize = 12.sp)
+                        }
                     }
                 } else {
                     OutlinedButton(

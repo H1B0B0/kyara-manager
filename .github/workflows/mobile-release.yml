@@ -112,7 +112,9 @@ jobs:
 
           | Plateforme | Fichier | Téléchargement |
           | :--- | :--- | :--- |
-          | **Android 8.0+** | Package APK | [**Télécharger l'APK Android (.apk)**](${TAG_URL}/Kyara-Manager-Mobile-${VERSION}.apk) |
+          | **Android 8.0+** | Package APK signé | [**Télécharger l'APK Android (.apk)**](${TAG_URL}/Kyara-Manager-Mobile-${VERSION}.apk) |
+
+          > **Mises à jour intégrées** : l'application vérifie automatiquement les nouvelles versions et permet de télécharger et installer la mise à jour en 1 clic depuis l'app. *(Si vous aviez installé la `v1.0.0`, désinstallez-la une seule fois avant d'installer cette version signée avec la clé permanente).*
           EOF
 
           cat <<EOF > latest-notes.md
@@ -120,8 +122,9 @@ jobs:
 
           | Plateforme | Fichier | Téléchargement |
           | :--- | :--- | :--- |
-          | **Android 8.0+** | Package APK | [**Télécharger l'APK Android (.apk)**](${LATEST_URL}/Kyara-Manager-Mobile-${VERSION}.apk) |
+          | **Android 8.0+** | Package APK signé | [**Télécharger l'APK Android (.apk)**](${LATEST_URL}/Kyara-Manager-Mobile-${VERSION}.apk) |
 
+          > **Mises à jour intégrées** : l'application télécharge et installe les nouvelles versions directement en 1 clic. *(Note unique depuis la `v1.0.0` : désinstallez `v1.0.0` une fois pour passer sur la nouvelle signature permanente).*
           > Notes de version : https://github.com/${{ github.repository }}/releases/tag/${TAG}
           EOF
 

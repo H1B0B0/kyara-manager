@@ -105,9 +105,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        runtime.onAppForegroundChanged(true)
+    }
+
     override fun onResume() {
         super.onResume()
         runtime.refreshState()
+    }
+
+    override fun onStop() {
+        runtime.onAppForegroundChanged(false)
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -157,7 +167,8 @@ private fun KyaraMobileRoot(
         }
     }
 
-    val hostModifier = if (state.activeTab == MobileTab.KYARA_LIVE && liveViewportBounds != null) {
+    val showLiveWebView = state.activeTab == MobileTab.KYARA_LIVE && !showMultiAccountDialog && liveViewportBounds != null
+    val hostModifier = if (showLiveWebView) {
         val b = liveViewportBounds!!
         with(density) {
             Modifier
@@ -165,20 +176,12 @@ private fun KyaraMobileRoot(
                 .size((b.right - b.left).coerceAtLeast(1).toDp(), (b.bottom - b.top).coerceAtLeast(1).toDp())
         }
     } else {
-        Modifier.fillMaxSize()
+        Modifier
+            .offset((-10000).dp, (-10000).dp)
+            .size(1.dp)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Persistent offscreen/live WebView host so background farming timers stay alive cleanly
-        AndroidView(
-            factory = { ctx ->
-                FrameLayout(ctx).apply {
-                    onAttachHostFrame(this)
-                }
-            },
-            modifier = hostModifier
-        )
-
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -216,7 +219,8 @@ private fun KyaraMobileRoot(
                         onDeleteAccount = { runtime.deleteAccount(it) },
                         onRequestAddAccount = { showMultiAccountDialog = true },
                         onRequestBatteryExemption = onRequestBatteryExemption,
-                        onSyncAll = { runtime.syncAllAccounts() }
+                        onSyncAll = { runtime.syncAllAccounts() },
+                        onInstallUpdate = { runtime.downloadAndInstallUpdate() }
                     )
 
                     MobileTab.COCKPIT -> CockpitScreen(
@@ -245,11 +249,22 @@ private fun KyaraMobileRoot(
                         onImportJson = { raw -> runtime.importExtensionJson(state.selectedAccountId, raw) },
                         onExportJson = { runtime.exportExtensionJson(state.selectedAccountId) },
                         onCheckUpdates = { runtime.checkForUpdates(silent = false) },
+                        onInstallUpdate = { runtime.downloadAndInstallUpdate() },
                         onOpenUrl = onOpenExternalUrl
                     )
                 }
             }
         }
+
+        // Render active WebView ABOVE Scaffold in Z-order during Kyara Live so touch, scroll & keyboard work directly.
+        AndroidView(
+            factory = { ctx ->
+                FrameLayout(ctx).apply {
+                    onAttachHostFrame(this)
+                }
+            },
+            modifier = hostModifier
+        )
 
         if (showMultiAccountDialog) {
             MultiAccountWarningDialog(

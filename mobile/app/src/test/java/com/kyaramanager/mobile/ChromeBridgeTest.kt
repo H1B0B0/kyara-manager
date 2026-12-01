@@ -30,20 +30,43 @@ class ChromeBridgeTest {
     }
 
     @Test
-    fun dispatchesSchedulerTicksOnlyToEnabledNonManualAccounts() {
+    fun dispatchesSchedulerTicksOnlyToAuthenticatedEnabledNonManualAccountsWithCycleWake() {
         val store = AccountStore(tempFolder.newFolder("bridge"))
         val second = store.createAccount("Manual Alt", AccountMode.MANUAL)
-        store.storageSet("acc-1", "local", JSONObject().put("settings", JSONObject().put("masterEnabled", true)))
-        store.storageSet(second.id, "local", JSONObject().put("settings", JSONObject().put("masterEnabled", true)))
+        val unauth = store.createAccount("LoggedOut Alt", AccountMode.SILENT)
+
+        // Authenticated + enabled primary account
+        store.storageSet(
+            "acc-1",
+            "local",
+            JSONObject()
+                .put("settings", JSONObject().put("masterEnabled", true))
+                .put("kmDashboard", JSONObject().put("authenticated", true).put("isGuest", false))
+        )
+        // Authenticated but MANUAL account
+        store.storageSet(
+            second.id,
+            "local",
+            JSONObject()
+                .put("settings", JSONObject().put("masterEnabled", true))
+                .put("kmDashboard", JSONObject().put("authenticated", true).put("isGuest", false))
+        )
+        // Logged-out / unauthenticated account with masterEnabled=true
+        store.storageSet(unauth.id, "local", JSONObject().put("settings", JSONObject().put("masterEnabled", true)))
 
         val delivered = mutableListOf<Pair<String, String>>()
-        var nowMs = 1_000_000L
+        val wakeTransitions = mutableListOf<Pair<String, Boolean>>()
+        val nowMs = 1_000_000L
         val bridge = ChromeBridge(store, nowProvider = { nowMs })
         bridge.attachHooks(object : BridgeWebViewHooks {
             override fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean {
                 delivered.add(accountId to messageJson)
                 bridge.resolveReply(reqId, """{"ok":true}""", null)
                 return true
+            }
+
+            override fun setCycleWake(accountId: String, active: Boolean) {
+                wakeTransitions.add(accountId to active)
             }
 
             override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) = onReady(false)
@@ -56,9 +79,14 @@ class ChromeBridgeTest {
             override fun onStateDirty() {}
         })
 
-        bridge.tickScheduler()
+        assertTrue(bridge.tickScheduler())
         assertEquals(1, delivered.count { it.second.contains("km:alarm-tick") })
         assertTrue(delivered.all { it.first == "acc-1" })
+        assertEquals(listOf("acc-1" to true, "acc-1" to false), wakeTransitions)
+
+        // When no authenticated pilot is active, tickScheduler skips everything and returns false
+        store.storageSet("acc-1", "local", JSONObject().put("settings", JSONObject().put("masterEnabled", false)))
+        assertFalse(bridge.tickScheduler())
         bridge.dispose()
     }
 }

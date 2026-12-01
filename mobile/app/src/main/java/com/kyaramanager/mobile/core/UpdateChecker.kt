@@ -58,6 +58,7 @@ class UpdateChecker(
                 val name = asset.optString("name", "")
                 val dl = asset.optString("browser_download_url", "")
                 if (name.endsWith(".apk", ignoreCase = true) && dl.startsWith("https://")) {
+                    val sizeBytes = asset.optLong("size", 0L).takeIf { it > 0L }
                     apkUrl = dl
                     extractVersion(name)?.let { assetVer ->
                         if (compareSemver(assetVer, extracted) >= 0) {
@@ -66,7 +67,8 @@ class UpdateChecker(
                                 currentVersion = currentVersion,
                                 latestVersion = assetVer,
                                 downloadUrl = apkUrl,
-                                releaseNotesUrl = htmlUrl
+                                releaseNotesUrl = htmlUrl,
+                                apkSizeBytes = sizeBytes
                             )
                         }
                     }
