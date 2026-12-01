@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AccountMode,
   CatalogPayload,
@@ -8,7 +8,7 @@ import type {
   UpdaterStatus,
   ViewportBounds
 } from '../shared/types';
-import { SilentDashboard } from './SilentDashboard';
+import { SilentDashboard, type SilentTab } from './SilentDashboard';
 import { HybridViewport } from './HybridViewport';
 import { extractAccountMetrics } from './dashboard-metrics';
 import { UpdateOverlay } from './UpdateOverlay';
@@ -20,6 +20,10 @@ import { PreferencesModal } from './PreferencesModal';
 import { AddAccountModal, DeleteAccountModal, RenameAccountModal } from './AccountModals';
 import { OnboardingHero } from './OnboardingHero';
 import { MiniCompanionView } from './MiniCompanionView';
+import { CardFoilModal, type InspectableCard } from './CardFoilModal';
+import { DropToastHost } from './DropToastHost';
+import { buildCommandItems, CommandPalette } from './CommandPalette';
+import { isSoundEnabled, setSoundEnabled } from './sound-fx';
 
 const RELEASES_FALLBACK_URL = 'https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest';
 
@@ -66,6 +70,10 @@ export const App: React.FC = () => {
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [settingsDrawerAccountId, setSettingsDrawerAccountId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<SilentTab>('accounts');
+  const [inspectedCard, setInspectedCard] = useState<InspectableCard | null>(null);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => isSoundEnabled());
 
   useEffect(() => {
     const api = window.kyaraDesktop;
@@ -107,6 +115,110 @@ export const App: React.FC = () => {
   const selected =
     data?.accounts.find((a) => a.account.id === data.config.selectedAccountId) || data?.accounts[0];
 
+  const rareGallery = useMemo<InspectableCard[]>(() => {
+    const accountsList = data?.accounts || [];
+    const seen = new Set<string>();
+    const list: Array<InspectableCard & { pulledAt: number }> = [];
+    for (const snap of accountsList) {
+      const pulls = snap.bestPulls.length ? snap.bestPulls : snap.dashboard?.bestPulls || [];
+      for (const p of pulls) {
+        if (p?.rarity !== 'M' && p?.rarity !== 'L') continue;
+        const name = String(p.name || 'Carte rare');
+        const key = `${p.rarity}:${name}:${accountsList.length >= 2 ? snap.account.name : ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push({
+          name,
+          rarity: p.rarity,
+          image: p.image || null,
+          medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
+          packName: p.packName || null,
+          series: p.series || null,
+          accountName: accountsList.length >= 2 ? snap.account.name : null,
+          pulledAt: Number(p.pulledAt || 0)
+        });
+      }
+    }
+    return list
+      .sort((a, b) => (a.rarity === b.rarity ? b.pulledAt - a.pulledAt : a.rarity === 'M' ? -1 : 1))
+      .slice(0, 40)
+      .map(({ pulledAt: _ts, ...card }) => card);
+  }, [data?.accounts]);
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabledState((cur) => {
+      const next = !cur;
+      setSoundEnabled(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!data) return;
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'k' && !data.miniMode) {
+        e.preventDefault();
+        setShowCommandPalette((v) => !v);
+      } else if (key === 'm') {
+        e.preventDefault();
+        void window.kyaraDesktop?.setMiniMode(!data.miniMode);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, [data]);
+
+  const openAccountLogin = useCallback((id: string) => {
+    setSettingsDrawerAccountId(null);
+    void window.kyaraDesktop.selectAccount(id);
+    void window.kyaraDesktop.updateAccount(id, { mode: 'hybrid' });
+  }, []);
+
+  const commandItems = useMemo(() => {
+    if (!data) return [];
+    const active = data.accounts.filter((a) => a.settings?.masterEnabled && a.account.mode !== 'manual').length;
+    return buildCommandItems({
+      accounts: data.accounts,
+      rareGallery,
+      activeCount: active,
+      soundEnabled,
+      onNavigateTab: (tab) => {
+        if (selected && selected.account.mode !== 'silent') {
+          void window.kyaraDesktop.updateAccount(selected.account.id, { mode: 'silent' });
+        }
+        setActiveTab(tab);
+      },
+      onToggleMiniMode: () => void window.kyaraDesktop.setMiniMode(!data.miniMode),
+      onToggleAllActive: () => {
+        if (active > 0) void window.kyaraDesktop.pauseAllAccounts();
+        else void window.kyaraDesktop.resumeAllAccounts();
+      },
+      onRunAutoTrades: () => void window.kyaraDesktop.runAutoTrades(),
+      onOpenPreferences: () => setShowPrefsModal(true),
+      onOpenDiscord: () => setShowDiscordModal(true),
+      onAddAccount: () => setShowAddModal(true),
+      onCheckUpdates: () => {
+        setDismissedVersion(null);
+        setUpdateModalOpen(true);
+        void window.kyaraDesktop.checkUpdates();
+      },
+      onToggleSound: toggleSound,
+      onConnectAccount: openAccountLogin,
+      onOpenAccountSettings: (id) => {
+        if (selected && selected.account.mode !== 'silent') {
+          void window.kyaraDesktop.updateAccount(selected.account.id, { mode: 'silent' });
+        }
+        setActiveTab('accounts');
+        void window.kyaraDesktop.selectAccount(id);
+        setSettingsDrawerAccountId(id);
+      },
+      onRefreshAccount: (id) => void window.kyaraDesktop.sendAccountCommand(id, { type: 'km:cmd:refresh' }),
+      onInspectCard: (card) => setInspectedCard(card)
+    });
+  }, [data, rareGallery, soundEnabled, selected, toggleSound, openAccountLogin]);
+
   useEffect(() => {
     if (!data || !settingsDrawerAccountId) return;
     const exists = data.accounts.some((a) => a.account.id === settingsDrawerAccountId);
@@ -131,14 +243,10 @@ export const App: React.FC = () => {
     showPrefsModal ||
     showDiscordModal ||
     showGuideModal ||
+    showCommandPalette ||
+    Boolean(inspectedCard) ||
     updateModalOpen ||
     updater.status === 'installing';
-
-  const openAccountLogin = (id: string) => {
-    setSettingsDrawerAccountId(null);
-    void window.kyaraDesktop.selectAccount(id);
-    void window.kyaraDesktop.updateAccount(id, { mode: 'hybrid' });
-  };
 
   const handleConnectFirstAccount = async () => {
     if (data.accounts.length > 0) {
@@ -176,11 +284,14 @@ export const App: React.FC = () => {
         activeCount={activeCount}
         isOnboarding={isFirstTimeOnboarding}
         discordEnabled={Boolean(data.config.discord?.enabled)}
+        soundEnabled={soundEnabled}
         updater={updater}
         onAddAccount={() => setShowAddModal(true)}
         onResumeAll={() => void window.kyaraDesktop.resumeAllAccounts()}
         onPauseAll={() => void window.kyaraDesktop.pauseAllAccounts()}
         onToggleMiniMode={() => void window.kyaraDesktop.setMiniMode(true)}
+        onToggleSound={toggleSound}
+        onOpenCommandPalette={() => setShowCommandPalette(true)}
         onOpenGuide={() => setShowGuideModal(true)}
         onOpenPreferences={() => setShowPrefsModal(true)}
         onClickUpdater={() => {
@@ -218,12 +329,15 @@ export const App: React.FC = () => {
           ) : (
             <SilentDashboard
               accounts={data.accounts}
+              activeTab={activeTab}
               selectedAccountId={selected?.account.id || null}
               settingsDrawerAccountId={settingsDrawerAccountId}
               modalOpen={anyModalOpen}
               sharedHub={data.sharedHub}
               autoTradeConfig={data.config.autoTrade}
               autoTradeStatus={data.autoTradeStatus}
+              onTabChange={setActiveTab}
+              onInspectCard={setInspectedCard}
               onSelectAccount={(id) => void window.kyaraDesktop.selectAccount(id)}
               onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
               onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
@@ -321,6 +435,22 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      <CardFoilModal
+        card={inspectedCard}
+        gallery={rareGallery}
+        onSelectCard={setInspectedCard}
+        onClose={() => setInspectedCard(null)}
+      />
+      <CommandPalette
+        open={showCommandPalette}
+        items={commandItems}
+        onClose={() => setShowCommandPalette(false)}
+      />
+      <DropToastHost
+        accounts={data.accounts}
+        soundEnabled={soundEnabled}
+        onInspectCard={setInspectedCard}
+      />
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Activity, BarChart3, Layers, LayoutDashboard } from 'lucide-react';
 import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogPayload, CockpitDrawerBounds, SharedHubStats } from '../shared/types';
 import { AccountCard } from './AccountCard';
@@ -10,18 +10,24 @@ import { ActivityPanel } from './ActivityPanel';
 import { EconomyPanel } from './EconomyPanel';
 import { TrophyShowcase } from './TrophyShowcase';
 import { NextRewardRadar } from './NextRewardRadar';
-import { CardFoilModal, type InspectableCard } from './CardFoilModal';
+import type { InspectableCard } from './CardFoilModal';
 import { useSlidingTabIndicator } from './useUiPolish';
 import type { AccountMode } from '../shared/types';
 
+export type SilentTab = 'accounts' | 'collections' | 'activity' | 'economy';
+const TAB_ORDER: SilentTab[] = ['accounts', 'collections', 'activity', 'economy'];
+
 interface Props {
   accounts: AccountSnapshot[];
+  activeTab: SilentTab;
   selectedAccountId: string | null;
   settingsDrawerAccountId: string | null;
   modalOpen: boolean;
   sharedHub?: SharedHubStats;
   autoTradeConfig?: AutoTradeConfig;
   autoTradeStatus?: AutoTradeStatus;
+  onTabChange: (tab: SilentTab) => void;
+  onInspectCard: (card: InspectableCard) => void;
   onSelectAccount: (id: string) => void;
   onChangeMode: (id: string, mode: AccountMode) => void;
   onPatchSettings: (id: string, patch: Record<string, any>) => void;
@@ -35,18 +41,18 @@ interface Props {
   onRunAutoTrades: () => void;
 }
 
-type SilentTab = 'accounts' | 'collections' | 'activity' | 'economy';
-const TAB_ORDER: SilentTab[] = ['accounts', 'collections', 'activity', 'economy'];
-
 /** Main Arrière-plan workspace with adaptive 1-account/multi-account tabs and docked CockpitDrawer. */
 export const SilentDashboard: React.FC<Props> = ({
   accounts,
+  activeTab,
   selectedAccountId,
   settingsDrawerAccountId,
   modalOpen,
   sharedHub,
   autoTradeConfig,
   autoTradeStatus,
+  onTabChange,
+  onInspectCard,
   onSelectAccount,
   onChangeMode,
   onPatchSettings,
@@ -59,8 +65,6 @@ export const SilentDashboard: React.FC<Props> = ({
   onUpdateAutoTrade,
   onRunAutoTrades
 }) => {
-  const [activeTab, setActiveTab] = useState<SilentTab>('accounts');
-  const [inspectedCard, setInspectedCard] = useState<InspectableCard | null>(null);
   const tabsNavRef = useSlidingTabIndicator(activeTab);
 
   const drawerAccount = useMemo(
@@ -81,7 +85,7 @@ export const SilentDashboard: React.FC<Props> = ({
     if (nextIdx < 0) return;
     e.preventDefault();
     const target = TAB_ORDER[nextIdx];
-    setActiveTab(target);
+    onTabChange(target);
     document.getElementById(`tab-${target}`)?.focus();
   };
 
@@ -104,7 +108,7 @@ export const SilentDashboard: React.FC<Props> = ({
               aria-controls="panel-accounts"
               tabIndex={activeTab === 'accounts' ? 0 : -1}
               className={`silent-tab ${activeTab === 'accounts' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('accounts')}
+              onClick={() => onTabChange('accounts')}
             >
               <LayoutDashboard size={14} aria-hidden="true" />
               <span>{isMulti ? `Mes comptes (${accounts.length})` : 'Mon compte'}</span>
@@ -118,7 +122,7 @@ export const SilentDashboard: React.FC<Props> = ({
               aria-controls="panel-collections"
               tabIndex={activeTab === 'collections' ? 0 : -1}
               className={`silent-tab ${activeTab === 'collections' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('collections')}
+              onClick={() => onTabChange('collections')}
             >
               <Layers size={14} aria-hidden="true" />
               <span>{isMulti ? 'Collections' : 'Ma collection'}</span>
@@ -132,7 +136,7 @@ export const SilentDashboard: React.FC<Props> = ({
               aria-controls="panel-activity"
               tabIndex={activeTab === 'activity' ? 0 : -1}
               className={`silent-tab ${activeTab === 'activity' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('activity')}
+              onClick={() => onTabChange('activity')}
             >
               <Activity size={14} aria-hidden="true" />
               <span>Drops &amp; Activité</span>
@@ -146,7 +150,7 @@ export const SilentDashboard: React.FC<Props> = ({
               aria-controls="panel-economy"
               tabIndex={activeTab === 'economy' ? 0 : -1}
               className={`silent-tab ${activeTab === 'economy' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('economy')}
+              onClick={() => onTabChange('economy')}
             >
               <BarChart3 size={14} aria-hidden="true" />
               <span>Économie</span>
@@ -174,20 +178,21 @@ export const SilentDashboard: React.FC<Props> = ({
               <MultiAccountSummary accounts={accounts} sharedHub={sharedHub} />
               <TrophyShowcase
                 accounts={accounts}
-                onInspectCard={setInspectedCard}
-                onOpenActivity={() => setActiveTab('activity')}
+                onInspectCard={onInspectCard}
+                onOpenActivity={() => onTabChange('activity')}
               />
               <NextRewardRadar
                 accounts={accounts}
                 onConnectAccount={onConnectAccount}
-                onOpenCollections={() => setActiveTab('collections')}
+                onOpenCollections={() => onTabChange('collections')}
               />
 
               <div className={`accounts-grid ${!isMulti ? 'accounts-grid--single' : ''}`}>
-                {accounts.map((snap) => (
+                {accounts.map((snap, idx) => (
                   <AccountCard
                     key={snap.account.id}
                     snap={snap}
+                    staggerIndex={idx}
                     isSelected={snap.account.id === selectedAccountId}
                     isSettingsOpen={snap.account.id === settingsDrawerAccountId}
                     onSelect={onSelectAccount}
@@ -210,17 +215,15 @@ export const SilentDashboard: React.FC<Props> = ({
               onLoadCatalog={onLoadCatalog}
               onUpdateAutoTrade={onUpdateAutoTrade}
               onRunAutoTrades={onRunAutoTrades}
-              onInspectCard={setInspectedCard}
+              onInspectCard={onInspectCard}
             />
           )}
 
-          {activeTab === 'activity' && <ActivityPanel accounts={accounts} onInspectCard={setInspectedCard} />}
+          {activeTab === 'activity' && <ActivityPanel accounts={accounts} onInspectCard={onInspectCard} />}
 
-          {activeTab === 'economy' && <EconomyPanel accounts={accounts} onInspectCard={setInspectedCard} />}
+          {activeTab === 'economy' && <EconomyPanel accounts={accounts} onInspectCard={onInspectCard} />}
         </div>
       </div>
-
-      <CardFoilModal card={inspectedCard} onClose={() => setInspectedCard(null)} />
 
       {drawerAccount && (
         <CockpitDrawer

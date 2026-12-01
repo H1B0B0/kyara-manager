@@ -49,6 +49,22 @@ export function openDesktopReleaseUrl(): void {
   }
 }
 
+const MonitorIcon: React.FC = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2" y="3" width="20" height="14" rx="2" />
+    <path d="M8 21h8" />
+    <path d="M12 17v4" />
+  </svg>
+);
+
+const DownloadIcon: React.FC = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);
+
 export const DesktopPromoBanner: React.FC = () => {
   const runtimeId = typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined;
   const [ready, setReady] = useState(false);
@@ -106,17 +122,17 @@ export const DesktopPromoBanner: React.FC = () => {
     return (
       <div className="desktop-promo-mini" role="region" aria-label="Kyara Manager Desktop">
         <span className="desktop-promo-mini__left">
-          <span className="desktop-promo-mini__seal" aria-hidden="true">キ</span>
-          <span><b>App Desktop</b> · Farm sans onglet &amp; multi-comptes</span>
+          <span className="desktop-promo-mini__icon"><MonitorIcon /></span>
+          <span className="desktop-promo-mini__label"><b>Kyara Desktop</b> · Farm sans onglet</span>
         </span>
-        <div style={{ display: 'flex', gap: 4 }}>
+        <span className="desktop-promo-mini__actions">
           <button type="button" className="btn btn--ghost btn--xs" onClick={openDesktopReleaseUrl}>
             Télécharger
           </button>
           <button type="button" className="btn btn--ghost btn--xs" onClick={() => setDismissedState(false)}>
-            Détails
+            Afficher
           </button>
-        </div>
+        </span>
       </div>
     );
   }
@@ -125,13 +141,11 @@ export const DesktopPromoBanner: React.FC = () => {
 
   return (
     <section className="desktop-promo-card" role="region" aria-label="Découvrir Kyara Manager Desktop">
-      <div className="desktop-promo-card__top">
-        <div className="desktop-promo-card__brand">
-          <span className="desktop-promo-card__seal" aria-hidden="true">キ</span>
-          <div className="desktop-promo-card__heading">
-            <span className="desktop-promo-card__eyebrow">App Desktop Native</span>
-            <h2 className="desktop-promo-card__title">Farm 24h/24 sans onglet Chrome ouvert</h2>
-          </div>
+      <div className="desktop-promo-card__head">
+        <div className="desktop-promo-card__identity">
+          <span className="desktop-promo-card__icon"><MonitorIcon /></span>
+          <span className="desktop-promo-card__name">Kyara Desktop</span>
+          <span className="desktop-promo-card__os">macOS · Win</span>
         </div>
         <button
           type="button"
@@ -143,15 +157,35 @@ export const DesktopPromoBanner: React.FC = () => {
         </button>
       </div>
 
-      <ul className="desktop-promo-card__perks">
-        <li className="desktop-promo-perk">Mode silencieux anti-veille</li>
-        <li className="desktop-promo-perk">Multi-comptes &amp; échanges auto</li>
-        <li className="desktop-promo-perk">Mini-widget &amp; Discord #drop</li>
-      </ul>
+      <div className="desktop-promo-card__copy">
+        <h2 className="desktop-promo-card__title">Laisse farmer en arrière-plan, Chrome fermé.</h2>
+        <p className="desktop-promo-card__desc">
+          Multi-comptes isolés, échanges auto entre tes comptes, stats 24h et alertes Discord #drop.
+        </p>
+      </div>
+
+      <div className="desktop-promo-preview" aria-hidden="true">
+        <div className="desktop-promo-preview__bar">
+          <span className="desktop-promo-preview__dots">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="desktop-promo-preview__caption">Mode silencieux · 0 onglet Chrome</span>
+        </div>
+        <div className="desktop-promo-preview__row">
+          <span className="desktop-promo-preview__accounts">
+            <span className="desktop-promo-chip"><i />Principal</span>
+            <span className="desktop-promo-chip"><i />Smurf</span>
+          </span>
+          <span className="desktop-promo-preview__meta">Anti-veille ON</span>
+        </div>
+      </div>
 
       <div className="desktop-promo-card__actions">
         <button type="button" className="desktop-promo-cta" onClick={openDesktopReleaseUrl}>
-          Télécharger ({platform})
+          <DownloadIcon />
+          <span>Télécharger ({platform})</span>
         </button>
         <button
           type="button"
@@ -159,7 +193,7 @@ export const DesktopPromoBanner: React.FC = () => {
           onClick={() => void handleExportConfig()}
           title="Copie tes réglages, cartes protégées et envies pour les coller dans Kyara Manager Desktop"
         >
-          {copied ? '✓ Config copiée !' : 'Exporter ma config'}
+          {copied ? '✓ Copiée' : 'Copier ma config'}
         </button>
       </div>
     </section>

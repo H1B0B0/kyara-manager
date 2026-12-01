@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
-  ChevronUp,
   ExternalLink,
   Flame,
   Gamepad2,
@@ -34,6 +33,7 @@ function pickAvatarGradient(label: string): string {
 
 interface AccountCardProps {
   snap: AccountSnapshot;
+  staggerIndex?: number;
   isSelected: boolean;
   isSettingsOpen: boolean;
   onSelect: (id: string) => void;
@@ -61,6 +61,7 @@ function buildActiveSummary(settings: Record<string, any>): string {
 /** Flat hairline-separated command sheet per account with clean typographic hierarchy. */
 export const AccountCard: React.FC<AccountCardProps> = ({
   snap,
+  staggerIndex = 0,
   isSelected,
   isSettingsOpen,
   onSelect,
@@ -127,7 +128,8 @@ export const AccountCard: React.FC<AccountCardProps> = ({
 
   return (
     <section
-      className={`acc-card ${isSelected && !needsInitialLogin ? 'is-selected' : ''} ${needsInitialLogin ? 'acc-card--needs-login' : ''}`}
+      className={`acc-card km-stagger-item ${isSelected && !needsInitialLogin ? 'is-selected' : ''} ${needsInitialLogin ? 'acc-card--needs-login' : ''}`}
+      style={{ '--stagger-i': staggerIndex } as React.CSSProperties}
       aria-label={`Compte ${account.name}`}
     >
       <div className={`acc-card__ribbon ${ribbonClass}`} aria-hidden="true" />
@@ -356,7 +358,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             onClick={toggleExpanded}
           >
             <span>Détails des modules, marché et collection</span>
-            {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+            <ChevronDown size={14} className={`acc-chevron ${expanded ? 'is-open' : ''}`} aria-hidden="true" />
           </button>
 
           {expanded && (

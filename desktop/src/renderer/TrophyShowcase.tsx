@@ -28,8 +28,11 @@ const TrophyCardButton: React.FC<{
     <button
       ref={tilt.ref}
       type="button"
-      className={`trophy-card km-foil-card ${isMythic ? 'pull-card--mythic' : 'pull-card--legendary km-foil-card--legendary'}`}
-      style={isMythic ? ({ '--shiny-delay': `${(index % 6) * 1.05}s` } as React.CSSProperties) : undefined}
+      className={`trophy-card km-stagger-item km-foil-card ${isMythic ? 'pull-card--mythic' : 'pull-card--legendary km-foil-card--legendary'}`}
+      style={{
+        '--stagger-i': index,
+        ...(isMythic ? { '--shiny-delay': `${(index % 6) * 1.05}s` } : {})
+      } as React.CSSProperties}
       onPointerMove={tilt.onPointerMove}
       onPointerLeave={tilt.onPointerLeave}
       onClick={() => onInspectCard(item)}

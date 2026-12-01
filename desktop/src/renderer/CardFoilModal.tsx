@@ -1,5 +1,5 @@
-import React from 'react';
-import { Sparkles, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import { useDialogA11y } from './useUiPolish';
 import { useFoilTilt } from './useGameFeel';
 
@@ -16,13 +16,73 @@ export interface InspectableCard {
 
 interface CardFoilModalProps {
   card: InspectableCard | null;
+  gallery?: InspectableCard[];
+  onSelectCard?: (card: InspectableCard) => void;
   onClose: () => void;
 }
 
-/** Dark-velvet Kyara-inspired 3D holographic foil card inspection lightbox. */
-export const CardFoilModal: React.FC<CardFoilModalProps> = ({ card, onClose }) => {
+function findGalleryIndex(gallery: InspectableCard[], card: InspectableCard | null): number {
+  if (!card || gallery.length === 0) return -1;
+  const exact = gallery.findIndex(
+    (item) =>
+      item.name === card.name &&
+      item.rarity === card.rarity &&
+      (item.accountName || '') === (card.accountName || '')
+  );
+  if (exact >= 0) return exact;
+  return gallery.findIndex((item) => item.name === card.name && item.rarity === card.rarity);
+}
+
+/** Floating frameless 3D holographic card inspection stage with keyboard gallery navigation. */
+export const CardFoilModal: React.FC<CardFoilModalProps> = ({
+  card,
+  gallery = [],
+  onSelectCard,
+  onClose
+}) => {
   const modalRef = useDialogA11y(onClose, Boolean(card));
-  const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 12, enabled: Boolean(card) });
+  const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 14, enabled: Boolean(card) });
+  const [sheenBurst, setSheenBurst] = useState(false);
+
+  const currentIdx = findGalleryIndex(gallery, card);
+  const hasGallery = gallery.length > 1 && currentIdx >= 0 && Boolean(onSelectCard);
+
+  const stepCard = (delta: -1 | 1) => {
+    if (!hasGallery || !onSelectCard) return;
+    const nextIdx = (currentIdx + delta + gallery.length) % gallery.length;
+    setSheenBurst(true);
+    onSelectCard(gallery[nextIdx]);
+  };
+
+  useEffect(() => {
+    if (!card) return;
+    setSheenBurst(true);
+  }, [card?.name, card?.rarity, card?.accountName]);
+
+  useEffect(() => {
+    if (!sheenBurst) return;
+    const t = window.setTimeout(() => setSheenBurst(false), 920);
+    return () => window.clearTimeout(t);
+  }, [sheenBurst]);
+
+  useEffect(() => {
+    if (!card || !hasGallery || !onSelectCard) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const nextIdx = (currentIdx - 1 + gallery.length) % gallery.length;
+        setSheenBurst(true);
+        onSelectCard(gallery[nextIdx]);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const nextIdx = (currentIdx + 1) % gallery.length;
+        setSheenBurst(true);
+        onSelectCard(gallery[nextIdx]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [card, currentIdx, gallery, hasGallery, onSelectCard]);
 
   if (!card) return null;
 
@@ -30,46 +90,80 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({ card, onClose }) =
 
   return (
     <div className="foil-backdrop modal-backdrop" onClick={onClose}>
+      <button
+        type="button"
+        className="foil-close-float"
+        onClick={onClose}
+        aria-label="Fermer l'aperçu de carte"
+      >
+        <X size={16} aria-hidden="true" />
+      </button>
+
       <div
         ref={modalRef}
-        className={`foil-modal modal-card ${isMythic ? 'foil-modal--mythic' : 'foil-modal--legendary'}`}
+        className={`foil-scene ${isMythic ? 'foil-scene--mythic' : 'foil-scene--legendary'}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="foil-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="foil-modal__top">
-          <span className={`shiny-pill ${isMythic ? 'shiny-pill--mythic' : 'shiny-pill--legendary'}`}>
-            <Sparkles size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
-            {isMythic ? 'MYTHIQUE' : 'LÉGENDAIRE'}
-          </span>
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost"
-            onClick={onClose}
-            aria-label="Fermer l'aperçu de carte"
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div
-          ref={tilt.ref}
-          className="foil-stage"
-          onPointerMove={tilt.onPointerMove}
-          onPointerLeave={tilt.onPointerLeave}
-        >
-          {card.image ? (
-            <img className="foil-stage__img" src={card.image} alt={card.name} />
-          ) : (
-            <div className="foil-stage__fallback">{card.rarity}</div>
+        <div className="foil-stage-wrap">
+          {hasGallery && (
+            <button
+              type="button"
+              className="foil-nav-btn"
+              onClick={() => stepCard(-1)}
+              aria-label="Carte précédente"
+            >
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
           )}
-          <div className="foil-stage__holo" aria-hidden="true" />
-          <div className="foil-stage__glare" aria-hidden="true" />
+
+          <div
+            ref={tilt.ref}
+            className={`foil-stage ${sheenBurst ? 'is-sheen-burst' : ''}`}
+            onPointerMove={tilt.onPointerMove}
+            onPointerLeave={tilt.onPointerLeave}
+            onClick={() => setSheenBurst(true)}
+            title="Cliquer pour déclencher le reflet"
+          >
+            {card.image ? (
+              <img className="foil-stage__img" src={card.image} alt={card.name} draggable={false} />
+            ) : (
+              <div className="foil-stage__fallback">{card.rarity}</div>
+            )}
+            <div className="foil-stage__holo" aria-hidden="true" />
+            <div className="foil-stage__sheen" aria-hidden="true" />
+            <div className="foil-stage__glare" aria-hidden="true" />
+          </div>
+
+          {hasGallery && (
+            <button
+              type="button"
+              className="foil-nav-btn"
+              onClick={() => stepCard(1)}
+              aria-label="Carte suivante"
+            >
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        <div className="foil-modal__info">
+        <div className="foil-caption">
+          <div className="foil-caption__badges">
+            <span className={`shiny-pill ${isMythic ? 'shiny-pill--mythic' : 'shiny-pill--legendary'}`}>
+              <Sparkles size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
+              {isMythic ? 'MYTHIQUE' : 'LÉGENDAIRE'}
+            </span>
+            {hasGallery && (
+              <span className="foil-caption__counter mono-num">
+                {currentIdx + 1} / {gallery.length}
+              </span>
+            )}
+          </div>
+
           <h3 id="foil-modal-title" className="foil-modal__name">{card.name}</h3>
+
           <div className="foil-modal__meta">
             {card.medianPrice ? (
               <b className="mono-num" style={{ color: 'var(--gold)' }}>{card.medianPrice.toLocaleString('fr-FR')} ◆</b>
@@ -78,6 +172,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({ card, onClose }) =
             {card.series && <span>{card.series}</span>}
             {card.accountName && <span className="owner-chip">{card.accountName}</span>}
           </div>
+
           {card.owners && card.owners.length > 0 && (
             <div className="foil-modal__meta" style={{ marginTop: 2 }}>
               {card.owners.map((o) => (
@@ -87,7 +182,12 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({ card, onClose }) =
               ))}
             </div>
           )}
-          <span className="foil-modal__hint">Déplace le curseur sur la carte pour admirer le reflet</span>
+
+          <span className="foil-modal__hint">
+            {hasGallery
+              ? 'Clic pour brillance · ← / → naviguer · Échap fermer'
+              : 'Déplace le curseur ou clique sur la carte · Échap fermer'}
+          </span>
         </div>
       </div>
     </div>

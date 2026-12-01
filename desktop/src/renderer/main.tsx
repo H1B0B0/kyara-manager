@@ -12,6 +12,7 @@ import './styles/foil-modal.css';
 import './styles/mini-companion.css';
 import './styles/economy.css';
 import './styles/spells.css';
+import './styles/desktop-polish.css';
 
 async function bootstrap(): Promise<void> {
   if (import.meta.env.DEV) {
