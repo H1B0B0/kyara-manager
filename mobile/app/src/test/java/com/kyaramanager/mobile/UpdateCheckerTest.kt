@@ -1,0 +1,43 @@
+package com.kyaramanager.mobile
+
+import com.kyaramanager.mobile.core.UpdateChecker
+import com.kyaramanager.mobile.core.UpdateHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpdateCheckerTest {
+    @Test
+    fun detectsNewerReleaseVersionAndApkAssetUrl() {
+        val fakeHttp = object : UpdateHttpClient {
+            override fun get(url: String): Pair<Int, String> = Pair(
+                200,
+                """
+                {
+                  "name": "Kyara Manager Mobile v1.2.0",
+                  "tag_name": "mobile-latest",
+                  "html_url": "https://github.com/H1B0B0/kyara-manager/releases/tag/mobile-latest",
+                  "assets": [
+                    {
+                      "name": "Kyara-Manager-Mobile-1.2.0.apk",
+                      "browser_download_url": "https://github.com/H1B0B0/kyara-manager/releases/download/mobile-latest/Kyara-Manager-Mobile-1.2.0.apk"
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        }
+
+        val checker = UpdateChecker("1.0.0", fakeHttp)
+        val info = checker.checkForUpdate()
+        assertTrue(info.hasUpdate)
+        assertEquals("1.2.0", info.latestVersion)
+        assertTrue(info.downloadUrl!!.endsWith(".apk"))
+
+        val upToDate = UpdateChecker("1.2.0", fakeHttp).checkForUpdate()
+        assertFalse(upToDate.hasUpdate)
+        assertEquals(0, UpdateChecker.compareSemver("1.2.0", "1.2.0"))
+        assertTrue(UpdateChecker.compareSemver("1.3.0", "1.2.9") > 0)
+    }
+}

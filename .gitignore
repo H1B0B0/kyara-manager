@@ -7,3 +7,10 @@ desktop/node_modules/
 desktop/dist/
 desktop/release/
 desktop/resources/extension/
+mobile/app/src/main/assets/extension/
+mobile/.gradle/
+mobile/build/
+mobile/app/build/
+mobile/local.properties
+*.keystore
+*.jks

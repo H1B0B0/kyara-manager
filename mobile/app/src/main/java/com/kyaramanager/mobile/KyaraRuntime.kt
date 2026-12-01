@@ -1,0 +1,323 @@
+package com.kyaramanager.mobile
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.webkit.CookieManager
+import com.kyaramanager.mobile.core.AccountMode
+import com.kyaramanager.mobile.core.AccountSnapshot
+import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.core.DiscordConfig
+import com.kyaramanager.mobile.core.DiscordDropNotifier
+import com.kyaramanager.mobile.core.ExtensionMigrationResult
+import com.kyaramanager.mobile.core.JournalEntry
+import com.kyaramanager.mobile.core.MobilePrefs
+import com.kyaramanager.mobile.core.PullEntry
+import com.kyaramanager.mobile.core.UpdateChecker
+import com.kyaramanager.mobile.core.UpdateInfo
+import com.kyaramanager.mobile.service.KyaraForegroundService
+import com.kyaramanager.mobile.service.KyaraNotificationHelper
+import com.kyaramanager.mobile.webview.AccountWebViewPool
+import com.kyaramanager.mobile.webview.BridgeWebViewHooks
+import com.kyaramanager.mobile.webview.ChromeBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class MobileTab {
+    DASHBOARD,
+    COCKPIT,
+    ACTIVITY,
+    KYARA_LIVE,
+    SETTINGS
+}
+
+data class MobileUiState(
+    val selectedAccountId: String = "acc-1",
+    val activeTab: MobileTab = MobileTab.DASHBOARD,
+    val snapshots: List<AccountSnapshot> = emptyList(),
+    val pulls: List<PullEntry> = emptyList(),
+    val journal: List<JournalEntry> = emptyList(),
+    val discordConfig: DiscordConfig = DiscordConfig(),
+    val prefs: MobilePrefs = MobilePrefs(),
+    val serviceRunning: Boolean = false,
+    val ignoringBatteryOptimizations: Boolean = true,
+    val multiProfileSupported: Boolean = true,
+    val updateInfo: UpdateInfo? = null,
+    val statusBanner: String? = null
+)
+
+class KyaraRuntime(private val appContext: Context) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    val store = AccountStore(appContext.filesDir)
+    val bridge = ChromeBridge(store)
+    val updateChecker = UpdateChecker(BuildConfig.VERSION_NAME)
+
+    val discordNotifier = DiscordDropNotifier(
+        store = store,
+        onLocalDropAlert = { pull ->
+            KyaraNotificationHelper.notifyRareDrop(appContext, pull)
+        }
+    )
+
+    val webViewPool = AccountWebViewPool(
+        appContext = appContext,
+        store = store,
+        bridge = bridge,
+        appVersion = BuildConfig.VERSION_NAME,
+        onMetaUpdated = { refreshState() }
+    )
+
+    private val _uiState = MutableStateFlow(MobileUiState())
+    val uiState: StateFlow<MobileUiState> = _uiState.asStateFlow()
+
+    init {
+        store.updatePrefs { it.copy(multiProfileSupported = webViewPool.isMultiProfileSupported) }
+        store.addStorageListener { accountId, area, changes ->
+            if (area == "local" && changes.containsKey("kmBestPulls")) {
+                val arr = changes["kmBestPulls"]?.second as? JSONArray
+                scope.launch { discordNotifier.handleBestPullsChange(accountId, arr) }
+            }
+            refreshState()
+        }
+
+        bridge.attachHooks(object : BridgeWebViewHooks {
+            override fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean =
+                webViewPool.deliverMessage(accountId, role, reqId, messageJson)
+
+            override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) =
+                webViewPool.ensureGamesView(accountId, onReady)
+
+            override fun closeGamesView(accountId: String) =
+                webViewPool.closeGamesView(accountId)
+
+            override fun broadcastStorageChanged(accountId: String, area: String, changesJson: String) =
+                webViewPool.broadcastStorageChanged(accountId, area, changesJson)
+
+            override fun openKyaraUrl(accountId: String, url: String?) {
+                selectAccount(accountId)
+                if (!url.isNullOrBlank()) webViewPool.loadUrl(accountId, url)
+                setActiveTab(MobileTab.KYARA_LIVE)
+            }
+
+            override fun openExternalUrl(url: String) {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    appContext.startActivity(intent)
+                }
+            }
+
+            override fun openCockpitTab(accountId: String) {
+                selectAccount(accountId)
+                setActiveTab(MobileTab.COCKPIT)
+            }
+
+            override fun notifyUser(title: String, message: String) {
+                KyaraNotificationHelper.notifyGeneric(appContext, title, message)
+            }
+
+            override fun onStateDirty() {
+                refreshState()
+            }
+        })
+
+        refreshState()
+        if (store.getPrefs().backgroundServiceEnabled) {
+            KyaraForegroundService.start(appContext)
+        }
+        if (store.getPrefs().autoCheckUpdates) {
+            checkForUpdates(silent = true)
+        }
+    }
+
+    fun setActiveTab(tab: MobileTab) {
+        val currentAcc = store.getPrefs().selectedAccountId
+        webViewPool.setVisibleAccount(currentAcc, liveInteractive = tab == MobileTab.KYARA_LIVE)
+        _uiState.value = _uiState.value.copy(activeTab = tab)
+    }
+
+    fun selectAccount(accountId: String) {
+        if (store.getAccount(accountId) == null) return
+        store.updatePrefs { it.copy(selectedAccountId = accountId) }
+        val isLive = _uiState.value.activeTab == MobileTab.KYARA_LIVE
+        webViewPool.setVisibleAccount(accountId, liveInteractive = isLive)
+        refreshState()
+    }
+
+    fun addAccount(name: String, mode: AccountMode = AccountMode.SILENT) {
+        val created = store.createAccount(name, mode)
+        webViewPool.setVisibleAccount(created.id, liveInteractive = false)
+        refreshState()
+    }
+
+    fun renameAccount(accountId: String, newName: String) {
+        store.updateAccount(accountId, name = newName)
+        refreshState()
+    }
+
+    fun updateAccountMode(accountId: String, mode: AccountMode) {
+        store.updateAccount(accountId, mode = mode)
+        if (mode == AccountMode.MANUAL) {
+            setAccountMasterEnabled(accountId, false)
+        } else {
+            refreshState()
+        }
+    }
+
+    fun deleteAccount(accountId: String) {
+        if (store.deleteAccount(accountId)) {
+            webViewPool.destroyAccount(accountId)
+            refreshState()
+        }
+    }
+
+    fun resetAccountSession(accountId: String) {
+        mainHandler.post {
+            CookieManager.getInstance().flush()
+            webViewPool.loadUrl(accountId, AccountWebViewPool.KYARA_HOME_URL)
+        }
+        setActiveTab(MobileTab.KYARA_LIVE)
+    }
+
+    fun setAccountMasterEnabled(accountId: String, enabled: Boolean) {
+        val existing = store.storageGet(accountId, "local", "settings").optJSONObject("settings") ?: JSONObject()
+        val updated = JSONObject(existing.toString()).put("masterEnabled", enabled)
+        store.storageSet(accountId, "local", JSONObject().put("settings", updated))
+        if (enabled && !store.getPrefs().backgroundServiceEnabled) {
+            updatePrefs { it.copy(backgroundServiceEnabled = true) }
+            KyaraForegroundService.start(appContext)
+        }
+        refreshState()
+    }
+
+    fun pauseAllPilots() {
+        for (acc in store.getAccounts()) {
+            setAccountMasterEnabled(acc.id, false)
+        }
+    }
+
+    fun enablePrimaryPilot() {
+        val first = store.getAccounts().firstOrNull() ?: return
+        setAccountMasterEnabled(first.id, true)
+    }
+
+    fun syncAccount(accountId: String) {
+        bridge.sendToAccountRole(accountId, "kyara", JSONObject().put("type", "km:cmd:sync"), 60_000L)
+            .exceptionally { null }
+    }
+
+    fun syncAllAccounts() {
+        for (acc in store.getAccounts()) {
+            syncAccount(acc.id)
+        }
+    }
+
+    fun updatePrefs(transform: (MobilePrefs) -> MobilePrefs) {
+        val updated = store.updatePrefs(transform)
+        if (updated.backgroundServiceEnabled && !_uiState.value.serviceRunning) {
+            KyaraForegroundService.start(appContext)
+        } else if (!updated.backgroundServiceEnabled && _uiState.value.serviceRunning) {
+            KyaraForegroundService.stop(appContext)
+        }
+        refreshState()
+    }
+
+    fun saveDiscordConfig(cfg: DiscordConfig) {
+        store.updateDiscordConfig(cfg)
+        refreshState()
+    }
+
+    fun sendDiscordTest(cfg: DiscordConfig, onResult: (Boolean, String) -> Unit) {
+        scope.launch {
+            val (ok, msg) = discordNotifier.sendTestDrop(cfg)
+            mainHandler.post { onResult(ok, msg) }
+        }
+    }
+
+    fun importExtensionJson(accountId: String, rawJson: String): ExtensionMigrationResult {
+        val res = store.importExtensionMigration(accountId, rawJson)
+        refreshState()
+        return res
+    }
+
+    fun exportExtensionJson(accountId: String): String = store.exportAccountMigrationJson(accountId)
+
+    fun checkForUpdates(silent: Boolean = false) {
+        scope.launch {
+            val info = updateChecker.checkForUpdate()
+            mainHandler.post {
+                val msg = when {
+                    info.hasUpdate -> "Nouvelle version disponible : v${info.latestVersion}"
+                    !silent -> "Kyara Manager Mobile est à jour (v${BuildConfig.VERSION_NAME})."
+                    else -> _uiState.value.statusBanner
+                }
+                _uiState.value = _uiState.value.copy(updateInfo = info, statusBanner = msg)
+            }
+        }
+    }
+
+    fun clearStatusBanner() {
+        _uiState.value = _uiState.value.copy(statusBanner = null)
+    }
+
+    fun onServiceRunningChanged(running: Boolean) {
+        _uiState.value = _uiState.value.copy(serviceRunning = running)
+    }
+
+    fun refreshState() {
+        val prefs = store.getPrefs()
+        val accounts = store.getAccounts()
+        val snapshots = accounts.map { acc ->
+            val stats = store.readSummaryStats(acc.id)
+            val meta = webViewPool.getMeta(acc.id)
+            val needsLogin = !stats.authenticated || stats.isGuest || Regex("/(login|connexion|auth)\\b", RegexOption.IGNORE_CASE).containsMatchIn(meta.url)
+            AccountSnapshot(
+                account = acc,
+                stats = stats,
+                url = meta.url,
+                loading = meta.loading,
+                lastError = meta.lastError,
+                needsLogin = needsLogin,
+                activeLoops = if (bridge.isGamesRunActive(acc.id)) 1 else 0
+            )
+        }
+        val pulls = accounts.flatMap { acc -> store.readPulls(acc.id, acc.name) }
+            .sortedByDescending { it.pulledAt }
+        val journal = accounts.flatMap { acc -> store.readJournal(acc.id, acc.name) }
+            .sortedByDescending { it.at }
+            .take(150)
+
+        _uiState.value = _uiState.value.copy(
+            selectedAccountId = prefs.selectedAccountId,
+            snapshots = snapshots,
+            pulls = pulls,
+            journal = journal,
+            discordConfig = store.getDiscordConfig(),
+            prefs = prefs,
+            ignoringBatteryOptimizations = KyaraNotificationHelper.isIgnoringBatteryOptimizations(appContext),
+            multiProfileSupported = webViewPool.isMultiProfileSupported
+        )
+    }
+}
+
+class KyaraApp : Application() {
+    lateinit var runtime: KyaraRuntime
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        runtime = KyaraRuntime(applicationContext)
+    }
+}

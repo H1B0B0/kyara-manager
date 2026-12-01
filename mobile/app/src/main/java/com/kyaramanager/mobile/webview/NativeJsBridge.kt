@@ -1,0 +1,97 @@
+package com.kyaramanager.mobile.webview
+
+import android.webkit.JavascriptInterface
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Executor
+
+class NativeJsBridge(
+    private val accountId: String,
+    private val bridge: ChromeBridge,
+    private val ioExecutor: Executor,
+    private val dispatchCallbackJs: (accountId: String, js: String) -> Unit
+) {
+    @JavascriptInterface
+    fun storageGet(reqId: String, area: String, keysJson: String) {
+        ioExecutor.execute {
+            try {
+                val keysSpec: Any? = when {
+                    keysJson.isBlank() || keysJson == "null" -> null
+                    keysJson.startsWith("[") -> JSONArray(keysJson)
+                    keysJson.startsWith("{") -> JSONObject(keysJson)
+                    keysJson.startsWith("\"") -> JSONArray("[$keysJson]").getString(0)
+                    else -> keysJson
+                }
+                val res = bridge.handleStorageGet(accountId, area, keysSpec)
+                deliverNativeCallback(reqId, res.toString(), null)
+            } catch (e: Exception) {
+                deliverNativeCallback(reqId, "{}", e.message)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun storageSet(reqId: String, area: String, itemsJson: String) {
+        ioExecutor.execute {
+            try {
+                bridge.handleStorageSet(accountId, area, JSONObject(itemsJson))
+                deliverNativeCallback(reqId, "{}", null)
+            } catch (e: Exception) {
+                deliverNativeCallback(reqId, "{}", e.message)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun storageRemove(reqId: String, area: String, keysJson: String) {
+        ioExecutor.execute {
+            try {
+                val keysSpec: Any? = when {
+                    keysJson.startsWith("[") -> JSONArray(keysJson)
+                    keysJson.startsWith("\"") -> JSONArray("[$keysJson]").getString(0)
+                    else -> keysJson
+                }
+                bridge.handleStorageRemove(accountId, area, keysSpec)
+                deliverNativeCallback(reqId, "{}", null)
+            } catch (e: Exception) {
+                deliverNativeCallback(reqId, "{}", e.message)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun runtimeSendMessage(reqId: String, messageJson: String) {
+        ioExecutor.execute {
+            try {
+                val msg = JSONObject(messageJson)
+                bridge.handleRuntimeMessage(accountId, msg).whenComplete { res, err ->
+                    if (err != null) {
+                        deliverNativeCallback(reqId, null, err.message ?: "runtime_error")
+                    } else {
+                        deliverNativeCallback(reqId, res ?: "", null)
+                    }
+                }
+            } catch (e: Exception) {
+                deliverNativeCallback(reqId, null, e.message ?: "invalid_message")
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun runtimeReply(reqId: String, responseJson: String, errorMsg: String) {
+        bridge.resolveReply(reqId, responseJson.takeIf { it.isNotBlank() }, errorMsg.takeIf { it.isNotBlank() })
+    }
+
+    @JavascriptInterface
+    fun tabsCreate(url: String) {
+        bridge.handleTabsCreate(accountId, url)
+    }
+
+    private fun deliverNativeCallback(reqId: String, resultJson: String?, error: String?) {
+        val js = "window.__kmNativeCallback && window.__kmNativeCallback(" +
+            "${JSONObject.quote(reqId)}, " +
+            "${if (resultJson != null) JSONObject.quote(resultJson) else "null"}, " +
+            "${if (error != null) JSONObject.quote(error) else "null"});"
+        dispatchCallbackJs(accountId, js)
+    }
+}

@@ -1,0 +1,295 @@
+package com.kyaramanager.mobile.webview
+
+import com.kyaramanager.mobile.core.AccountMode
+import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.core.StorageChangesMap
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+interface BridgeWebViewHooks {
+    fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean
+    fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit)
+    fun closeGamesView(accountId: String)
+    fun broadcastStorageChanged(accountId: String, area: String, changesJson: String)
+    fun openKyaraUrl(accountId: String, url: String?)
+    fun openExternalUrl(url: String)
+    fun openCockpitTab(accountId: String)
+    fun notifyUser(title: String, message: String)
+    fun onStateDirty()
+}
+
+class ChromeBridge(
+    private val store: AccountStore,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() }
+) {
+    private val pendingRpcs = ConcurrentHashMap<String, CompletableFuture<String?>>()
+    private val lastCycleSentAt = ConcurrentHashMap<String, Long>()
+    private val lastGamesSentAt = ConcurrentHashMap<String, Long>()
+    private val gamesActiveCounts = ConcurrentHashMap<String, Int>()
+    private val timeoutExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "km-rpc-timeout").apply { isDaemon = true }
+    }
+
+    @Volatile
+    private var hooks: BridgeWebViewHooks? = null
+    private var unsubscribeStorage: (() -> Unit)? = null
+
+    fun attachHooks(bridgeHooks: BridgeWebViewHooks) {
+        hooks = bridgeHooks
+        unsubscribeStorage?.invoke()
+        unsubscribeStorage = store.addStorageListener { accountId, area, changes ->
+            val changesJson = changesToJsonString(changes)
+            bridgeHooks.broadcastStorageChanged(accountId, area, changesJson)
+            if (changes.containsKey("settings")) {
+                val settingsObj = changes["settings"]?.second as? JSONObject
+                if (settingsObj != null) {
+                    val master = settingsObj.optBoolean("masterEnabled", false)
+                    val gamesEnabled = settingsObj.optBoolean("autoGamesEnabled", true)
+                    val dedicated = settingsObj.optBoolean("autoGamesDedicatedTab", true)
+                    if ((!master || !gamesEnabled || !dedicated) && !isGamesRunActive(accountId)) {
+                        bridgeHooks.closeGamesView(accountId)
+                    }
+                }
+            }
+            bridgeHooks.onStateDirty()
+        }
+    }
+
+    fun isGamesRunActive(accountId: String): Boolean = (gamesActiveCounts[accountId] ?: 0) > 0
+
+    fun activeGamesAccountCount(): Int = gamesActiveCounts.values.count { it > 0 }
+
+    fun handleStorageGet(accountId: String, area: String, keysSpec: Any?): JSONObject =
+        store.storageGet(accountId, area, keysSpec)
+
+    fun handleStorageSet(accountId: String, area: String, items: JSONObject) {
+        store.storageSet(accountId, area, items)
+    }
+
+    fun handleStorageRemove(accountId: String, area: String, keysSpec: Any?) {
+        store.storageRemove(accountId, area, keysSpec)
+    }
+
+    fun resolveReply(reqId: String, responseJson: String?, error: String?) {
+        val future = pendingRpcs.remove(reqId) ?: return
+        if (!error.isNullOrBlank()) {
+            future.completeExceptionally(IllegalStateException(error))
+        } else {
+            future.complete(responseJson)
+        }
+    }
+
+    fun sendToAccountRole(
+        accountId: String,
+        role: String,
+        message: JSONObject,
+        timeoutMs: Long = 120_000L
+    ): CompletableFuture<String?> {
+        val h = hooks ?: return CompletableFuture.failedFuture(IllegalStateException("Pont WebView non attaché."))
+        val reqId = UUID.randomUUID().toString()
+        val future = CompletableFuture<String?>()
+        pendingRpcs[reqId] = future
+
+        val timeoutTask = timeoutExecutor.schedule({
+            if (pendingRpcs.remove(reqId, future)) {
+                future.completeExceptionally(IllegalStateException("Délai dépassé sur la commande Kyara."))
+            }
+        }, timeoutMs, TimeUnit.MILLISECONDS)
+
+        future.whenComplete { _, _ -> timeoutTask.cancel(false) }
+
+        val delivered = h.deliverMessageToAccount(accountId, role, reqId, message.toString())
+        if (!delivered) {
+            pendingRpcs.remove(reqId)
+            timeoutTask.cancel(false)
+            future.completeExceptionally(IllegalStateException("Vue $role indisponible pour ce compte."))
+        }
+        return future
+    }
+
+    fun runDedicatedGamesFarm(accountId: String, message: JSONObject): CompletableFuture<String?> {
+        val h = hooks ?: return CompletableFuture.failedFuture(IllegalStateException("Pont WebView non attaché."))
+        val result = CompletableFuture<String?>()
+        gamesActiveCounts.merge(accountId, 1, Int::plus)
+        h.onStateDirty()
+
+        h.ensureGamesView(accountId) { ready ->
+            if (!ready) {
+                finishGamesRun(accountId)
+                result.completeExceptionally(IllegalStateException("Impossible d'ouvrir la vue Mini-Jeux."))
+                return@ensureGamesView
+            }
+            sendToAccountRole(accountId, "games", message, 240_000L).whenComplete { resStr, err ->
+                lastGamesSentAt[accountId] = nowProvider()
+                val resJson = try {
+                    if (!resStr.isNullOrBlank()) JSONObject(resStr) else null
+                } catch (_: Exception) {
+                    null
+                }
+                val arcade = resJson?.optJSONObject("arcade")
+                val blocked = resJson?.optBoolean("blocked", false) ?: false
+                if ((isArcadeDoneOrBlocked(arcade) || blocked) && (gamesActiveCounts[accountId] ?: 0) <= 1) {
+                    h.closeGamesView(accountId)
+                }
+                finishGamesRun(accountId)
+                if (err != null) result.completeExceptionally(err) else result.complete(resStr)
+            }
+        }
+        return result
+    }
+
+    private fun finishGamesRun(accountId: String) {
+        gamesActiveCounts.compute(accountId) { _, cur ->
+            val next = (cur ?: 1) - 1
+            if (next <= 0) null else next
+        }
+        hooks?.onStateDirty()
+    }
+
+    fun handleRuntimeMessage(accountId: String, message: JSONObject): CompletableFuture<String?> {
+        val h = hooks ?: return CompletableFuture.completedFuture("""{"ok":false}""")
+        val type = message.optString("type")
+        return when (type) {
+            "km:notify" -> {
+                h.notifyUser(
+                    message.optString("title", "Kyara Manager"),
+                    message.optString("message", "")
+                )
+                CompletableFuture.completedFuture("""{"ok":true}""")
+            }
+            "km:open-kyara-tab" -> {
+                h.openKyaraUrl(accountId, message.optString("url").takeIf { it.isNotBlank() })
+                CompletableFuture.completedFuture("""{"ok":true}""")
+            }
+            "km:open-cockpit" -> {
+                h.openCockpitTab(accountId)
+                CompletableFuture.completedFuture("""{"ok":true}""")
+            }
+            "km:cmd:run-games-farm" -> {
+                val settings = store.storageGet(accountId, "local", "settings").optJSONObject("settings")
+                val useDedicated = settings?.optBoolean("autoGamesDedicatedTab", true) ?: true
+                if (!useDedicated) {
+                    sendToAccountRole(accountId, "kyara", message, 240_000L)
+                } else {
+                    runDedicatedGamesFarm(accountId, message)
+                }
+            }
+            "km:cmd:close-games-tab" -> {
+                h.closeGamesView(accountId)
+                CompletableFuture.completedFuture("""{"ok":true}""")
+            }
+            "km:update-check", "km:update-dismiss", "km:update-open-store" -> {
+                CompletableFuture.completedFuture("""{"ok":true}""")
+            }
+            else -> sendToAccountRole(accountId, "kyara", message, 120_000L)
+        }
+    }
+
+    fun handleTabsCreate(accountId: String, url: String?): JSONObject {
+        val h = hooks
+        if (url.isNullOrBlank() || h == null) return JSONObject().put("ok", false)
+        if (url.startsWith("https://kyara.games/")) {
+            h.openKyaraUrl(accountId, url)
+        } else {
+            h.openExternalUrl(url)
+        }
+        return JSONObject().put("ok", true)
+    }
+
+    fun tickScheduler() {
+        val prefs = store.getPrefs()
+        val accounts = store.getAccounts()
+        val active = accounts.filter { acc ->
+            if (acc.mode == AccountMode.MANUAL) return@filter false
+            val settings = store.storageGet(acc.id, "local", "settings").optJSONObject("settings")
+            settings?.optBoolean("masterEnabled", false) == true
+        }
+        val now = nowProvider()
+        val minIntervalSec = if (prefs.batteryEcoMode) 60L else 20L
+
+        for (i in active.indices) {
+            val acc = active[i]
+            val stored = store.storageGet(acc.id, "local", listOf("settings", "kmDashboard"))
+            val settings = stored.optJSONObject("settings")
+            val dashboard = stored.optJSONObject("kmDashboard")
+            val loopSec = settings?.optLong("loopIntervalSec", 45L) ?: 45L
+            val cycleIntervalMs = max(minIntervalSec, loopSec) * 1000L
+            val stagger = computeStaggerOffsetMs(i, active.size, minOf(cycleIntervalMs, 15_000L))
+            val lastCycle = lastCycleSentAt[acc.id] ?: 0L
+            if (now - lastCycle >= cycleIntervalMs + stagger) {
+                lastCycleSentAt[acc.id] = now
+                sendToAccountRole(acc.id, "kyara", JSONObject().put("type", "km:alarm-tick"), 90_000L)
+                    .exceptionally { null }
+            }
+
+            val gamesEnabled = (settings?.optBoolean("autoGamesEnabled", true) ?: true) &&
+                (settings?.optBoolean("autoGamesDedicatedTab", true) ?: true)
+            val arcade = dashboard?.optJSONObject("arcade")
+            if (!gamesEnabled || isArcadeDoneOrBlocked(arcade)) {
+                if (!isGamesRunActive(acc.id)) hooks?.closeGamesView(acc.id)
+                continue
+            }
+            val gamesCooldown = if (prefs.batteryEcoMode) 5 * 60_000L else GAMES_COOLDOWN_MS
+            val lastGames = lastGamesSentAt[acc.id] ?: 0L
+            val gamesStagger = computeStaggerOffsetMs(i, active.size, 30_000L)
+            if (!isGamesRunActive(acc.id) && now - lastGames >= gamesCooldown + gamesStagger) {
+                lastGamesSentAt[acc.id] = now
+                runDedicatedGamesFarm(
+                    acc.id,
+                    JSONObject().put("type", "km:cmd:run-games-farm").put("manual", false)
+                ).exceptionally { null }
+            }
+        }
+    }
+
+    fun dispose() {
+        unsubscribeStorage?.invoke()
+        unsubscribeStorage = null
+        for ((_, future) in pendingRpcs) {
+            future.completeExceptionally(IllegalStateException("Application fermée."))
+        }
+        pendingRpcs.clear()
+        timeoutExecutor.shutdownNow()
+    }
+
+    companion object {
+        const val GAMES_COOLDOWN_MS = 3 * 60 * 1000L
+
+        fun isArcadeDoneOrBlocked(arcade: JSONObject?): Boolean {
+            if (arcade == null) return false
+            if (arcade.optBoolean("discordBlocked", false) ||
+                arcade.optBoolean("limitReached", false) ||
+                arcade.optBoolean("dailyLimitReached", false)
+            ) return true
+            val dayCap = arcade.optInt("dayCap", 60)
+            val weekCap = arcade.optInt("weekCap", 300)
+            val today = arcade.optInt("today", 0)
+            val week = arcade.optInt("week", 0)
+            return (dayCap > 0 && today >= dayCap) || (weekCap > 0 && week >= weekCap)
+        }
+
+        fun computeStaggerOffsetMs(accountIndex: Int, totalActive: Int, intervalMs: Long): Long {
+            if (totalActive <= 1 || accountIndex <= 0) return 0L
+            val ratio = (accountIndex % totalActive).toDouble() / totalActive.toDouble()
+            return (ratio * intervalMs).roundToInt().toLong()
+        }
+
+        fun changesToJsonString(changes: StorageChangesMap): String {
+            val root = JSONObject()
+            for ((k, pair) in changes) {
+                val entry = JSONObject()
+                if (pair.first != null) entry.put("oldValue", pair.first)
+                if (pair.second != null) entry.put("newValue", pair.second)
+                root.put(k, entry)
+            }
+            return root.toString()
+        }
+    }
+}
