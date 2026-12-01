@@ -104,12 +104,15 @@ class ChromeBridge(
             }
         }, timeoutMs, TimeUnit.MILLISECONDS)
 
-        future.whenComplete { _, _ -> timeoutTask.cancel(false) }
+        if (role == "kyara") h.setCycleWake(accountId, true)
+        future.whenComplete { _, _ ->
+            timeoutTask.cancel(false)
+            if (role == "kyara") h.setCycleWake(accountId, false)
+        }
 
         val delivered = h.deliverMessageToAccount(accountId, role, reqId, message.toString())
         if (!delivered) {
             pendingRpcs.remove(reqId)
-            timeoutTask.cancel(false)
             future.completeExceptionally(IllegalStateException("Vue $role indisponible pour ce compte."))
         }
         return future
@@ -233,9 +236,7 @@ class ChromeBridge(
             if (now - lastCycle >= cycleIntervalMs + stagger) {
                 lastCycleSentAt[acc.id] = now
                 dispatchedAny = true
-                hooks?.setCycleWake(acc.id, true)
                 sendToAccountRole(acc.id, "kyara", JSONObject().put("type", "km:alarm-tick"), 90_000L)
-                    .whenComplete { _, _ -> hooks?.setCycleWake(acc.id, false) }
                     .exceptionally { null }
             }
 

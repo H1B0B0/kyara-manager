@@ -379,6 +379,7 @@ export class DiscordDropNotifier {
     // Filter and reserve semantic drop records synchronously before async image/webhook I/O.
     const toDispatch: any[] = [];
     for (const p of unseen) {
+      if (p?.isManual) continue;
       const rarity = String(p.rarity || 'C').toUpperCase();
       if (!cfg.rarities.includes(rarity)) continue;
       if (cfg.onlyNewCards && !p.isNew) continue;

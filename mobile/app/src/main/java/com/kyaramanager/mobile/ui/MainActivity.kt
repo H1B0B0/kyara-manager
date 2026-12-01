@@ -10,9 +10,12 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -149,6 +152,13 @@ private fun KyaraMobileRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val density = LocalDensity.current
 
+    val qrLauncher = rememberLauncherForActivityResult(ScanContract()) { scanResult ->
+        val contents = scanResult?.contents
+        if (!contents.isNullOrBlank()) {
+            runtime.importTransferCode(contents)
+        }
+    }
+
     LaunchedEffect(state.statusBanner) {
         val msg = state.statusBanner
         if (!msg.isNullOrBlank()) {
@@ -246,6 +256,16 @@ private fun KyaraMobileRoot(
                         onRequestBatteryExemption = onRequestBatteryExemption,
                         onSaveDiscord = { runtime.saveDiscordConfig(it) },
                         onTestDiscord = { cfg, cb -> runtime.sendDiscordTest(cfg, cb) },
+                        onScanTransferQr = {
+                            val opts = ScanOptions().apply {
+                                setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                setPrompt("Scanne le QR code dans Kyara Desktop → Réglages")
+                                setBeepEnabled(false)
+                                setOrientationLocked(true)
+                            }
+                            qrLauncher.launch(opts)
+                        },
+                        onImportTransferCode = { code -> runtime.importTransferCode(code) },
                         onImportJson = { raw -> runtime.importExtensionJson(state.selectedAccountId, raw) },
                         onExportJson = { runtime.exportExtensionJson(state.selectedAccountId) },
                         onCheckUpdates = { runtime.checkForUpdates(silent = false) },

@@ -11,6 +11,7 @@ import { DiscordDropNotifier } from './discord-webhook';
 import { AutoTraderService } from './auto-trader';
 import { DesktopUpdater } from './updater';
 import { parseExtensionMigrationJson } from './migration';
+import { buildMobileTransferQr } from './mobile-transfer';
 import type { AccountMode, AccountSnapshot, CatalogPayload, CockpitDrawerBounds, DesktopStatePayload, ViewportBounds } from '../shared/types';
 
 protocol.registerSchemesAsPrivileged([
@@ -349,6 +350,9 @@ async function boot(): Promise<void> {
   });
   ipcMain.handle('km:desktop:test-discord', (_e, patch) => discordNotifier.sendTestDrop(patch));
   ipcMain.handle('km:desktop:set-mini-mode', (_e, p) => applyMiniMode(Boolean(p?.enabled)));
+  ipcMain.handle('km:desktop:build-mobile-transfer-qr', (_e, p) =>
+    buildMobileTransferQr(store, { includeDiscord: p?.includeDiscord !== false })
+  );
   ipcMain.handle('km:desktop:import-extension-config', (_e, p) => {
     const targetId = String(p?.accountId || store.getConfig().selectedAccountId || '');
     const acc = store.getAccount(targetId);

@@ -5,6 +5,7 @@ import type {
   CockpitDrawerBounds,
   DesktopStatePayload,
   DiscordConfig,
+  MobileTransferQrPayload,
   UpdaterStatus,
   ViewportBounds
 } from '../shared/types';
@@ -13,6 +14,7 @@ import { HybridViewport } from './HybridViewport';
 import { extractAccountMetrics } from './dashboard-metrics';
 import { UpdateOverlay } from './UpdateOverlay';
 import { DiscordModal } from './DiscordModal';
+import { MobileTransferModal } from './MobileTransferModal';
 import { QuickGuideModal } from './QuickGuideModal';
 import { Topbar } from './Topbar';
 import { AccountsSidebar } from './AccountsSidebar';
@@ -52,6 +54,7 @@ declare global {
       testDiscordWebhook: (config?: Partial<DiscordConfig>) => Promise<{ ok: boolean; message: string }>;
       setMiniMode: (enabled: boolean) => Promise<boolean>;
       importExtensionConfig: (accountId: string, rawJson: string) => Promise<{ ok: boolean; message: string }>;
+      buildMobileTransferQr: (opts?: { includeDiscord?: boolean }) => Promise<MobileTransferQrPayload>;
       onStateChanged: (cb: (payload: DesktopStatePayload) => void) => () => void;
       onUpdaterChanged: (cb: (status: UpdaterStatus) => void) => () => void;
     };
@@ -66,6 +69,7 @@ export const App: React.FC = () => {
   const [deletingAcc, setDeletingAcc] = useState<{ id: string; name: string } | null>(null);
   const [showPrefsModal, setShowPrefsModal] = useState(false);
   const [showDiscordModal, setShowDiscordModal] = useState(false);
+  const [showMobileTransferModal, setShowMobileTransferModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
@@ -403,6 +407,10 @@ export const App: React.FC = () => {
             setShowPrefsModal(false);
             setShowDiscordModal(true);
           }}
+          onOpenMobileTransfer={() => {
+            setShowPrefsModal(false);
+            setShowMobileTransferModal(true);
+          }}
           onCheckUpdates={() => {
             setShowPrefsModal(false);
             setDismissedVersion(null);
@@ -419,6 +427,12 @@ export const App: React.FC = () => {
           onSave={(discord) => void window.kyaraDesktop.updateConfig({ discord })}
           onTest={(discord) => window.kyaraDesktop.testDiscordWebhook(discord)}
           onClose={() => setShowDiscordModal(false)}
+        />
+      )}
+      {showMobileTransferModal && (
+        <MobileTransferModal
+          onBuildQr={(opts) => window.kyaraDesktop.buildMobileTransferQr(opts)}
+          onClose={() => setShowMobileTransferModal(false)}
         />
       )}
       {(updateModalOpen || updater.status === 'installing') && (

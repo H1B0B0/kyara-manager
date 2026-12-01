@@ -72,7 +72,7 @@ function initKyaraManager(): void {
     if (cards.length > 0 && !state.isLiveOpening) {
       state.lastManualPullAt = Date.now();
       void resolvePackDisplayName(packId, detail)
-        .then((packName) => recordBestPulls(cards, packName, { pullId: pullId || undefined, packId }))
+        .then((packName) => recordBestPulls(cards, packName, { pullId: pullId || undefined, packId, isManual: true }))
         .catch(() => {});
     }
   };

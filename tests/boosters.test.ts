@@ -33,6 +33,64 @@ describe('free booster safeguards', () => {
     expect(mocks.pulls).toHaveBeenCalledTimes(1);
     expect(mocks.metric).toHaveBeenCalledTimes(1);
   });
+
+  it('opens daily and free packs via direct maxChakra=0 API when Android WebView is hidden (not on Kyara Live)', async () => {
+    const g = globalThis as any;
+    const liveOpeningDuringApi: boolean[] = [];
+    const { state } = await import('../src/content/state');
+    g.__kmAndroidShimReady = true;
+    g.__kmMobileLiveVisible = false;
+    try {
+      mocks.api.mockImplementation(async (path: string) => {
+        liveOpeningDuringApi.push(state.isLiveOpening);
+        if (path === '/packs/daily/open') {
+          return { cards: [{ id: 10, rarity: 'R', isNew: true }] };
+        }
+        return {
+          results: Array.from({ length: 5 }, (_, idx) => ({
+            cards: [{ id: 100 + idx, rarity: 'C', isNew: idx === 0 }]
+          }))
+        };
+      });
+
+      const { executeAutoOpenBoosters, pilotLiveBoosterOpening, isBackgroundBoosterContext } = await import('../src/content/automation/live-opening');
+      expect(isBackgroundBoosterContext()).toBe(true);
+
+      const snapshotMod = await import('../src/content/snapshot');
+      vi.mocked(snapshotMod.refreshDashboardSnapshot).mockResolvedValue({
+        me: { freePacks: 5, freePacksMax: 10, pity: 20 },
+        boosters: {
+          all: [{ packId: 'alpha', name: 'Alpha', canOpenNow: true, usesFreePacks: true, openableFreeCount: 5 }],
+          recommendedNew: { packId: 'alpha', name: 'Alpha', canOpenNow: true, usesFreePacks: true, openableFreeCount: 5 }
+        }
+      });
+
+      const autoRes = await executeAutoOpenBoosters({
+        me: { freePacks: 5, freePacksMax: 10, pity: 20 },
+        boosters: {
+          all: [
+            { packId: 'daily', name: 'Pack du Jour', canOpenNow: true },
+            { packId: 'alpha', name: 'Alpha', canOpenNow: true, usesFreePacks: true, openableFreeCount: 5 }
+          ],
+          recommendedNew: { packId: 'alpha', name: 'Alpha', canOpenNow: true, usesFreePacks: true, openableFreeCount: 5 }
+        }
+      });
+
+      expect(autoRes.openedCount).toBe(6);
+      expect(autoRes.newCardsCount).toBe(2);
+      expect(mocks.api).toHaveBeenCalledWith('/packs/daily/open', expect.objectContaining({ method: 'POST', body: { maxChakra: 0 } }));
+      expect(mocks.api).toHaveBeenCalledWith('/packs/alpha/open-many', expect.objectContaining({ method: 'POST', body: { count: 5, maxChakra: 0 } }));
+      expect(liveOpeningDuringApi).toEqual([true, true]);
+      expect(state.isLiveOpening).toBe(false);
+
+      const cockpitRes = await pilotLiveBoosterOpening('alpha', 'Alpha', 3);
+      expect(cockpitRes.openedCount).toBe(5);
+      expect(state.isLiveOpening).toBe(false);
+    } finally {
+      delete g.__kmAndroidShimReady;
+      delete g.__kmMobileLiveVisible;
+    }
+  });
 });
 
 describe('evaluateBoosterPack rateUp probability', () => {

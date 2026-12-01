@@ -257,4 +257,39 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
     expect(sentLegitSecond).toBe(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('does not spoil manual booster openings via Discord webhook', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const config: any = {
+      ...DEFAULT_DISCORD_CONFIG,
+      enabled: true,
+      mode: 'webhook',
+      webhookUrl: 'https://discord.com/api/webhooks/123456/abcdef',
+      rarities: ['M', 'L'],
+      onlyNewCards: false
+    };
+    const store = {
+      getAccount: () => ({ id: 'acc-1', name: 'Compte 1', mode: 'silent' as const, createdAt: 1 }),
+      getAccounts: () => [{ id: 'acc-1', name: 'Compte 1', mode: 'silent' as const, createdAt: 1 }],
+      getConfig: () => ({ preventSleep: true, minimizeToTray: true, autoInstallUpdates: true, selectedAccountId: 'acc-1', discord: config }),
+      storageGet: () => ({ kmDashboard: { me: { pseudo: 'Etienne', pity: 120 } } })
+    };
+    const notifier = new DiscordDropNotifier(store as any, fetchMock as any);
+
+    const manualSent = await notifier.handleBestPullsChange('acc-1', [
+      {
+        characterId: 777,
+        name: 'Spoiler Mythic',
+        rarity: 'M',
+        packName: 'Prestige',
+        medianPrice: 3000,
+        isNew: true,
+        isManual: true,
+        pullId: 'pid-manual',
+        pulledAt: Date.now()
+      }
+    ]);
+    expect(manualSent).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

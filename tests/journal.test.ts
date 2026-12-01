@@ -93,4 +93,25 @@ describe('durable operation records', () => {
     );
     expect(data.kmBestPulls.filter((p: any) => p.characterId === 8001)).toHaveLength(3);
   });
+
+  it('persists isManual: true when flagged, leaving automated pulls unmarked', async () => {
+    const { data } = mockChrome();
+    const { recordBestPulls } = await import('../src/content/journal');
+
+    await recordBestPulls(
+      [{ id: 9101, name: 'Prestige Mythic', rarity: 'M', isNew: true, medianPrice: 2500 }],
+      'Prestige Pack',
+      { pullId: 'manual-1', isManual: true }
+    );
+    await recordBestPulls(
+      [{ id: 9102, name: 'Auto Legendary', rarity: 'L', isNew: false, medianPrice: 400 }],
+      'Shōnen Mix',
+      { pullId: 'auto-1' }
+    );
+
+    const manual = data.kmBestPulls.find((p: any) => p.characterId === 9101);
+    const auto = data.kmBestPulls.find((p: any) => p.characterId === 9102);
+    expect(manual.isManual).toBe(true);
+    expect(auto.isManual).toBeUndefined();
+  });
 });

@@ -6,6 +6,7 @@ import type {
   DesktopConfig,
   DesktopStatePayload,
   DiscordConfig,
+  MobileTransferQrPayload,
   UpdaterStatus,
   ViewportBounds
 } from '../shared/types';
@@ -44,6 +45,8 @@ export const kyaraDesktopApi = {
     ipcRenderer.invoke('km:desktop:set-mini-mode', { enabled }),
   importExtensionConfig: (accountId: string, rawJson: string): Promise<{ ok: boolean; message: string }> =>
     ipcRenderer.invoke('km:desktop:import-extension-config', { accountId, rawJson }),
+  buildMobileTransferQr: (opts?: { includeDiscord?: boolean }): Promise<MobileTransferQrPayload> =>
+    ipcRenderer.invoke('km:desktop:build-mobile-transfer-qr', opts),
   onStateChanged: (cb: (payload: DesktopStatePayload) => void) => {
     const fn = (_ev: any, payload: DesktopStatePayload) => cb(payload);
     ipcRenderer.on('km:desktop:state', fn);

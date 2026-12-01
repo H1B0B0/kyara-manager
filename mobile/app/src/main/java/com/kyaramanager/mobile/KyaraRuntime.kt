@@ -16,6 +16,8 @@ import com.kyaramanager.mobile.core.DiscordDropNotifier
 import com.kyaramanager.mobile.core.ExtensionMigrationResult
 import com.kyaramanager.mobile.core.JournalEntry
 import com.kyaramanager.mobile.core.MobilePrefs
+import com.kyaramanager.mobile.core.MobileTransferCodec
+import com.kyaramanager.mobile.core.MobileTransferImportResult
 import com.kyaramanager.mobile.core.PullEntry
 import com.kyaramanager.mobile.core.UpdateChecker
 import com.kyaramanager.mobile.core.UpdateInfo
@@ -66,6 +68,7 @@ class KyaraRuntime(private val appContext: Context) {
     val bridge = ChromeBridge(store)
     val updateChecker = UpdateChecker(BuildConfig.VERSION_NAME)
     val apkSelfUpdater = ApkSelfUpdater(appContext)
+    private val transferAssembler = MobileTransferCodec.ChunkAssembler()
 
     val discordNotifier = DiscordDropNotifier(
         store = store,
@@ -239,7 +242,7 @@ class KyaraRuntime(private val appContext: Context) {
     }
 
     fun syncAccount(accountId: String) {
-        bridge.sendToAccountRole(accountId, "kyara", JSONObject().put("type", "km:cmd:sync"), 60_000L)
+        bridge.sendToAccountRole(accountId, "kyara", JSONObject().put("type", "km:cmd:refresh"), 60_000L)
             .exceptionally { null }
     }
 
@@ -313,6 +316,34 @@ class KyaraRuntime(private val appContext: Context) {
     }
 
     fun exportExtensionJson(accountId: String): String = store.exportAccountMigrationJson(accountId)
+
+    fun importTransferCode(rawCode: String): MobileTransferImportResult {
+        return when (val step = transferAssembler.accept(rawCode)) {
+            is MobileTransferCodec.ChunkAssembler.Result.Incomplete -> {
+                _uiState.value = _uiState.value.copy(
+                    statusBanner = "QR ${step.collected}/${step.total} scanné — scanne le QR suivant sur ton PC."
+                )
+                MobileTransferImportResult(
+                    ok = true,
+                    needsMoreChunks = true,
+                    chunkIndex = step.collected,
+                    chunkTotal = step.total
+                )
+            }
+            is MobileTransferCodec.ChunkAssembler.Result.Invalid -> {
+                _uiState.value = _uiState.value.copy(statusBanner = step.reason)
+                MobileTransferImportResult(ok = false, error = step.reason)
+            }
+            is MobileTransferCodec.ChunkAssembler.Result.Complete -> {
+                val res = store.importMobileTransferBundle(step.bundle)
+                val multiHint = if (res.accountsImported >= 2) " (Multi-comptes : batterie + sollicitée)" else ""
+                val banner = "Transfert réussi : ${res.accountsImported} compte(s), ${res.pinnedCount} favoris, ${res.wishlistCount} envies !$multiHint"
+                _uiState.value = _uiState.value.copy(statusBanner = banner)
+                refreshState()
+                res
+            }
+        }
+    }
 
     fun checkForUpdates(silent: Boolean = false) {
         scope.launch {

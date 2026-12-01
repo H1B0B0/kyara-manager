@@ -40,6 +40,8 @@ import com.kyaramanager.mobile.MobileUiState
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.ExtensionMigrationResult
 import com.kyaramanager.mobile.core.MobilePrefs
+import com.kyaramanager.mobile.core.MobileTransferCodec
+import com.kyaramanager.mobile.core.MobileTransferImportResult
 import com.kyaramanager.mobile.core.UpdateChecker
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 
@@ -50,6 +52,8 @@ fun SettingsScreen(
     onRequestBatteryExemption: () -> Unit,
     onSaveDiscord: (DiscordConfig) -> Unit,
     onTestDiscord: (DiscordConfig, (Boolean, String) -> Unit) -> Unit,
+    onScanTransferQr: () -> Unit,
+    onImportTransferCode: (String) -> MobileTransferImportResult,
     onImportJson: (String) -> ExtensionMigrationResult,
     onExportJson: () -> String,
     onCheckUpdates: () -> Unit,
@@ -232,27 +236,48 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsCard(title = "Import / Export Extension & Desktop") {
+            SettingsCard(title = "Transfert PC ↔ Mobile (QR & JSON)") {
                 Text(
-                    text = "Colle ici le JSON exporté depuis Chrome ou Kyara Desktop pour importer tes réglages sur le compte sélectionné.",
+                    text = "Scanne le QR code affiché dans Kyara Desktop (Préférences → Transfert vers Mobile) pour récupérer tous tes comptes, réglages, favoris, envies et Discord.",
                     color = ObsidianColors.TextSecondary,
                     fontSize = 12.sp
                 )
+                Button(
+                    onClick = onScanTransferQr,
+                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianColors.Vermilion),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Scanner un QR code (depuis PC)", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                }
                 ObsidianTextField(
                     value = importText,
                     onValueChange = { importText = it },
-                    label = "JSON de configuration",
+                    label = "Ou colle un code KM-SYNC1 / JSON",
                     singleLine = false
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = {
-                            val res = onImportJson(importText)
-                            migrationFeedback = if (res.ok) {
-                                importText = ""
-                                "Import réussi (${res.pinnedCount} épinglées, ${res.wishlistCount} envies)."
+                            val trimmed = importText.trim()
+                            if (trimmed.startsWith(MobileTransferCodec.PREFIX)) {
+                                val res = onImportTransferCode(trimmed)
+                                migrationFeedback = when {
+                                    res.needsMoreChunks -> "QR ${res.chunkIndex}/${res.chunkTotal} enregistré."
+                                    res.ok -> {
+                                        importText = ""
+                                        "Transfert réussi : ${res.accountsImported} compte(s), ${res.pinnedCount} favoris, ${res.wishlistCount} envies."
+                                    }
+                                    else -> res.error ?: "Import impossible."
+                                }
                             } else {
-                                res.error ?: "Import impossible."
+                                val res = onImportJson(importText)
+                                migrationFeedback = if (res.ok) {
+                                    importText = ""
+                                    "Import réussi (${res.pinnedCount} épinglées, ${res.wishlistCount} envies)."
+                                } else {
+                                    res.error ?: "Import impossible."
+                                }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = ObsidianColors.Vermilion),

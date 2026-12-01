@@ -60,7 +60,8 @@ data class PullEntry(
     val pulledAt: Long,
     val pullId: String? = null,
     val pullFingerprint: String? = null,
-    val occurrenceIndex: Int = 0
+    val occurrenceIndex: Int = 0,
+    val isManual: Boolean = false
 )
 
 data class JournalEntry(

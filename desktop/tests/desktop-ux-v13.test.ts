@@ -53,6 +53,15 @@ describe('Desktop v1.3 UX helpers', () => {
     expect(fresh[0].card.name).toBe('Gojo Satoru');
     expect(fresh[0].rarity).toBe('M');
     expect(fresh[0].card.medianPrice).toBe(3100);
+
+    // Manual booster pulls must never pop a spoiler toast while still marking seen
+    const withManual = [
+      makeAcc('acc-1', 'Main', [
+        { characterId: 21, name: 'Prestige Mythic', rarity: 'M', pulledAt: 3000, pullId: 'p-man', isManual: true },
+        { characterId: 20, name: 'Gojo Satoru', rarity: 'M', pulledAt: 2000, pullId: 'p-new', medianPrice: 3100 }
+      ])
+    ];
+    expect(detectNewRareDrops(withManual as any, seen)).toHaveLength(0);
   });
 
   it('filterCommandItems searches across accents, categories, accounts, and rare cards', () => {

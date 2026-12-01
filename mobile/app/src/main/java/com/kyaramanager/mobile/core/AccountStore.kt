@@ -315,7 +315,8 @@ class AccountStore(private val baseDir: File) {
                     pulledAt = o.optLong("pulledAt", 0L),
                     pullId = o.optString("pullId").takeIf { it.isNotBlank() },
                     pullFingerprint = o.optString("pullFingerprint").takeIf { it.isNotBlank() },
-                    occurrenceIndex = o.optInt("occurrenceIndex", 0)
+                    occurrenceIndex = o.optInt("occurrenceIndex", 0),
+                    isManual = o.optBoolean("isManual", false)
                 )
             )
         }
@@ -352,6 +353,44 @@ class AccountStore(private val baseDir: File) {
 
     fun exportAccountMigrationJson(accountId: String): String = synchronized(lock) {
         ExtensionMigration.exportBundle(getAreaLocked(accountId, "local"))
+    }
+
+    fun importMobileTransferBundle(bundle: MobileTransferBundle): MobileTransferImportResult {
+        val existing = getAccounts()
+        var pinnedTotal = 0
+        var wishlistTotal = 0
+        bundle.accounts.forEachIndexed { idx, acc ->
+            val target = if (idx < existing.size) {
+                updateAccount(existing[idx].id, name = acc.name, mode = acc.mode) ?: existing[idx]
+            } else {
+                createAccount(acc.name, acc.mode)
+            }
+            val curSettings = storageGet(target.id, "local", "settings").optJSONObject("settings") ?: JSONObject()
+            val merged = JSONObject(acc.settings.toString()).apply {
+                put("masterEnabled", curSettings.optBoolean("masterEnabled", false))
+            }
+            val patch = JSONObject().put("settings", merged)
+            if (acc.pinnedCards.isNotEmpty()) {
+                patch.put("kmPinnedCards", JSONArray(acc.pinnedCards))
+                pinnedTotal += acc.pinnedCards.size
+            }
+            if (acc.wishlist.length() > 0) {
+                patch.put("kmWishlist", acc.wishlist)
+                wishlistTotal += acc.wishlist.length()
+            }
+            storageSet(target.id, "local", patch)
+        }
+        getAccounts().firstOrNull()?.id?.let { firstId ->
+            updatePrefs { it.copy(selectedAccountId = firstId) }
+        }
+        val discordOk = bundle.discord?.let { updateDiscordConfig(it); true } ?: false
+        return MobileTransferImportResult(
+            ok = true,
+            accountsImported = bundle.accounts.size,
+            pinnedCount = pinnedTotal,
+            wishlistCount = wishlistTotal,
+            discordImported = discordOk
+        )
     }
 
     private fun getAreaLocked(accountId: String, area: String): JSONObject {

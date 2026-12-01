@@ -28,6 +28,7 @@ export function detectNewRareDrops(accounts: AccountSnapshot[], seenKeys: Set<st
       const key = buildPullSeenKey(snap.account.id, p);
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
+      if (p?.isManual) continue;
       out.push({
         key,
         rarity: p.rarity,

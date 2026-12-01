@@ -291,6 +291,13 @@ export function installDevPreviewIfNeeded(): void {
     testDiscordWebhook: async () => ({ ok: true, message: 'Test OK (preview)' }),
     setMiniMode: async (enabled: boolean) => { state.miniMode = Boolean(enabled); emit(); return Boolean(state.miniMode); },
     importExtensionConfig: async () => ({ ok: true, message: 'Importé en preview.' }),
+    buildMobileTransferQr: async () => ({
+      ok: true,
+      chunks: ['KM-SYNC1:preview'],
+      qrSvgs: ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#fff"/><rect x="16" y="16" width="32" height="32" fill="#0b0a0f"/><rect x="72" y="16" width="32" height="32" fill="#0b0a0f"/><rect x="16" y="72" width="32" height="32" fill="#0b0a0f"/></svg>'],
+      code: 'KM-SYNC1:preview',
+      summary: { accounts: state.accounts.length, pinned: 2, wishlist: 3, includesDiscord: true, bytes: 42 }
+    }),
     onStateChanged: (cb: (p: DesktopStatePayload) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
     onUpdaterChanged: () => () => {}
   };

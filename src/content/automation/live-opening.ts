@@ -15,6 +15,12 @@ function isManualOpeningActive(): boolean {
   );
 }
 
+export function isBackgroundBoosterContext(): boolean {
+  const g = globalThis as any;
+  if (g.__kmAndroidShimReady === true && g.__kmMobileLiveVisible !== true) return true;
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
 async function recordOpenedPulls(
   pulledCards: any[],
   openedCount: number,
@@ -67,17 +73,23 @@ export async function fallbackApiOpenBooster(packId: string, packName: string, c
     return { openedCount: 0, newCardsCount: 0 };
   }
   const reqId = newRequestId();
+  const prevLiveOpening = state.isLiveOpening;
+  state.isLiveOpening = true;
   let results: any[] = [];
-  if (countToOpen <= 1) {
-    const single = await kyaraApi(`/packs/${encodeURIComponent(packId)}/open`, {
-      method: 'POST', withPass: true, priority: 'high', extraHeaders: { 'x-request-id': reqId }, body: { maxChakra: 0 }
-    });
-    if (single) results = [single];
-  } else {
-    const many = await kyaraApi(`/packs/${encodeURIComponent(packId)}/open-many`, {
-      method: 'POST', withPass: true, priority: 'high', extraHeaders: { 'x-request-id': reqId }, body: { count: Math.min(10, countToOpen), maxChakra: 0 }
-    });
-    results = Array.isArray(many?.results) ? many.results : [];
+  try {
+    if (countToOpen <= 1) {
+      const single = await kyaraApi(`/packs/${encodeURIComponent(packId)}/open`, {
+        method: 'POST', withPass: true, priority: 'high', extraHeaders: { 'x-request-id': reqId }, body: { maxChakra: 0 }
+      });
+      if (single) results = [single];
+    } else {
+      const many = await kyaraApi(`/packs/${encodeURIComponent(packId)}/open-many`, {
+        method: 'POST', withPass: true, priority: 'high', extraHeaders: { 'x-request-id': reqId }, body: { count: Math.min(10, countToOpen), maxChakra: 0 }
+      });
+      results = Array.isArray(many?.results) ? many.results : [];
+    }
+  } finally {
+    state.isLiveOpening = prevLiveOpening;
   }
 
   const pulledCards = results.flatMap((r: any) => r.cards || []);
@@ -99,6 +111,9 @@ export async function pilotLiveBoosterOpening(
   }
   if (isMiniGameRoute()) {
     return { openedCount: 0, newCardsCount: 0, deferredForGame: true };
+  }
+  if (isBackgroundBoosterContext()) {
+    return fallbackApiOpenBooster(packId, packName, requestedCount);
   }
   if (state.isLiveOpening || isManualOpeningActive()) {
     return { openedCount: 0, newCardsCount: 0, busy: true };
@@ -131,7 +146,9 @@ async function runLiveBoosterOpeningFlow(
 
   try {
     const targetPath = `/ouvrir/${encodeURIComponent(packId)}`;
-    if (!await navigateSpaTo(targetPath, { owner: 'boosters' })) throw new Error('Navigation vers le booster impossible');
+    if (!await navigateSpaTo(targetPath, { owner: 'boosters' })) {
+      return await fallbackApiOpenBooster(packId, packName, requestedCount);
+    }
 
     const openModalCloseBtn = document.querySelector(
       ".modal .close, button.close, [class*='modal'] [class*='close'], button[aria-label='Close'], .overlay [class*='close']"
@@ -259,14 +276,17 @@ async function runLiveBoosterOpeningFlow(
 
     const stageReached = await waitForElement('.reveal, .summary', { timeoutMs: 14000 });
     if (!stageReached) {
-      return { openedCount: 0, newCardsCount: 0 };
+      const capturedPull = state.lastPullEvents.some((e) => !e.consumed && e.at >= pullTimestampBefore);
+      if (!capturedPull) {
+        return await fallbackApiOpenBooster(packId, packName, requestedCount);
+      }
     }
 
     const revealStart = Date.now();
     let lastStepAttr: string | null = null;
     let sameStepCount = 0;
 
-    while (Date.now() - revealStart < 55000) {
+    while (stageReached && Date.now() - revealStart < 55000) {
       if (document.querySelector('.summary')) {
         break;
       }
@@ -354,7 +374,7 @@ export async function executeAutoOpenBoosters(
     packName: string,
     count: number
   ): Promise<{ openedCount: number; newCardsCount: number; deferredForGame?: boolean }> => {
-    if (Boolean(options?.backgroundOnly) || state.isGamesRunning || isMiniGameRoute()) {
+    if (Boolean(options?.backgroundOnly) || isBackgroundBoosterContext() || state.isGamesRunning || isMiniGameRoute()) {
       try {
         return await fallbackApiOpenBooster(packId, packName, count);
       } catch (err: any) {

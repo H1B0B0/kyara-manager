@@ -104,4 +104,49 @@ class ChromeBridgeTest {
         assertTrue(ChromeBridge.shouldShowMobileNotification("km-buy", optedInMarket))
         assertFalse(ChromeBridge.shouldShowMobileNotification("km-pull", optedInMarket))
     }
+
+    @Test
+    fun wakesKyaraWebViewOnManualCockpitCommandsAndBalancesOverlappingWakeCounts() {
+        val store = AccountStore(tempFolder.newFolder("bridge-manual"))
+        val pendingReqIds = mutableListOf<String>()
+        var wakeDepth = 0
+        val wakeHistory = mutableListOf<Int>()
+        val bridge = ChromeBridge(store)
+
+        bridge.attachHooks(object : BridgeWebViewHooks {
+            override fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean {
+                pendingReqIds.add(reqId)
+                return true
+            }
+
+            override fun setCycleWake(accountId: String, active: Boolean) {
+                wakeDepth += if (active) 1 else -1
+                wakeHistory.add(wakeDepth)
+            }
+
+            override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) = onReady(false)
+            override fun closeGamesView(accountId: String) {}
+            override fun broadcastStorageChanged(accountId: String, area: String, changesJson: String) {}
+            override fun openKyaraUrl(accountId: String, url: String?) {}
+            override fun openExternalUrl(url: String) {}
+            override fun openCockpitTab(accountId: String) {}
+            override fun notifyUser(title: String, message: String, idPrefix: String) {}
+            override fun onStateDirty() {}
+        })
+
+        val f1 = bridge.handleRuntimeMessage("acc-1", JSONObject().put("type", "km:cmd:open-recommended"))
+        val f2 = bridge.handleRuntimeMessage("acc-1", JSONObject().put("type", "km:cmd:refresh"))
+        assertEquals(listOf(1, 2), wakeHistory)
+        assertEquals(2, pendingReqIds.size)
+
+        bridge.resolveReply(pendingReqIds[0], """{"ok":true}""", null)
+        assertTrue(f1.isDone)
+        assertEquals(1, wakeDepth)
+
+        bridge.resolveReply(pendingReqIds[1], """{"ok":true}""", null)
+        assertTrue(f2.isDone)
+        assertEquals(0, wakeDepth)
+        assertEquals(listOf(1, 2, 1, 0), wakeHistory)
+        bridge.dispose()
+    }
 }

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, MessageSquareHeart, Moon, Power, RefreshCw, X } from 'lucide-react';
+import { Download, MessageSquareHeart, Moon, Power, QrCode, RefreshCw, X } from 'lucide-react';
 import type { AccountSnapshot, DesktopConfig, UpdaterStatus } from '../shared/types';
 import { useDialogA11y } from './useUiPolish';
 
@@ -12,6 +12,7 @@ interface PreferencesModalProps {
   onToggleLaunchAtLogin: (next: boolean) => void;
   onImportExtensionConfig: (accountId: string, rawJson: string) => Promise<{ ok: boolean; message: string }>;
   onOpenDiscord: () => void;
+  onOpenMobileTransfer: () => void;
   onCheckUpdates: () => void;
   onClose: () => void;
 }
@@ -26,6 +27,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   onToggleLaunchAtLogin,
   onImportExtensionConfig,
   onOpenDiscord,
+  onOpenMobileTransfer,
   onCheckUpdates,
   onClose
 }) => {
@@ -107,6 +109,16 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           </div>
           <button type="button" className="btn btn--sm" onClick={onOpenDiscord}>
             Configurer…
+          </button>
+        </div>
+
+        <div className="prefs-row">
+          <div className="prefs-row__copy">
+            <b><QrCode size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />Transfert vers Mobile (QR Code)</b>
+            <span>Exporte tous tes comptes, réglages, favoris, envies et Discord vers l&apos;APK Android.</span>
+          </div>
+          <button type="button" className="btn btn--sm" onClick={onOpenMobileTransfer}>
+            Afficher le QR…
           </button>
         </div>
 

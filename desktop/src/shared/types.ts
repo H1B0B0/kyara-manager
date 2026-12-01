@@ -132,6 +132,21 @@ export interface CatalogPayload {
   items: CatalogCard[];
 }
 
+export interface MobileTransferQrPayload {
+  ok: boolean;
+  error?: string;
+  chunks: string[];
+  qrSvgs: string[];
+  code: string;
+  summary: {
+    accounts: number;
+    pinned: number;
+    wishlist: number;
+    includesDiscord: boolean;
+    bytes: number;
+  };
+}
+
 export interface DesktopStatePayload {
   appVersion: string;
   accounts: AccountSnapshot[];

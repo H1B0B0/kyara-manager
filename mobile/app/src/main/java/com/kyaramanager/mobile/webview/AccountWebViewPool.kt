@@ -48,7 +48,7 @@ class AccountWebViewPool(
     private val viewsByAccount = ConcurrentHashMap<String, AccountViews>()
     private val cockpitViews = ConcurrentHashMap<String, WebView>()
     private val metaByAccount = ConcurrentHashMap<String, AccountViewMeta>()
-    private val cyclingAccounts = ConcurrentHashMap<String, Boolean>()
+    private val cyclingAccounts = ConcurrentHashMap<String, Int>()
 
     @Volatile
     private var hostContainer: ViewGroup? = null
@@ -117,7 +117,10 @@ class AccountWebViewPool(
     }
 
     fun setAccountCycleWake(accountId: String, active: Boolean) {
-        if (active) cyclingAccounts[accountId] = true else cyclingAccounts.remove(accountId)
+        cyclingAccounts.compute(accountId) { _, cur ->
+            val next = (cur ?: 0) + if (active) 1 else -1
+            if (next <= 0) null else next
+        }
         mainHandler.post {
             if (active) ensureMainViewLocked(accountId, attachNow = true)
             syncVisibility()
@@ -400,6 +403,8 @@ class AccountWebViewPool(
         )
         val shim = ChromeShimScript.buildShimBootstrap(accountId, role, appVersion)
         view.evaluateJavascript(shim, null)
+        val liveNow = role == "kyara" && appInForeground && kyaraLiveInteractive && visibleAccountId == accountId
+        view.evaluateJavascript("globalThis.__kmMobileLiveVisible = $liveNow;", null)
         if (contentJs.isNotBlank()) {
             val guarded = "if (!globalThis.__kyaraManagerRuntime || globalThis.__kyaraManagerRuntime.version !== ${JSONObject.quote(appVersion)}) {\n$contentJs\n}"
             view.evaluateJavascript(guarded, null)
@@ -421,12 +426,15 @@ class AccountWebViewPool(
         val visId = visibleAccountId
         val showLive = appInForeground && kyaraLiveInteractive
         for ((accId, bundle) in viewsByAccount) {
-            val gamesBusy = cyclingAccounts[accId] == true || bridge.isGamesRunActive(accId)
+            val gamesBusy = (cyclingAccounts[accId] ?: 0) > 0 || bridge.isGamesRunActive(accId)
             bundle.gamesView?.let { gv ->
                 if (bridge.isGamesRunActive(accId)) setBackgroundCyclingState(gv) else freezeIdleWebView(gv)
             }
             if (showLive && accId == visId) {
-                bundle.mainView.evaluateJavascript("document.getElementById('km-mobile-bg-freeze')?.remove();", null)
+                bundle.mainView.evaluateJavascript(
+                    "globalThis.__kmMobileLiveVisible = true; document.getElementById('km-mobile-bg-freeze')?.remove();",
+                    null
+                )
                 bundle.mainView.visibility = View.VISIBLE
                 bundle.mainView.alpha = 1f
                 bundle.mainView.translationX = 0f
@@ -445,6 +453,7 @@ class AccountWebViewPool(
     }
 
     private fun setBackgroundCyclingState(wv: WebView) {
+        wv.evaluateJavascript("globalThis.__kmMobileLiveVisible = false;", null)
         wv.evaluateJavascript(
             ChromeShimScript.buildCssInjectionScript(
                 "km-mobile-bg-freeze",
@@ -460,6 +469,7 @@ class AccountWebViewPool(
     }
 
     private fun freezeIdleWebView(wv: WebView) {
+        wv.evaluateJavascript("globalThis.__kmMobileLiveVisible = false;", null)
         wv.visibility = View.GONE
         wv.alpha = 0f
         wv.translationX = -10_000f

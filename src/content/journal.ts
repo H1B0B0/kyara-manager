@@ -141,6 +141,7 @@ export interface RecordBestPullsMeta {
   pullId?: string;
   pullFingerprint?: string;
   packId?: string;
+  isManual?: boolean;
 }
 
 /** Computes a deterministic signature of all cards in a booster pull for duplicate detection. */
@@ -271,6 +272,7 @@ export async function recordBestPulls(cards: any[], packName: string, meta?: Rec
           occurrenceIndex,
           ...(pullId ? { pullId } : {}),
           ...(fingerprint ? { pullFingerprint: fingerprint } : {}),
+          ...(meta?.isManual ? { isManual: true } : {}),
           image: c.image || c.imageUrl || (catalogCard as any).image || undefined,
           medianPrice,
           ...(hasRealPrice ? {} : { isFloorFallback: true })

@@ -19,6 +19,9 @@ object ChromeShimScript {
   globalThis.__kmAndroidShimReady = true;
   globalThis.__kmAndroidAccountId = $accJson;
   globalThis.__kmAndroidRole = $roleJson;
+  if (typeof globalThis.__kmMobileLiveVisible !== 'boolean') {
+    globalThis.__kmMobileLiveVisible = false;
+  }
 
   const storageListeners = new Set();
   const messageListeners = new Set();

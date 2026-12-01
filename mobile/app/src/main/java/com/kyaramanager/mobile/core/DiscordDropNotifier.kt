@@ -100,7 +100,8 @@ class DiscordDropNotifier(
                     pulledAt = pulledAt,
                     pullId = obj.optString("pullId").takeIf { it.isNotBlank() },
                     pullFingerprint = obj.optString("pullFingerprint").takeIf { it.isNotBlank() },
-                    occurrenceIndex = obj.optInt("occurrenceIndex", 0)
+                    occurrenceIndex = obj.optInt("occurrenceIndex", 0),
+                    isManual = obj.optBoolean("isManual", false)
                 )
                 val key = pullKey(accountId, entry)
                 if (!seenKeys.add(key)) continue
@@ -121,6 +122,7 @@ class DiscordDropNotifier(
 
         synchronized(lock) {
             for (p in unseen) {
+                if (p.isManual) continue
                 val isSemanticDup = isSemanticDuplicateLocked(accountId, p)
                 if (isSemanticDup) continue
                 val matchesDiscord = cfg.enabled && cfg.rarities.contains(p.rarity) && (!cfg.onlyNewCards || p.isNew)

@@ -4,6 +4,7 @@ import com.kyaramanager.mobile.core.AccountStore
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.DiscordDropNotifier
 import com.kyaramanager.mobile.core.DiscordHttpTransport
+import com.kyaramanager.mobile.core.PullEntry
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -97,5 +98,52 @@ class DiscordDropNotifierTest {
 
         assertFalse(DiscordDropNotifier.isUsableCardImageUrl("https://cdn.kyara.games/cards/12.png"))
         assertTrue(DiscordDropNotifier.isUsableCardImageUrl("https://s4.anilist.co/file/anilistcdn/character/large/b1.png"))
+    }
+
+    @Test
+    fun skipsLocalAlertAndDiscordWebhookWhenPullIsManual() {
+        val store = AccountStore(tempFolder.newFolder("notifier-manual"))
+        store.updateDiscordConfig(
+            DiscordConfig(
+                enabled = true,
+                mode = "webhook",
+                webhookUrl = "https://discord.com/api/webhooks/123456/token",
+                rarities = listOf("M", "L")
+            )
+        )
+        val postedPayloads = mutableListOf<String>()
+        val localAlerts = mutableListOf<PullEntry>()
+        val notifier = DiscordDropNotifier(
+            store = store,
+            transport = object : DiscordHttpTransport {
+                override fun postJson(url: String, headers: Map<String, String>, jsonBody: String): DiscordHttpTransport.HttpResponse {
+                    postedPayloads.add(jsonBody)
+                    return DiscordHttpTransport.HttpResponse(204, "")
+                }
+            },
+            nowProvider = { 1_796_000_000_000L },
+            onLocalDropAlert = { localAlerts.add(it) }
+        )
+
+        val manualPull = JSONArray(
+            """
+            [
+              {
+                "characterId": 555,
+                "name": "Manual Prestige Mythic",
+                "rarity": "M",
+                "packName": "Prestige",
+                "medianPrice": 3200,
+                "isNew": true,
+                "isManual": true,
+                "pulledAt": 1796000001000,
+                "pullId": "man-1"
+              }
+            ]
+            """.trimIndent()
+        )
+        assertEquals(0, notifier.handleBestPullsChange("acc-1", manualPull))
+        assertTrue(localAlerts.isEmpty())
+        assertTrue(postedPayloads.isEmpty())
     }
 }
