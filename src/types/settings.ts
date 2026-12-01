@@ -52,6 +52,7 @@ export interface KyaraSettings {
   autoRecycleEnabled: boolean;
   autoRecycleRarities: string[];
   autoRecycleKeepCopies: number;
+  autoRecycleMaxNetByRarity?: Partial<Record<Rarity, number>>;
   autoBoosterEnabled: boolean;
   autoBoosterStrategy: 'new' | 'ev';
   autoBoosterReserveFree: number;
@@ -101,6 +102,7 @@ export interface KyaraSettings {
 }
 
 const VALID_RARITIES: Rarity[] = ['C', 'U', 'R', 'E', 'L', 'M'];
+const AUTO_RECYCLE_THRESHOLD_RARITIES: Rarity[] = ['C', 'U', 'R', 'E'];
 
 export const DEFAULT_SETTINGS: KyaraSettings = {
   masterEnabled: true,
@@ -125,6 +127,7 @@ export const DEFAULT_SETTINGS: KyaraSettings = {
   autoRecycleEnabled: true,
   autoRecycleRarities: ['C', 'U', 'R'],
   autoRecycleKeepCopies: 1,
+  autoRecycleMaxNetByRarity: {},
   autoBoosterEnabled: true,
   autoBoosterStrategy: 'new',
   autoBoosterReserveFree: 0,
@@ -196,6 +199,21 @@ export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettin
   } else {
     settings.autoRecycleRarities = ['C', 'U', 'R'];
   }
+  const rawMaxRecycleNet =
+    settings.autoRecycleMaxNetByRarity &&
+    typeof settings.autoRecycleMaxNetByRarity === 'object' &&
+    !Array.isArray(settings.autoRecycleMaxNetByRarity)
+      ? settings.autoRecycleMaxNetByRarity
+      : {};
+  const cleanMaxRecycleNet: Partial<Record<Rarity, number>> = {};
+  for (const r of AUTO_RECYCLE_THRESHOLD_RARITIES) {
+    const rawVal = (rawMaxRecycleNet as Record<string, unknown>)[r];
+    if (rawVal === undefined || rawVal === null || rawVal === '' || typeof rawVal === 'boolean') continue;
+    const val = Number(rawVal);
+    if (!Number.isFinite(val) || val <= 0) continue;
+    cleanMaxRecycleNet[r] = Math.max(1, Math.min(5000, Math.round(val)));
+  }
+  settings.autoRecycleMaxNetByRarity = cleanMaxRecycleNet;
   settings.renaissanceFocusEnabled = Boolean(settings.renaissanceFocusEnabled ?? false);
   const rawFocus = Array.isArray(settings.renaissanceTargetRarities)
     ? settings.renaissanceTargetRarities.filter((r): r is Rarity => VALID_RARITIES.includes(r))

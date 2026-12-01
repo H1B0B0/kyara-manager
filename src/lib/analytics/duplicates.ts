@@ -183,6 +183,15 @@ export function evaluateDuplicate(
     ? settings.autoRecycleRarities
     : ['C', 'U', 'R'];
 
+  const customMaxNetRaw = settings?.autoRecycleMaxNetByRarity?.[rarity];
+  const customMaxNet =
+    customMaxNetRaw !== undefined &&
+    customMaxNetRaw !== null &&
+    Number.isFinite(Number(customMaxNetRaw)) &&
+    Number(customMaxNetRaw) > 0
+      ? Math.round(Number(customMaxNetRaw))
+      : 0;
+
   if (isPinned) {
     verdict = 'PROTÉGÉ';
     verdictReason = "Carte favorite protégée (exclue de l'auto-vente et de l'auto-recyclage)";
@@ -195,6 +204,17 @@ export function evaluateDuplicate(
   ) {
     verdict = 'RECYCLER';
     verdictReason = `Vente (${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net après commission) ≤ recyclage sans frais (+${recycleValue} ◆) · Recyclage direct`;
+  } else if (
+    customMaxNet > 0 &&
+    allowedRecycleRarities.includes(rarity) &&
+    rarity !== 'L' &&
+    rarity !== 'M' &&
+    actualMarketPrice !== null &&
+    actualMarketNet !== null &&
+    actualMarketNet <= customMaxNet
+  ) {
+    verdict = 'RECYCLER';
+    verdictReason = `Seuil Auto-Recycle (${rarity}) : marché ${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net ≤ ${customMaxNet} ◆ · Recyclage immédiat (+${recycleValue} ◆)`;
   } else if (isSurging && settings?.speculateHoldSurging !== false) {
     verdict = 'CONSERVER';
     verdictReason = `📈 En forte hausse (+${trendPct}% sur 7j vs 30j) · Conservation conseillée`;

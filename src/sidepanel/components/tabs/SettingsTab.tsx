@@ -6,6 +6,7 @@ import { t } from '../../../lib/i18n';
 import { RARITIES } from '../../../lib/analytics/constants';
 import type { Rarity } from '../../../types/kyara';
 import { SettingsSystemSection } from '../settings/SettingsSystemSection';
+import { AutoRecycleSettingsSection } from '../settings/AutoRecycleSettingsSection';
 
 export interface SettingsTabProps {
   settings: KyaraSettings;
@@ -339,45 +340,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           </div>
         </div>
 
+        <AutoRecycleSettingsSection form={form} onChange={handleChange} />
+
         {/* Wishlist Auto-Buy */}
         <div className="card card--compact">
           <h3 className="card__title">Mes Envies &amp; Marché</h3>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
-            <div className="rarity-checks">
-              <span className="rarity-checks__label">Raretés auto-recyclées :</span>
-              {(RARITIES.slice(0, 4) as Rarity[]).map((r) => {
-                const list = form.autoRecycleRarities || ['C', 'U', 'R'];
-                const checked = list.includes(r);
-                return (
-                  <label key={r} className="chip-check">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(e) => {
-                        const next = e.target.checked ? [...new Set([...list, r])] : list.filter((x) => x !== r);
-                        handleChange('autoRecycleRarities', next);
-                      }}
-                    />
-                    <span>{r}</span>
-                  </label>
-                );
-              })}
-            </div>
-
-            <div className="field-row">
-              <label htmlFor="km-set-keep-copies" className="form-label">Exemplaires gardés avant vente/recyclage</label>
-              <input
-                id="km-set-keep-copies"
-                type="number"
-                min={1}
-                max={10}
-                value={form.autoRecycleKeepCopies ?? 1}
-                onChange={(e) => handleChange('autoRecycleKeepCopies', Number(e.target.value))}
-                className="input input--num"
-              />
-            </div>
-
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
               <div className="form-group">
                 <label htmlFor="km-set-reserve" className="form-label">Réserve (◆)</label>

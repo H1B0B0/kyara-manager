@@ -109,17 +109,21 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
   if (slots <= 0) return result;
 
   const recycleRarities: string[] = Array.isArray(settings.autoRecycleRarities) ? settings.autoRecycleRarities : ['C', 'U', 'R'];
-  const eligible = (d: any) =>
-    !d.pinned &&
-    d.spare > 0 &&
-    isRarityAllowedForAutoSell((d.rarity || 'C') as Rarity, settings) &&
-    Boolean(
-      d.canAutoSell ||
-        (d.canAutoRecycle &&
-          settings.autoRecycleEnabled &&
-          recycleRarities.includes(d.rarity) &&
-          d.sellProfile?.turbo)
+  const eligible = (d: any) => {
+    const customThreshold = Number(settings.autoRecycleMaxNetByRarity?.[d.rarity as Rarity] ?? 0);
+    return (
+      !d.pinned &&
+      d.spare > 0 &&
+      isRarityAllowedForAutoSell((d.rarity || 'C') as Rarity, settings) &&
+      Boolean(
+        d.canAutoSell ||
+          (d.canAutoRecycle &&
+            settings.autoRecycleEnabled &&
+            recycleRarities.includes(d.rarity) &&
+            (d.sellProfile?.turbo || customThreshold > 0))
+      )
     );
+  };
   const listedChars = new Set<number>(book.listings.map((l: any) => Number(l.character?.id ?? l.characterId)));
   const rawPool = duplicates
     .filter((d) => !listedChars.has(d.characterId) && (stale.chars.has(d.characterId) || eligible(d)))
@@ -162,11 +166,17 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
         avail.pinned
       );
       const canRecycle = settings.autoRecycleEnabled && recycleRarities.includes(cand.rarity);
+      const customThreshold = Number(settings.autoRecycleMaxNetByRarity?.[cand.rarity as Rarity] ?? 0);
 
-      if (ev.canAutoRecycle && canRecycle && ev.sellProfile?.turbo) {
+      if (ev.canAutoRecycle && canRecycle && (ev.sellProfile?.turbo || customThreshold > 0)) {
         const recQty = avail.recyclable ?? avail.spare;
         if (recQty <= 0 || !book.reserve(cand.characterId, recQty, 'recycle')) continue;
-        const done = await recycleCopies(book, cand, recQty, 'Recyclage Turbo');
+        const done = await recycleCopies(
+          book,
+          cand,
+          recQty,
+          customThreshold > 0 && !ev.sellProfile?.turbo ? 'Recyclage Seuil Net' : 'Recyclage Turbo'
+        );
         if (done) result.recycledCopies += done.qty;
         continue;
       }
