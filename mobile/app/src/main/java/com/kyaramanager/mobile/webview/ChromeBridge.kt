@@ -22,7 +22,7 @@ interface BridgeWebViewHooks {
     fun openKyaraUrl(accountId: String, url: String?)
     fun openExternalUrl(url: String)
     fun openCockpitTab(accountId: String)
-    fun notifyUser(title: String, message: String)
+    fun notifyUser(title: String, message: String, idPrefix: String = "km")
     fun onStateDirty()
 }
 
@@ -161,7 +161,8 @@ class ChromeBridge(
             "km:notify" -> {
                 h.notifyUser(
                     message.optString("title", "Kyara Manager"),
-                    message.optString("message", "")
+                    message.optString("message", ""),
+                    message.optString("idPrefix", "km")
                 )
                 CompletableFuture.completedFuture("""{"ok":true}""")
             }
@@ -302,6 +303,15 @@ class ChromeBridge(
                 root.put(k, entry)
             }
             return root.toString()
+        }
+
+        /** Filters content-script km:notify events: suppress sale/buy spam unless opted in, and avoid duplicate km-pull alerts. */
+        fun shouldShowMobileNotification(idPrefix: String, prefs: com.kyaramanager.mobile.core.MobilePrefs): Boolean {
+            return when (idPrefix.trim().lowercase()) {
+                "km-guard" -> true
+                "km-pull" -> false // Handled via DiscordDropNotifier + notifyRareDrop with full deduplication
+                else -> prefs.localMarketAlerts
+            }
         }
     }
 }

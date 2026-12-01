@@ -75,7 +75,7 @@ class ChromeBridgeTest {
             override fun openKyaraUrl(accountId: String, url: String?) {}
             override fun openExternalUrl(url: String) {}
             override fun openCockpitTab(accountId: String) {}
-            override fun notifyUser(title: String, message: String) {}
+            override fun notifyUser(title: String, message: String, idPrefix: String) {}
             override fun onStateDirty() {}
         })
 
@@ -88,5 +88,20 @@ class ChromeBridgeTest {
         store.storageSet("acc-1", "local", JSONObject().put("settings", JSONObject().put("masterEnabled", false)))
         assertFalse(bridge.tickScheduler())
         bridge.dispose()
+    }
+
+    @Test
+    fun suppressesSaleAndDuplicatePullNotificationsByDefault() {
+        val defaultPrefs = com.kyaramanager.mobile.core.MobilePrefs()
+        assertFalse(ChromeBridge.shouldShowMobileNotification("km-sold", defaultPrefs))
+        assertFalse(ChromeBridge.shouldShowMobileNotification("km-buy", defaultPrefs))
+        assertFalse(ChromeBridge.shouldShowMobileNotification("km-trade", defaultPrefs))
+        assertFalse(ChromeBridge.shouldShowMobileNotification("km-pull", defaultPrefs))
+        assertTrue(ChromeBridge.shouldShowMobileNotification("km-guard", defaultPrefs))
+
+        val optedInMarket = defaultPrefs.copy(localMarketAlerts = true)
+        assertTrue(ChromeBridge.shouldShowMobileNotification("km-sold", optedInMarket))
+        assertTrue(ChromeBridge.shouldShowMobileNotification("km-buy", optedInMarket))
+        assertFalse(ChromeBridge.shouldShowMobileNotification("km-pull", optedInMarket))
     }
 }

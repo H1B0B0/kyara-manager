@@ -130,8 +130,10 @@ class KyaraRuntime(private val appContext: Context) {
                 setActiveTab(MobileTab.COCKPIT)
             }
 
-            override fun notifyUser(title: String, message: String) {
-                KyaraNotificationHelper.notifyGeneric(appContext, title, message)
+            override fun notifyUser(title: String, message: String, idPrefix: String) {
+                if (ChromeBridge.shouldShowMobileNotification(idPrefix, store.getPrefs())) {
+                    KyaraNotificationHelper.notifyGeneric(appContext, title, message)
+                }
             }
 
             override fun onStateDirty() {

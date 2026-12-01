@@ -66,6 +66,7 @@ class AccountStore(private val baseDir: File) {
                 batteryEcoMode = obj.optBoolean("batteryEcoMode", true),
                 keepWakeLock = obj.optBoolean("keepWakeLock", false),
                 localDropAlerts = obj.optBoolean("localDropAlerts", true),
+                localMarketAlerts = obj.optBoolean("localMarketAlerts", false),
                 autoCheckUpdates = obj.optBoolean("autoCheckUpdates", true),
                 multiProfileSupported = obj.optBoolean("multiProfileSupported", true)
             )
@@ -400,6 +401,7 @@ class AccountStore(private val baseDir: File) {
             put("batteryEcoMode", prefs.batteryEcoMode)
             put("keepWakeLock", prefs.keepWakeLock)
             put("localDropAlerts", prefs.localDropAlerts)
+            put("localMarketAlerts", prefs.localMarketAlerts)
             put("autoCheckUpdates", prefs.autoCheckUpdates)
             put("multiProfileSupported", prefs.multiProfileSupported)
         }

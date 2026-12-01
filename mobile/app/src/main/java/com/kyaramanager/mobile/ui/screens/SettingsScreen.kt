@@ -91,9 +91,15 @@ fun SettingsScreen(
                 )
                 SettingSwitchRow(
                     title = "Notifications locales drops rares",
-                    subtitle = "Alerte Android directe pour les Mythiques et Légendaires.",
+                    subtitle = "Alerte Android directe uniquement pour les Mythiques et Légendaires (désactivable ici).",
                     checked = state.prefs.localDropAlerts,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(localDropAlerts = v) } }
+                )
+                SettingSwitchRow(
+                    title = "Notifications de ventes & achats",
+                    subtitle = "Alerte à chaque vente, achat auto ou échange (désactivé par défaut pour éviter le spam).",
+                    checked = state.prefs.localMarketAlerts,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(localMarketAlerts = v) } }
                 )
 
                 val optOk = state.ignoringBatteryOptimizations

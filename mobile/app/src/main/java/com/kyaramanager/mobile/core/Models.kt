@@ -99,6 +99,7 @@ data class MobilePrefs(
     val batteryEcoMode: Boolean = true,
     val keepWakeLock: Boolean = false,
     val localDropAlerts: Boolean = true,
+    val localMarketAlerts: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val multiProfileSupported: Boolean = true
 )
