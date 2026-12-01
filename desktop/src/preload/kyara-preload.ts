@@ -28,7 +28,7 @@ if (info && info.accountId) {
     void webFrame.executeJavaScript(
       'globalThis.chrome = Object.assign(globalThis.chrome || {}, globalThis.__kmDesktopChrome);'
     );
-  } else if (host === 'kyara.games' || host.endsWith('.kyara.games')) {
+  } else if (window === window.top && (host === 'kyara.games' || host.endsWith('.kyara.games'))) {
     // Run content.js strictly inside the isolated preload world so kyara.games page JS cannot inspect chrome shim.
     (globalThis as any).chrome = shim;
     (globalThis as any).__kmDesktopHub = {

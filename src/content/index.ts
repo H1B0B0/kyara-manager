@@ -11,12 +11,27 @@ import { recordBestPulls } from './journal';
 import { normalizeSettings } from '../types/settings';
 import { setLanguage } from '../lib/i18n';
 
+async function resolvePackDisplayName(packId?: string, detail?: any): Promise<string> {
+  const direct = detail?.packName || detail?.pack?.name;
+  if (typeof direct === 'string' && direct.trim()) return direct.trim();
+  if (packId) {
+    try {
+      const { kmDashboard } = (await chrome.storage.local.get('kmDashboard')) as { kmDashboard?: any };
+      const all = Array.isArray(kmDashboard?.boosters?.all) ? kmDashboard.boosters.all : [];
+      const found = all.find((p: any) => p?.packId === packId || p?.id === packId);
+      if (typeof found?.name === 'string' && found.name.trim()) return found.name.trim();
+    } catch {}
+  }
+  return 'Booster Live';
+}
+
 function initKyaraManager(): void {
   const version = chrome.runtime.getManifest().version;
   const host = globalThis as typeof globalThis & { __kyaraManagerRuntime?: { version: string; dispose: () => void } };
   host.__kyaraManagerRuntime?.dispose();
   let disposed = false;
   const cleanups: Array<() => void> = [];
+  const seenPullIds = new Set<string>();
   host.__kyaraManagerRuntime = {
     version,
     dispose: () => {
@@ -30,19 +45,39 @@ function initKyaraManager(): void {
     }
   };
 
-  // Listen to native Kyara pull events
+  // Listen to deduplicated Kyara fetch-hook pull events
   const onPull = (event: any) => {
-    if (event?.detail) {
-      state.lastPullEvents.push({ at: Date.now(), detail: event.detail });
-      if (state.lastPullEvents.length > 20) state.lastPullEvents.shift();
-      const cards = event.detail.cards || event.detail.results?.flatMap((r: any) => r.cards || []) || [];
-      if (cards.length > 0 && !state.isLiveOpening) {
-        recordBestPulls(cards, 'Booster Live').catch(() => {});
+    const detail = event?.detail;
+    if (!detail || typeof detail !== 'object') return;
+    const pullId = typeof detail.__kmPullId === 'string' ? detail.__kmPullId : '';
+    if (pullId) {
+      if (seenPullIds.has(pullId)) return;
+      seenPullIds.add(pullId);
+      if (seenPullIds.size > 200) {
+        const oldest = seenPullIds.values().next().value;
+        if (oldest) seenPullIds.delete(oldest);
       }
     }
+    const packId = typeof detail.__kmPackId === 'string' ? detail.__kmPackId : undefined;
+    state.lastPullEvents.push({
+      at: Date.now(),
+      detail,
+      pullId: pullId || undefined,
+      packId,
+      consumed: false
+    });
+    if (state.lastPullEvents.length > 20) state.lastPullEvents.shift();
+
+    const cards = detail.cards || detail.results?.flatMap((r: any) => r.cards || []) || [];
+    if (cards.length > 0 && !state.isLiveOpening) {
+      state.lastManualPullAt = Date.now();
+      void resolvePackDisplayName(packId, detail)
+        .then((packName) => recordBestPulls(cards, packName, { pullId: pullId || undefined, packId }))
+        .catch(() => {});
+    }
   };
-  window.addEventListener('kyara:pull', onPull);
-  cleanups.push(() => window.removeEventListener('kyara:pull', onPull));
+  window.addEventListener('km:kyara-pull', onPull);
+  cleanups.push(() => window.removeEventListener('km:kyara-pull', onPull));
 
   // Setup message listener for sidepanel commands
   cleanups.push(setupMessageListener());

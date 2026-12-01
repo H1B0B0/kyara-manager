@@ -163,4 +163,98 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
     const testBody = JSON.parse(String(lastPost[1].body));
     expect(testBody.embeds[0].thumbnail.url).toBe(DEFAULT_TEST_IMAGE_URL);
   });
+
+  it('prevents duplicate Discord alerts across mismatched pulledAt, same pullId/fingerprint, or double isNew:true while allowing genuinely distinct pulls', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const config: any = {
+      ...DEFAULT_DISCORD_CONFIG,
+      enabled: true,
+      mode: 'webhook',
+      webhookUrl: 'https://discord.com/api/webhooks/111/secret',
+      rarities: ['M', 'L'],
+      onlyNewCards: false
+    };
+    const store = {
+      getAccount: () => ({ id: 'acc-1', name: 'Compte 1', mode: 'silent' as const, createdAt: 1 }),
+      getAccounts: () => [{ id: 'acc-1', name: 'Compte 1', mode: 'silent' as const, createdAt: 1 }],
+      getConfig: () => ({ preventSleep: true, minimizeToTray: true, autoInstallUpdates: true, selectedAccountId: 'acc-1', discord: config }),
+      storageGet: () => ({ kmDashboard: { me: { pseudo: 'Etienne', pity: 120 } } })
+    };
+
+    const notifier = new DiscordDropNotifier(store as any, fetchMock as any);
+    const baseAt = 1_796_000_000_000;
+    const mythicImage = 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-test.png';
+
+    // First legitimate Mythic pull
+    const sentFirst = await notifier.handleBestPullsChange('acc-1', [
+      {
+        characterId: 127691,
+        name: 'Satoru Gojou',
+        rarity: 'M',
+        series: 'JJK',
+        packName: 'Booster Live',
+        medianPrice: 2000,
+        isNew: true,
+        image: mythicImage,
+        pullId: 'pid-1',
+        pullFingerprint: '127691:M:1',
+        occurrenceIndex: 0,
+        pulledAt: baseAt
+      }
+    ]);
+    expect(sentFirst).toBe(1);
+
+    // Duplicate from race condition (different pulledAt, same pullId OR same fingerprint OR double isNew:true)
+    const sentDupes = await notifier.handleBestPullsChange('acc-1', [
+      {
+        characterId: 127691,
+        name: 'Satoru Gojou',
+        rarity: 'M',
+        series: 'JJK',
+        packName: 'Pack Éveil',
+        medianPrice: 2000,
+        isNew: true,
+        image: mythicImage,
+        pullId: 'pid-1',
+        pullFingerprint: '127691:M:1',
+        occurrenceIndex: 0,
+        pulledAt: baseAt + 1200
+      },
+      {
+        characterId: 127691,
+        name: 'Satoru Gojou',
+        rarity: 'M',
+        series: 'JJK',
+        packName: 'Pack Éveil',
+        medianPrice: 2000,
+        isNew: true,
+        image: mythicImage,
+        pullId: 'pid-2',
+        pullFingerprint: '127691:M:1,99:C:0',
+        occurrenceIndex: 0,
+        pulledAt: baseAt + 3500
+      }
+    ]);
+    expect(sentDupes).toBe(0);
+
+    // Second genuinely distinct pull (different pullId, different fingerprint, isNew:false)
+    const sentLegitSecond = await notifier.handleBestPullsChange('acc-1', [
+      {
+        characterId: 127691,
+        name: 'Satoru Gojou',
+        rarity: 'M',
+        series: 'JJK',
+        packName: 'Shōnen Mix',
+        medianPrice: 2000,
+        isNew: false,
+        image: mythicImage,
+        pullId: 'pid-3',
+        pullFingerprint: '127691:M:0,88:R:0',
+        occurrenceIndex: 0,
+        pulledAt: baseAt + 4000
+      }
+    ]);
+    expect(sentLegitSecond).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

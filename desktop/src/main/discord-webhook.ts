@@ -253,12 +253,26 @@ export async function resolveCardImageUrl(
 }
 
 function pullKey(accountId: string, pull: any): string {
-  return `${accountId}:${pull?.characterId ?? ''}:${pull?.pulledAt ?? ''}`;
+  const occ = Number(pull?.occurrenceIndex ?? 0);
+  if (pull?.pullId) {
+    return `${accountId}:pid:${pull.pullId}:${pull?.characterId ?? ''}:${occ}`;
+  }
+  return `${accountId}:${pull?.characterId ?? ''}:${pull?.pulledAt ?? ''}:${occ}`;
+}
+
+interface RecentDiscordDropRecord {
+  at: number;
+  rarity: string;
+  isNew: boolean;
+  occ: number;
+  pullId?: string;
+  fingerprint?: string;
 }
 
 /** Watches per-account best pulls and dispatches formatted Discord Webhook / Community Relay messages. */
 export class DiscordDropNotifier {
   private seenKeys = new Set<string>();
+  private recentDrops = new Map<string, RecentDiscordDropRecord[]>();
   private imageCache = new Map<number, string>();
   private readonly fetchImpl: typeof fetch;
 
@@ -270,12 +284,69 @@ export class DiscordDropNotifier {
     this.seedExistingPulls();
   }
 
+  private recordRecentDrop(accountId: string, pull: any): void {
+    const cid = Number(pull?.characterId);
+    if (!Number.isFinite(cid) || cid <= 0) return;
+    const scope = `${accountId}:${cid}`;
+    const at = Number(pull?.pulledAt || Date.now());
+    const list = (this.recentDrops.get(scope) || []).filter((r) => Math.abs(at - r.at) < 300_000);
+    list.push({
+      at,
+      rarity: String(pull?.rarity || 'C').toUpperCase(),
+      isNew: Boolean(pull?.isNew),
+      occ: Number(pull?.occurrenceIndex ?? 0),
+      pullId: typeof pull?.pullId === 'string' && pull.pullId ? pull.pullId : undefined,
+      fingerprint: typeof pull?.pullFingerprint === 'string' && pull.pullFingerprint ? pull.pullFingerprint : undefined
+    });
+    this.recentDrops.set(scope, list.slice(-20));
+  }
+
+  private isSemanticDuplicateDrop(accountId: string, pull: any): boolean {
+    const cid = Number(pull?.characterId);
+    if (!Number.isFinite(cid) || cid <= 0) return false;
+    const scope = `${accountId}:${cid}`;
+    const existing = this.recentDrops.get(scope);
+    if (!existing || existing.length === 0) return false;
+
+    const pTime = Number(pull?.pulledAt || Date.now());
+    const fresh = existing.filter((r) => Math.abs(pTime - r.at) < 300_000);
+    if (fresh.length !== existing.length) {
+      this.recentDrops.set(scope, fresh);
+    }
+    if (fresh.length === 0) return false;
+
+    const rarity = String(pull?.rarity || 'C').toUpperCase();
+    const isNew = Boolean(pull?.isNew);
+    const occ = Number(pull?.occurrenceIndex ?? 0);
+    const pullId = typeof pull?.pullId === 'string' && pull.pullId ? pull.pullId : undefined;
+    const fp = typeof pull?.pullFingerprint === 'string' && pull.pullFingerprint ? pull.pullFingerprint : undefined;
+
+    return fresh.some((prev) => {
+      if (pullId && prev.pullId === pullId && prev.occ === occ) return true;
+      if (fp && prev.fingerprint === fp && prev.occ === occ && Math.abs(pTime - prev.at) < 60_000) return true;
+      if (isNew && prev.isNew && Math.abs(pTime - prev.at) < 300_000) return true;
+
+      const hasDistinctProof = Boolean(
+        pullId && prev.pullId && pullId !== prev.pullId &&
+        fp && prev.fingerprint && fp !== prev.fingerprint
+      );
+      if (!hasDistinctProof && prev.rarity === rarity && prev.occ === occ && Math.abs(pTime - prev.at) < 10_000) {
+        return true;
+      }
+      return false;
+    });
+  }
+
   private seedExistingPulls(): void {
+    const now = Date.now();
     for (const acc of this.store.getAccounts()) {
       const { kmBestPulls } = this.store.storageGet(acc.id, 'local', 'kmBestPulls');
       if (!Array.isArray(kmBestPulls)) continue;
       for (const p of kmBestPulls) {
         this.seenKeys.add(pullKey(acc.id, p));
+        if (p?.pulledAt && Math.abs(now - Number(p.pulledAt)) < 300_000) {
+          this.recordRecentDrop(acc.id, p);
+        }
         const cid = Number(p?.characterId);
         if (cid > 0 && isUsableCardImageUrl(p?.image)) {
           this.imageCache.set(cid, p.image);
@@ -305,17 +376,26 @@ export class DiscordDropNotifier {
     const endpoint = validateDiscordEndpoint(cfg);
     if (endpoint.ok === false) return 0;
 
+    // Filter and reserve semantic drop records synchronously before async image/webhook I/O.
+    const toDispatch: any[] = [];
+    for (const p of unseen) {
+      const rarity = String(p.rarity || 'C').toUpperCase();
+      if (!cfg.rarities.includes(rarity)) continue;
+      if (cfg.onlyNewCards && !p.isNew) continue;
+      if (this.isSemanticDuplicateDrop(accountId, p)) continue;
+      this.recordRecentDrop(accountId, p);
+      toDispatch.push(p);
+    }
+    if (toDispatch.length === 0) return 0;
+
     const acc = this.store.getAccount(accountId);
     const { kmDashboard } = this.store.storageGet(accountId, 'local', 'kmDashboard');
     const kyaraPseudo = kmDashboard?.me?.pseudo ?? null;
     const pity = kmDashboard?.me?.pity ?? null;
 
     let sent = 0;
-    for (const p of unseen) {
+    for (const p of toDispatch) {
       const rarity = String(p.rarity || 'C').toUpperCase();
-      if (!cfg.rarities.includes(rarity)) continue;
-      if (cfg.onlyNewCards && !p.isNew) continue;
-
       const cid = Number(p.characterId);
       const image = await resolveCardImageUrl(cid, p.image, this.store, this.fetchImpl, this.imageCache);
       const drop: DiscordDropContext = {

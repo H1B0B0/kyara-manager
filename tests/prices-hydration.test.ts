@@ -12,7 +12,10 @@ vi.mock('../src/content/scanner', () => ({
   scanMarketDealsInternal: vi.fn(async () => []),
   scanProfitableTrades: vi.fn(async () => [])
 }));
-vi.mock('../src/content/journal', () => ({ recordConfirmedSale: mocks.sale }));
+vi.mock('../src/content/journal', async () => {
+  const actual = await vi.importActual<typeof import('../src/content/journal')>('../src/content/journal');
+  return { ...actual, recordConfirmedSale: mocks.sale };
+});
 vi.mock('../src/content/utils', () => ({ notifyDesktop: vi.fn() }));
 
 describe('real price hydration & retroactive bestPulls rehydration', () => {

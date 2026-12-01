@@ -17,6 +17,7 @@ export const state = {
   loopTimer: null as any,
   previousActiveListings: new Map<string, ActiveListingInfo>(),
   lastPullEvents: [] as PullEventDetail[],
+  lastManualPullAt: 0,
   apiCooldownUntil: 0,
   apiRateLimitStreak: 0
 };

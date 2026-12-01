@@ -1,7 +1,7 @@
 import { kyaraApi } from './api';
 import * as cacheModule from './cache';
 import { state, loadSettings } from './state';
-import { recordConfirmedSale } from './journal';
+import { recordConfirmedSale, rehydrateStoredBestPulls } from './journal';
 import { clearRepriceHint } from './automation/reprice';
 import { mapLimit } from '../lib/concurrency';
 import { notifyDesktop } from './utils';
@@ -98,23 +98,6 @@ function buildFallbackDetailIds(
     maybeAdd(cid, String(w?.rarity || catalogById.get(cid)?.rarity || 'C').toUpperCase());
   }
   return Array.from(out);
-}
-
-function rehydrateBestPulls(bestPulls: any[], prices: Map<number, any>): { list: any[]; changed: boolean } {
-  let changed = false;
-  const list = bestPulls.map((pull) => {
-    const cid = Number(pull?.characterId);
-    const p = cid > 0 ? (prices.get(cid) as any) : null;
-    const realMedian = Number(p?.median7d ?? p?.median30d ?? p?.lastPrice);
-    if (Number.isFinite(realMedian) && realMedian > 0 && (pull?.medianPrice !== realMedian || pull?.isFloorFallback)) {
-      changed = true;
-      const next = { ...pull, medianPrice: realMedian };
-      delete next.isFloorFallback;
-      return next;
-    }
-    return pull;
-  });
-  return { list, changed };
 }
 
 export function extractActiveListings(myMarket: any, now = Date.now()): any[] {
@@ -317,8 +300,7 @@ async function buildDashboardSnapshot({
     ensurePackPools(packs, false)
   ]);
 
-  const { list: updatedBestPulls, changed: bestPullsChanged } = rehydrateBestPulls(bestPullsList, runtimeCache.collectionPrices);
-  if (bestPullsChanged) await chrome.storage.local.set({ kmBestPulls: updatedBestPulls }).catch(() => {});
+  const updatedBestPulls = await rehydrateStoredBestPulls(runtimeCache.collectionPrices);
 
   const rarityBuckets: Record<string, number[]> = { C: [], U: [], R: [], E: [], L: [], M: [] };
   for (const [cid, p] of runtimeCache.collectionPrices.entries()) {

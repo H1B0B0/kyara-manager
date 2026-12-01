@@ -8,7 +8,20 @@ import { navigateSpaTo, waitForElement } from './spa-navigator';
 import { refreshDashboardSnapshot } from '../snapshot';
 import { RARITIES } from '../../lib/analytics/constants';
 
-async function recordOpenedPulls(pulledCards: any[], openedCount: number, packName: string, liveMode: boolean): Promise<number> {
+function isManualOpeningActive(): boolean {
+  return (
+    (state.lastManualPullAt > 0 && Date.now() - state.lastManualPullAt < 15_000) ||
+    (typeof document !== 'undefined' && Boolean(document.querySelector('.reveal')))
+  );
+}
+
+async function recordOpenedPulls(
+  pulledCards: any[],
+  openedCount: number,
+  packName: string,
+  liveMode: boolean,
+  pullId?: string
+): Promise<number> {
   const newCards = pulledCards.filter((c: any) => c.isNew);
   const highRarity = pulledCards.filter((c: any) => c.rarity === 'L' || c.rarity === 'M');
   const raritySummary = RARITIES.map((r) => {
@@ -32,7 +45,7 @@ async function recordOpenedPulls(pulledCards: any[], openedCount: number, packNa
     const names = highRarity.map((c: any) => `${c.name} [${c.rarity}]`).join(', ');
     notifyDesktop('Tirage Légendaire / Mythique !', `Obtenu dans ${packName} : ${names}`, 'km-pull');
   }
-  await recordBestPulls(pulledCards, packName);
+  await recordBestPulls(pulledCards, packName, pullId ? { pullId } : undefined);
   return newCards.length;
 }
 
@@ -68,7 +81,7 @@ export async function fallbackApiOpenBooster(packId: string, packName: string, c
   }
 
   const pulledCards = results.flatMap((r: any) => r.cards || []);
-  const newCardsCount = results.length > 0 ? await recordOpenedPulls(pulledCards, results.length, packName, false) : 0;
+  const newCardsCount = results.length > 0 ? await recordOpenedPulls(pulledCards, results.length, packName, false, reqId) : 0;
   return { openedCount: results.length, newCardsCount };
 }
 
@@ -87,7 +100,7 @@ export async function pilotLiveBoosterOpening(
   if (isMiniGameRoute()) {
     return { openedCount: 0, newCardsCount: 0, deferredForGame: true };
   }
-  if (state.isLiveOpening) {
+  if (state.isLiveOpening || isManualOpeningActive()) {
     return { openedCount: 0, newCardsCount: 0, busy: true };
   }
 
@@ -98,7 +111,7 @@ export async function pilotLiveBoosterOpening(
     if (isMiniGameRoute()) {
       return { openedCount: 0, newCardsCount: 0, deferredForGame: true };
     }
-    if (state.isLiveOpening) {
+    if (state.isLiveOpening || isManualOpeningActive()) {
       return { openedCount: 0, newCardsCount: 0, busy: true };
     }
     return runLiveBoosterOpeningFlow(packId, packName, requestedCount);
@@ -110,6 +123,9 @@ async function runLiveBoosterOpeningFlow(
   packName: string,
   requestedCount = 1
 ): Promise<{ openedCount: number; newCardsCount: number; busy?: boolean; blockedForChakra?: boolean }> {
+  if (isManualOpeningActive()) {
+    return { openedCount: 0, newCardsCount: 0, busy: true };
+  }
   state.isLiveOpening = true;
   setHudStatusText(`Ouverture live : ${packName}…`);
 
@@ -300,7 +316,10 @@ async function runLiveBoosterOpeningFlow(
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
     }
 
-    const recentPull = state.lastPullEvents.find((e) => e.at >= pullTimestampBefore)?.detail || null;
+    const pullEntry = state.lastPullEvents.find((e) => !e.consumed && e.at >= pullTimestampBefore) || null;
+    if (pullEntry) pullEntry.consumed = true;
+    const recentPull = pullEntry?.detail || null;
+    const pullId = pullEntry?.pullId || (typeof recentPull?.__kmPullId === 'string' ? recentPull.__kmPullId : undefined);
     const results = Array.isArray(recentPull?.results) ? recentPull.results : recentPull?.cards ? [recentPull] : [];
     const pulledCards = results.flatMap((result: any) => Array.isArray(result.cards) ? result.cards : []);
     const openedCount = results.length;
@@ -309,7 +328,7 @@ async function runLiveBoosterOpeningFlow(
       return { openedCount: 0, newCardsCount: 0 };
     }
 
-    const newCardsCount = await recordOpenedPulls(pulledCards, openedCount, packName, true);
+    const newCardsCount = await recordOpenedPulls(pulledCards, openedCount, packName, true, pullId);
     await refreshDashboardSnapshot({ forcePrices: false }).catch(() => null);
 
     return { openedCount, newCardsCount };
@@ -342,6 +361,9 @@ export async function executeAutoOpenBoosters(
         await appendJournal('warn', `Ouverture API « ${packName} » interrompue : ${err?.message || err}`);
         return { openedCount: 0, newCardsCount: 0 };
       }
+    }
+    if (isManualOpeningActive()) {
+      return { openedCount: 0, newCardsCount: 0 };
     }
     return pilotLiveBoosterOpening(packId, packName, count);
   };

@@ -73,4 +73,7 @@ export interface ActiveListingInfo {
 export interface PullEventDetail {
   at: number;
   detail: any;
+  pullId?: string;
+  packId?: string;
+  consumed?: boolean;
 }

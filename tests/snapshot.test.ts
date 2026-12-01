@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ api: vi.fn(), sale: vi.fn() }));
 vi.mock('../src/content/api', () => ({ kyaraApi: mocks.api }));
 vi.mock('../src/content/hud', () => ({ updateFloatingHud: vi.fn() }));
 vi.mock('../src/content/scanner', () => ({ scanMarketDealsInternal: vi.fn(async () => []), scanProfitableTrades: vi.fn(async () => []) }));
-vi.mock('../src/content/journal', () => ({ recordConfirmedSale: mocks.sale }));
+vi.mock('../src/content/journal', () => ({ recordConfirmedSale: mocks.sale, rehydrateStoredBestPulls: vi.fn(async () => []) }));
 vi.mock('../src/content/cache', () => ({
   ensureCatalog: async () => new Map(), ensurePackPools: async () => ({}), ensureCollectionPrices: async () => new Map(),
   runtimeCache: { collectionPrices: new Map(), rarityAvgPrices: {} }

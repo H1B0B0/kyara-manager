@@ -137,16 +137,43 @@ export async function appendJournal(kind: string, text: string, details: any = n
 
 const PULL_RARITY_WEIGHT: Record<string, number> = { M: 6, L: 5, E: 4, R: 3, U: 2, C: 1 };
 
-export async function recordBestPulls(cards: any[], packName: string): Promise<void> {
+export interface RecordBestPullsMeta {
+  pullId?: string;
+  pullFingerprint?: string;
+  packId?: string;
+}
+
+/** Computes a deterministic signature of all cards in a booster pull for duplicate detection. */
+export function computePullFingerprint(cards: any[]): string {
+  if (!Array.isArray(cards) || cards.length === 0) return '';
+  return cards
+    .map((c) => `${Number(c?.id ?? c?.characterId) || 0}:${String(c?.rarity || 'C').toUpperCase()}:${c?.isNew ? 1 : 0}`)
+    .sort()
+    .join(',');
+}
+
+async function withPullsLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request('kyara-manager-pulls', fn);
+  }
+  return fn();
+}
+
+export async function recordBestPulls(cards: any[], packName: string, meta?: RecordBestPullsMeta): Promise<void> {
   if (!Array.isArray(cards) || cards.length === 0) return;
   const runtimeCache = cacheModule.runtimeCache as any;
-  const eligible: Array<{ card: any; cid: number; rarity: string }> = [];
+  const fingerprint = meta?.pullFingerprint || computePullFingerprint(cards);
+  const pullId = typeof meta?.pullId === 'string' && meta.pullId ? meta.pullId : undefined;
+  const seenOccByCid = new Map<number, number>();
+  const eligible: Array<{ card: any; cid: number; rarity: string; occurrenceIndex: number }> = [];
   for (const card of cards) {
     const cid = Number(card?.id ?? card?.characterId);
     if (!Number.isFinite(cid) || cid <= 0) continue;
     const rarity = String(card?.rarity || 'C').toUpperCase();
     if (!['M', 'L', 'E', 'R'].includes(rarity) && !card?.isNew) continue;
-    eligible.push({ card, cid, rarity });
+    const occurrenceIndex = seenOccByCid.get(cid) ?? 0;
+    seenOccByCid.set(cid, occurrenceIndex + 1);
+    eligible.push({ card, cid, rarity, occurrenceIndex });
   }
   if (eligible.length === 0) return;
 
@@ -169,14 +196,56 @@ export async function recordBestPulls(cards: any[], packName: string): Promise<v
     await hydrateFn(missingIds, { fallbackDetailIds: missingIds, detailLimit: 10 }).catch(() => {});
   }
 
-  await navigator.locks.request('kyara-manager-pulls', async () => {
+  await withPullsLock(async () => {
     try {
       const { kmBestPulls } = (await chrome.storage.local.get('kmBestPulls')) as { kmBestPulls?: any[] };
-      const existing = Array.isArray(kmBestPulls) ? kmBestPulls : [];
+      const existing = Array.isArray(kmBestPulls) ? kmBestPulls.map((e) => ({ ...e })) : [];
       const now = Date.now();
+      let upgradedExisting = false;
 
       const newEntries: any[] = [];
-      for (const { card: c, cid, rarity: r } of eligible) {
+      for (const { card: c, cid, rarity: r, occurrenceIndex } of eligible) {
+        const dup = existing.find((e) => {
+          const eCid = Number(e?.characterId);
+          const eOcc = Number(e?.occurrenceIndex ?? 0);
+          const ePulledAt = Number(e?.pulledAt || 0);
+          const within60s = Math.abs(now - ePulledAt) < 60_000;
+          const within120s = Math.abs(now - ePulledAt) < 120_000;
+          const within8s = Math.abs(now - ePulledAt) < 8_000;
+
+          if (pullId && e?.pullId === pullId && eCid === cid && eOcc === occurrenceIndex) return true;
+          if (fingerprint && e?.pullFingerprint === fingerprint && eCid === cid && eOcc === occurrenceIndex && within60s) {
+            return true;
+          }
+          if (Boolean(c?.isNew) && Boolean(e?.isNew) && eCid === cid && within120s) return true;
+
+          const hasDistinctIdentity = Boolean(
+            pullId &&
+              e?.pullId &&
+              pullId !== e.pullId &&
+              fingerprint &&
+              e?.pullFingerprint &&
+              fingerprint !== e.pullFingerprint
+          );
+          if (!hasDistinctIdentity && eCid === cid && e?.rarity === r && eOcc === occurrenceIndex && within8s) {
+            return true;
+          }
+          return false;
+        });
+
+        if (dup) {
+          if (packName && packName !== 'Booster Live' && dup.packName === 'Booster Live') {
+            const samePullOrFp =
+              (pullId && dup.pullId === pullId) ||
+              (fingerprint && dup.pullFingerprint === fingerprint && Math.abs(now - Number(dup.pulledAt || 0)) < 60_000);
+            if (samePullOrFp) {
+              dup.packName = packName;
+              upgradedExisting = true;
+            }
+          }
+          continue;
+        }
+
         const catalogCard = runtimeCache?.catalogById?.get?.(cid) || { name: '', series: '', image: '' };
         const priceInfo = runtimeCache?.collectionPrices?.get?.(cid);
         const rawReal =
@@ -199,13 +268,16 @@ export async function recordBestPulls(cards: any[], packName: string): Promise<v
           packName: packName || 'Booster',
           pulledAt: now,
           isNew: Boolean(c.isNew),
+          occurrenceIndex,
+          ...(pullId ? { pullId } : {}),
+          ...(fingerprint ? { pullFingerprint: fingerprint } : {}),
           image: c.image || c.imageUrl || (catalogCard as any).image || undefined,
           medianPrice,
           ...(hasRealPrice ? {} : { isFloorFallback: true })
         });
       }
 
-      if (newEntries.length === 0) return;
+      if (newEntries.length === 0 && !upgradedExisting) return;
 
       const combined = [...newEntries, ...existing];
       combined.sort((a, b) => {
@@ -218,5 +290,37 @@ export async function recordBestPulls(cards: any[], packName: string): Promise<v
       const trimmed = combined.slice(0, 60);
       await chrome.storage.local.set({ kmBestPulls: trimmed });
     } catch {}
+  });
+}
+
+/** Refreshes cached market prices on stored pulls atomically under the pulls lock. */
+export async function rehydrateStoredBestPulls(prices: Map<number, any>): Promise<any[]> {
+  return withPullsLock(async () => {
+    try {
+      const { kmBestPulls } = (await chrome.storage.local.get('kmBestPulls')) as { kmBestPulls?: any[] };
+      const bestPulls = Array.isArray(kmBestPulls) ? kmBestPulls : [];
+      if (bestPulls.length === 0) return [];
+
+      let changed = false;
+      const list = bestPulls.map((pull) => {
+        const cid = Number(pull?.characterId);
+        const p = cid > 0 ? (prices.get(cid) as any) : null;
+        const realMedian = Number(p?.median7d ?? p?.median30d ?? p?.lastPrice);
+        if (Number.isFinite(realMedian) && realMedian > 0 && (pull?.medianPrice !== realMedian || pull?.isFloorFallback)) {
+          changed = true;
+          const next = { ...pull, medianPrice: realMedian };
+          delete next.isFloorFallback;
+          return next;
+        }
+        return pull;
+      });
+
+      if (changed) {
+        await chrome.storage.local.set({ kmBestPulls: list });
+      }
+      return list;
+    } catch {
+      return [];
+    }
   });
 }
