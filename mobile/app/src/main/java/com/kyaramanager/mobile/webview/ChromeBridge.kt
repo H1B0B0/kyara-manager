@@ -17,6 +17,9 @@ import kotlin.math.roundToInt
 interface BridgeWebViewHooks {
     fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean
     fun setCycleWake(accountId: String, active: Boolean) {}
+    fun hasAttachedWebViewHost(): Boolean = true
+    fun runNativeHeadlessCycle(accountId: String): CompletableFuture<String?>? = null
+    fun readAccountCookie(accountId: String): String? = null
     fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit)
     fun closeGamesView(accountId: String)
     fun broadcastStorageChanged(accountId: String, area: String, changesJson: String)
@@ -47,6 +50,10 @@ class ChromeBridge(
 
     @Volatile
     var completedBackgroundCycles: Int = 0
+        private set
+
+    @Volatile
+    var lastCycleWasNative: Boolean = false
         private set
     private val timeoutExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "km-rpc-timeout").apply { isDaemon = true }
@@ -90,6 +97,22 @@ class ChromeBridge(
 
     fun handleStorageRemove(accountId: String, area: String, keysSpec: Any?) {
         store.storageRemove(accountId, area, keysSpec)
+    }
+
+    fun handleSyncSiteAuth(accountId: String, authJson: String) {
+        val parsed = runCatching { JSONObject(authJson) }.getOrNull() ?: return
+        val cookie = hooks?.readAccountCookie(accountId).orEmpty()
+        if (cookie.isNotBlank()) parsed.put("cookie", cookie)
+        val existing = store.storageGet(accountId, "local", "kmNativeAuth").optJSONObject("kmNativeAuth")
+        val same = existing != null &&
+            existing.optString("token") == parsed.optString("token") &&
+            existing.optString("deviceId") == parsed.optString("deviceId") &&
+            existing.optString("pass") == parsed.optString("pass") &&
+            existing.optLong("passExpiresAt", 0L) == parsed.optLong("passExpiresAt", 0L) &&
+            existing.optString("cookie") == parsed.optString("cookie")
+        if (!same) {
+            store.storageSet(accountId, "local", JSONObject().put("kmNativeAuth", parsed))
+        }
     }
 
     fun resolveReply(reqId: String, responseJson: String?, error: String?) {
@@ -258,7 +281,9 @@ class ChromeBridge(
                 val candidateAcc = dueCandidate.first
                 val candidateIntervalMs = dueCandidate.third
                 lastCycleSentAt[candidateAcc.id] = now
-                cycleFuture = sendToAccountRole(candidateAcc.id, "kyara", JSONObject().put("type", "km:alarm-tick"), 90_000L)
+                val h = hooks
+                val nativeFuture = if (h != null && !h.hasAttachedWebViewHost()) h.runNativeHeadlessCycle(candidateAcc.id) else null
+                cycleFuture = nativeFuture ?: sendToAccountRole(candidateAcc.id, "kyara", JSONObject().put("type", "km:alarm-tick"), 90_000L)
                 cycleFuture.whenComplete { resStr, err ->
                     activeCycleAccount.compareAndSet(candidateAcc.id, null)
                     val completedNow = nowProvider()
@@ -271,6 +296,7 @@ class ChromeBridge(
                         }.getOrNull()
                         if (parsed?.optBoolean("ok", false) == true && !parsed.optBoolean("skipped", false)) {
                             lastCompletedCycleAt = completedNow
+                            lastCycleWasNative = parsed.optBoolean("native", false)
                             completedBackgroundCycles += 1
                             hooks?.onStateDirty()
                         }
@@ -279,12 +305,14 @@ class ChromeBridge(
             }
         }
 
+        val canRunGamesWebView = hooks?.hasAttachedWebViewHost() ?: true
         for (i in active.indices) {
             val acc = active[i]
             val stored = store.storageGet(acc.id, "local", listOf("settings", "kmDashboard"))
             val settings = stored.optJSONObject("settings")
             val dashboard = stored.optJSONObject("kmDashboard")
-            val gamesEnabled = !prefs.batteryEcoMode &&
+            val gamesEnabled = canRunGamesWebView &&
+                !prefs.batteryEcoMode &&
                 (settings?.optBoolean("autoGamesEnabled", true) ?: true) &&
                 (settings?.optBoolean("autoGamesDedicatedTab", true) ?: true)
             val arcade = dashboard?.optJSONObject("arcade")

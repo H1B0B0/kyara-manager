@@ -60,7 +60,8 @@ object KyaraNotificationHelper {
         totalAccounts: Int,
         totalChakra: Int,
         ecoMode: Boolean,
-        lastCycleAtMs: Long = 0L
+        lastCycleAtMs: Long = 0L,
+        lastCycleWasNative: Boolean = false
     ): Notification {
         ensureChannels(context)
         val openIntent = PendingIntent.getActivity(
@@ -82,9 +83,10 @@ object KyaraNotificationHelper {
         val ecoSuffix = if (ecoMode) " · Éco" else ""
         val cycleSuffix = if (lastCycleAtMs > 0L) {
             val hhmm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastCycleAtMs))
-            " · Maj $hhmm"
+            val modeTag = if (lastCycleWasNative) "Natif" else "Actif"
+            " · $modeTag $hhmm"
         } else {
-            ""
+            " · En veille active"
         }
         val text = "Chakra total : $totalChakra ◆$ecoSuffix$cycleSuffix"
 
@@ -94,6 +96,8 @@ object KyaraNotificationHelper {
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setUsesChronometer(false)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openIntent)
             .addAction(0, "Sync", syncIntent)

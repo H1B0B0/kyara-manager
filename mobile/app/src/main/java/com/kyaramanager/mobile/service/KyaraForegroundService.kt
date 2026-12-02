@@ -176,7 +176,8 @@ class KyaraForegroundService : Service() {
         val activePilots = st.snapshots.count { it.stats.masterEnabled && !it.needsLogin }
         val totalChakra = st.snapshots.sumOf { it.stats.chakra }
         val lastCycleAt = runtime.bridge.lastCompletedCycleAt
-        val signature = "$activePilots:${st.snapshots.size}:$totalChakra:${st.prefs.batteryEcoMode}:$lastCycleAt"
+        val wasNative = runtime.bridge.lastCycleWasNative
+        val signature = "$activePilots:${st.snapshots.size}:$totalChakra:${st.prefs.batteryEcoMode}:$lastCycleAt:$wasNative"
         if (signature == lastNotifSignature) return
         lastNotifSignature = signature
 
@@ -191,7 +192,8 @@ class KyaraForegroundService : Service() {
             totalAccounts = st.snapshots.size,
             totalChakra = st.snapshots.sumOf { it.stats.chakra },
             ecoMode = st.prefs.batteryEcoMode,
-            lastCycleAtMs = runtime.bridge.lastCompletedCycleAt
+            lastCycleAtMs = runtime.bridge.lastCompletedCycleAt,
+            lastCycleWasNative = runtime.bridge.lastCycleWasNative
         )
     }
 

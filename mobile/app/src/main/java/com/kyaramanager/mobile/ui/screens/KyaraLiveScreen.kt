@@ -22,7 +22,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyaramanager.mobile.MobileUiState
+import com.kyaramanager.mobile.ui.components.ExpressiveWavyLoadingBar
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import kotlin.math.roundToInt
 
@@ -133,7 +133,7 @@ fun KyaraLiveScreen(
             }
 
             if (activeSnap?.loading == true) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+                ExpressiveWavyLoadingBar(modifier = Modifier.fillMaxWidth())
             } else {
                 HorizontalDivider(color = cs.outlineVariant, thickness = 1.dp)
             }

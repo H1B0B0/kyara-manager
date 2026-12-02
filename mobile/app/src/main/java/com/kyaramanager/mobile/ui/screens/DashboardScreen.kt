@@ -1,10 +1,15 @@
 package com.kyaramanager.mobile.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,14 +30,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
@@ -47,7 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -58,6 +61,8 @@ import com.kyaramanager.mobile.BuildConfig
 import com.kyaramanager.mobile.MobileUiState
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.ui.components.AccountDashboardCard
+import com.kyaramanager.mobile.ui.components.ExpressiveButton
+import com.kyaramanager.mobile.ui.components.ExpressiveWavyProgressIndicator
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import kotlinx.coroutines.delay
 
@@ -273,12 +278,21 @@ private fun DashboardHeader(
                     }
                 }
 
+                val refreshInteraction = remember { MutableInteractionSource() }
+                val refreshPressed by refreshInteraction.collectIsPressedAsState()
+                val refreshScale by animateFloatAsState(
+                    targetValue = if (refreshPressed) 0.9f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    label = "refreshBounce"
+                )
                 FilledTonalIconButton(
                     onClick = onSyncAll,
+                    interactionSource = refreshInteraction,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = cs.secondaryContainer,
                         contentColor = cs.onSecondaryContainer
-                    )
+                    ),
+                    modifier = Modifier.graphicsLayer { scaleX = refreshScale; scaleY = refreshScale }
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
@@ -354,15 +368,15 @@ private fun UpdateAvailableCard(
                 }
             }
             if (downloadProgress != null) {
-                LinearProgressIndicator(
-                    progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
-                    strokeCap = StrokeCap.Round,
-                    modifier = Modifier.fillMaxWidth().height(5.dp)
+                ExpressiveWavyProgressIndicator(
+                    progress = (downloadProgress / 100f).coerceIn(0f, 1f),
+                    color = cs.primary,
+                    trackColor = cs.outlineVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                Button(
+                ExpressiveButton(
                     onClick = onInstallClick,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Télécharger & Installer v$latestVersion", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)

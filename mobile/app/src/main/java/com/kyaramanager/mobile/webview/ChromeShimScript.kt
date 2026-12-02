@@ -29,6 +29,35 @@ object ChromeShimScript {
   let reqSeq = 0;
   let lastErrorValue = undefined;
 
+  function syncSiteAuthToNative() {
+    if ($roleJson !== 'kyara' || typeof window.__kmNative?.syncSiteAuth !== 'function') return;
+    try {
+      const token = localStorage.getItem('kyara_token') || '';
+      const deviceId = localStorage.getItem('kyara_device') || '';
+      let pass = '';
+      let passExpiresAt = 0;
+      const rawPass = localStorage.getItem('kyara_pass');
+      if (rawPass) {
+        try {
+          const parsedPass = JSON.parse(rawPass);
+          if (parsedPass && typeof parsedPass.pass === 'string') {
+            pass = parsedPass.pass;
+            passExpiresAt = Number(parsedPass.expiresAt) || 0;
+          }
+        } catch {}
+      }
+      if (token || deviceId || pass) {
+        window.__kmNative.syncSiteAuth(JSON.stringify({
+          token,
+          deviceId,
+          pass,
+          passExpiresAt,
+          userAgent: navigator.userAgent || ''
+        }));
+      }
+    } catch {}
+  }
+
   globalThis.__kmNativeCallback = function(reqId, resultJson, errorMsg) {
     const entry = pendingNative.get(reqId);
     if (!entry) return;
@@ -53,6 +82,7 @@ object ChromeShimScript {
   };
 
   globalThis.__kmDeliverMessage = function(reqId, msgJson) {
+    syncSiteAuthToNative();
     let message = {};
     try { message = JSON.parse(String(msgJson || '{}')); } catch {}
     let replied = false;
@@ -220,6 +250,7 @@ object ChromeShimScript {
       try { window.__kmNative.reportGlobalCooldown(Math.round(Number(untilMs) || 0)); } catch {}
     }
   };
+  syncSiteAuthToNative();
 })();
         """.trimIndent()
     }

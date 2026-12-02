@@ -1,6 +1,5 @@
 package com.kyaramanager.mobile
 
-import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -24,9 +23,11 @@ import com.kyaramanager.mobile.core.UpdateInfo
 import com.kyaramanager.mobile.service.KyaraForegroundService
 import com.kyaramanager.mobile.service.KyaraKeepAliveScheduler
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
+import com.kyaramanager.mobile.service.NativeKyaraEngine
 import com.kyaramanager.mobile.webview.AccountWebViewPool
 import com.kyaramanager.mobile.webview.BridgeWebViewHooks
 import com.kyaramanager.mobile.webview.ChromeBridge
+import com.kyaramanager.mobile.webview.CockpitWebViewHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CompletableFuture
 
 enum class MobileTab {
     DASHBOARD,
@@ -59,7 +61,8 @@ data class MobileUiState(
     val multiProfileSupported: Boolean = true,
     val updateInfo: UpdateInfo? = null,
     val downloadProgress: Int? = null,
-    val statusBanner: String? = null
+    val statusBanner: String? = null,
+    val settingsRevision: Int = 0
 )
 
 class KyaraRuntime(private val appContext: Context) {
@@ -68,6 +71,7 @@ class KyaraRuntime(private val appContext: Context) {
 
     val store = AccountStore(appContext.filesDir)
     val bridge = ChromeBridge(store)
+    val nativeEngine = NativeKyaraEngine(store, bridge.sharedHub)
     val updateChecker = UpdateChecker(BuildConfig.VERSION_NAME)
     val apkSelfUpdater = ApkSelfUpdater(appContext)
     private val transferAssembler = MobileTransferCodec.ChunkAssembler()
@@ -109,6 +113,25 @@ class KyaraRuntime(private val appContext: Context) {
 
             override fun setCycleWake(accountId: String, active: Boolean) =
                 webViewPool.setAccountCycleWake(accountId, active)
+
+            override fun hasAttachedWebViewHost(): Boolean = webViewPool.hasAttachedHost()
+
+            override fun runNativeHeadlessCycle(accountId: String): CompletableFuture<String?> {
+                val future = CompletableFuture<String?>()
+                scope.launch {
+                    runCatching { nativeEngine.runCycle(accountId).toString() }
+                        .onSuccess { future.complete(it) }
+                        .onFailure { future.completeExceptionally(it) }
+                }
+                return future
+            }
+
+            override fun readAccountCookie(accountId: String): String =
+                CockpitWebViewHelper.readKyaraCookie(
+                    accountId = accountId,
+                    isPrimary = webViewPool.isPrimaryAccount(accountId),
+                    multiProfileSupported = webViewPool.isMultiProfileSupported
+                )
 
             override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) =
                 webViewPool.ensureGamesView(accountId, onReady)
@@ -262,6 +285,43 @@ class KyaraRuntime(private val appContext: Context) {
     fun syncAccount(accountId: String) {
         bridge.sendToAccountRole(accountId, "kyara", JSONObject().put("type", "km:cmd:refresh"), 60_000L)
             .exceptionally { null }
+    }
+
+    fun readAccountSettings(accountId: String): JSONObject =
+        store.storageGet(accountId, "local", "settings").optJSONObject("settings") ?: JSONObject()
+
+    fun patchAccountSettings(accountId: String, patch: JSONObject) {
+        val current = JSONObject(readAccountSettings(accountId).toString())
+        val keys = patch.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            current.put(k, patch.get(k))
+        }
+        store.storageSet(accountId, "local", JSONObject().put("settings", current))
+        if (patch.has("masterEnabled")) {
+            if (current.optBoolean("masterEnabled", false) && hasAnyActiveAuthenticatedPilot() && !store.getPrefs().backgroundServiceEnabled) {
+                store.updatePrefs { it.copy(backgroundServiceEnabled = true) }
+            }
+            syncBackgroundServiceState()
+        }
+        refreshState()
+    }
+
+    fun runCockpitAction(accountId: String, commandType: String, label: String, onDone: (Boolean, String) -> Unit) {
+        bridge.sendToAccountRole(accountId, "kyara", JSONObject().put("type", commandType), 90_000L)
+            .whenComplete { resStr, err ->
+                mainHandler.post {
+                    if (err != null) {
+                        onDone(false, "$label : ${err.message ?: "échec"}")
+                    } else {
+                        val obj = runCatching { if (!resStr.isNullOrBlank()) JSONObject(resStr) else null }.getOrNull()
+                        val ok = obj?.optBoolean("ok", true) ?: true
+                        val errMsg = obj?.optString("error")?.takeIf { it.isNotBlank() }
+                        val msg = errMsg ?: if (ok) "$label terminé." else "$label : aucune action disponible."
+                        onDone(ok, msg)
+                    }
+                }
+            }
     }
 
     fun syncAllAccounts() {
@@ -425,17 +485,8 @@ class KyaraRuntime(private val appContext: Context) {
             prefs = prefs,
             ignoringBatteryOptimizations = KyaraNotificationHelper.isIgnoringBatteryOptimizations(appContext),
             hasNotificationPermission = KyaraNotificationHelper.hasNotificationPermission(appContext),
-            multiProfileSupported = webViewPool.isMultiProfileSupported
+            multiProfileSupported = webViewPool.isMultiProfileSupported,
+            settingsRevision = _uiState.value.settingsRevision + 1
         )
-    }
-}
-
-class KyaraApp : Application() {
-    lateinit var runtime: KyaraRuntime
-        private set
-
-    override fun onCreate() {
-        super.onCreate()
-        runtime = KyaraRuntime(applicationContext)
     }
 }

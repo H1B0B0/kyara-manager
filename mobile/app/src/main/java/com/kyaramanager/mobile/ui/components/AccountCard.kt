@@ -29,13 +29,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -173,27 +169,20 @@ fun AccountDashboardCard(
                     }
 
                     if (!snap.needsLogin) {
-                        Switch(
+                        ExpressiveSwitch(
                             checked = st.masterEnabled,
-                            onCheckedChange = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onToggleMaster(it)
-                            }
+                            onCheckedChange = onToggleMaster
                         )
                     }
                 }
 
                 if (snap.loading) {
-                    LinearProgressIndicator(
-                        strokeCap = StrokeCap.Round,
-                        modifier = Modifier.fillMaxWidth().height(3.dp)
-                    )
+                    ExpressiveWavyLoadingBar(modifier = Modifier.fillMaxWidth())
                 }
 
                 if (snap.needsLogin) {
-                    Button(
+                    ExpressiveButton(
                         onClick = onOpenKyara,
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -227,27 +216,13 @@ fun AccountDashboardCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilledTonalButton(
-                            onClick = onOpenCockpit,
-                            shape = MaterialTheme.shapes.small,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        ExpressiveConnectedButtonRow(
+                            items = listOf(
+                                ExpressiveConnectedItem("Cockpit", Icons.Rounded.Tune, onClick = onOpenCockpit),
+                                ExpressiveConnectedItem("Kyara", Icons.Rounded.OpenInBrowser, onClick = onOpenKyara)
+                            ),
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Cockpit", fontSize = 12.sp)
-                        }
-
-                        FilledTonalButton(
-                            onClick = onOpenKyara,
-                            shape = MaterialTheme.shapes.small,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Kyara", fontSize = 12.sp)
-                        }
+                        )
 
                         val modeLabel = when (snap.account.mode) {
                             AccountMode.SILENT -> "Auto"
@@ -303,12 +278,11 @@ private fun StatTile(
             Text(label, color = cs.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
             Text(value, color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             if (progress != null) {
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
+                ExpressiveWavyProgressIndicator(
+                    progress = progress.coerceIn(0f, 1f),
                     color = accent,
                     trackColor = cs.outlineVariant.copy(alpha = 0.35f),
-                    strokeCap = StrokeCap.Round,
-                    modifier = Modifier.fillMaxWidth().height(3.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

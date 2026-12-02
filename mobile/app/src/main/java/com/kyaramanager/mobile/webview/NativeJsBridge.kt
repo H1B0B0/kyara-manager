@@ -114,6 +114,13 @@ class NativeJsBridge(
         bridge.sharedHub.reportCooldown(untilMs)
     }
 
+    @JavascriptInterface
+    fun syncSiteAuth(authJson: String) {
+        ioExecutor.execute {
+            bridge.handleSyncSiteAuth(accountId, authJson)
+        }
+    }
+
     private fun deliverNativeCallback(reqId: String, resultJson: String?, error: String?) {
         val js = "window.__kmNativeCallback && window.__kmNativeCallback(" +
             "${JSONObject.quote(reqId)}, " +

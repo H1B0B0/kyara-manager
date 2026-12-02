@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -27,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +45,8 @@ import com.kyaramanager.mobile.core.ExtensionMigrationResult
 import com.kyaramanager.mobile.core.MobilePrefs
 import com.kyaramanager.mobile.core.MobileTransferImportResult
 import com.kyaramanager.mobile.ui.components.AppUpdatesCard
+import com.kyaramanager.mobile.ui.components.ExpressiveButton
+import com.kyaramanager.mobile.ui.components.ExpressiveSwitch
 import com.kyaramanager.mobile.ui.components.SettingsSectionCard
 import com.kyaramanager.mobile.ui.components.TransferAndBackupCard
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
@@ -265,12 +265,11 @@ fun SettingsScreen(
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
+                    ExpressiveButton(
                         onClick = {
                             onSaveDiscord(discordDraft)
                             discordFeedback = Pair(true, "Configuration Discord enregistrée.")
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Enregistrer", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -350,6 +349,6 @@ private fun SettingSwitchRow(
             Text(title, color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Text(subtitle, color = cs.onSurfaceVariant, fontSize = 11.5.sp, lineHeight = 15.5.sp)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        ExpressiveSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

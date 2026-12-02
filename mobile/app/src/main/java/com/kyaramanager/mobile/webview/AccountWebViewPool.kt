@@ -66,6 +66,11 @@ class AccountWebViewPool(
     @Volatile
     private var appInForeground: Boolean = true
 
+    fun hasAttachedHost(): Boolean = hostContainer != null
+
+    fun isPrimaryAccount(accountId: String): Boolean =
+        accountId == "acc-1" || store.getAccounts().indexOfFirst { it.id == accountId } <= 0
+
     val isMultiProfileSupported: Boolean by lazy {
         runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
     }
@@ -408,11 +413,8 @@ class AccountWebViewPool(
     }
 
     private fun applyIsolatedProfileIfNeeded(wv: WebView, accountId: String) {
-        val isPrimary = accountId == "acc-1" || store.getAccounts().indexOfFirst { it.id == accountId } <= 0
-        if (isPrimary || !isMultiProfileSupported) return
-        runCatching {
-            WebViewCompat.setProfile(wv, "kyara-profile-$accountId")
-        }
+        if (isPrimaryAccount(accountId) || !isMultiProfileSupported) return
+        runCatching { WebViewCompat.setProfile(wv, "kyara-profile-$accountId") }
     }
 
     private fun injectPageHook(view: WebView) {

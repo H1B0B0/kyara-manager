@@ -15,6 +15,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -200,8 +204,8 @@ private fun KyaraMobileRoot(
         }
     } else {
         Modifier
+            .fillMaxSize()
             .offset((-10000).dp, (-10000).dp)
-            .size(1.dp)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -270,7 +274,10 @@ private fun KyaraMobileRoot(
                             MobileTab.COCKPIT -> CockpitScreen(
                                 state = state,
                                 pool = runtime.webViewPool,
-                                onSelectAccount = { runtime.selectAccount(it) }
+                                readSettings = { runtime.readAccountSettings(it) },
+                                onSelectAccount = { runtime.selectAccount(it) },
+                                onPatchSettings = { id, patch -> runtime.patchAccountSettings(id, patch) },
+                                onRunCommand = { id, cmd, label, onDone -> runtime.runCockpitAction(id, cmd, label, onDone) }
                             )
 
                             MobileTab.ACTIVITY -> ActivityScreen(state = state)
@@ -348,15 +355,27 @@ private fun ObsidianBottomBar(activeTab: MobileTab, onSelectTab: (MobileTab) -> 
                 Triple(MobileTab.SETTINGS, "Réglages", Icons.Rounded.Settings)
             )
             items.forEach { (tab, label, icon) ->
+                val isSelected = activeTab == tab
+                val iconScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.12f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    label = "navIconScale"
+                )
                 NavigationBarItem(
-                    selected = activeTab == tab,
+                    selected = isSelected,
                     onClick = {
-                        if (activeTab != tab) {
+                        if (!isSelected) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectTab(tab)
                         }
                     },
-                    icon = { Icon(icon, contentDescription = label) },
+                    icon = {
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }
+                        )
+                    },
                     label = { Text(label, fontSize = 11.sp, maxLines = 1) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = cs.onSecondaryContainer,

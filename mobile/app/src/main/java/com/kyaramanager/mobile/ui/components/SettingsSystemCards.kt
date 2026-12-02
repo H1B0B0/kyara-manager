@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -21,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -69,9 +66,8 @@ fun TransferAndBackupCard(
             color = cs.onSurfaceVariant,
             fontSize = 12.sp
         )
-        Button(
+        ExpressiveButton(
             onClick = onScanTransferQr,
-            shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Scanner un QR code (depuis PC)", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
@@ -85,7 +81,7 @@ fun TransferAndBackupCard(
             modifier = Modifier.fillMaxWidth()
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
+            ExpressiveButton(
                 onClick = {
                     val trimmed = importText.trim()
                     if (trimmed.startsWith(MobileTransferCodec.PREFIX)) {
@@ -108,7 +104,6 @@ fun TransferAndBackupCard(
                         }
                     }
                 },
-                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.weight(1f)
             ) {
                 Text("Importer", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -157,10 +152,11 @@ fun AppUpdatesCard(
                 fontWeight = FontWeight.SemiBold
             )
             if (progress != null) {
-                LinearProgressIndicator(
-                    progress = { (progress / 100f).coerceIn(0f, 1f) },
-                    strokeCap = StrokeCap.Round,
-                    modifier = Modifier.fillMaxWidth().height(5.dp)
+                ExpressiveWavyProgressIndicator(
+                    progress = (progress / 100f).coerceIn(0f, 1f),
+                    color = cs.primary,
+                    trackColor = cs.outlineVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Text(
                     text = "Téléchargement de l'APK : $progress %",
@@ -168,9 +164,8 @@ fun AppUpdatesCard(
                     fontSize = 12.sp
                 )
             } else {
-                Button(
+                ExpressiveButton(
                     onClick = onInstallUpdate,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Télécharger & Installer v${upd.latestVersion}", fontWeight = FontWeight.SemiBold)

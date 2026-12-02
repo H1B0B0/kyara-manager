@@ -15,6 +15,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.ProfileStore
 import java.io.ByteArrayInputStream
 
 object CockpitWebViewHelper {
@@ -171,6 +172,18 @@ object CockpitWebViewHelper {
         return true
     }
 
+    fun readKyaraCookie(accountId: String, isPrimary: Boolean, multiProfileSupported: Boolean): String {
+        if (!isPrimary && multiProfileSupported) {
+            val profileCookie = runCatching {
+                ProfileStore.getInstance().getProfile("kyara-profile-$accountId")
+                    ?.cookieManager
+                    ?.getCookie("https://kyara.games")
+            }.getOrNull()
+            if (!profileCookie.isNullOrBlank()) return profileCookie
+        }
+        return runCatching { CookieManager.getInstance().getCookie("https://kyara.games") }.getOrNull().orEmpty()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun configureCommonSettings(wv: WebView) {
         wv.settings.apply {
@@ -178,6 +191,12 @@ object CockpitWebViewHelper {
             domStorageEnabled = true
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(true)
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            textZoom = 100
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = userAgentString.replace("; wv)", ")")
         }
@@ -188,6 +207,7 @@ object CockpitWebViewHelper {
     fun applyLiveState(wv: WebView) {
         wv.evaluateJavascript("globalThis.__kmMobileLiveVisible = true; document.getElementById('km-mobile-bg-freeze')?.remove();", null)
         (wv as? BackgroundSafeWebView)?.setBackgroundKeepAlive(false)
+        wv.setInitialScale(0)
         wv.visibility = View.VISIBLE
         wv.alpha = 1f
         wv.translationX = 0f
@@ -196,6 +216,7 @@ object CockpitWebViewHelper {
         wv.isFocusableInTouchMode = true
         wv.resumeTimers()
         wv.onResume()
+        wv.requestLayout()
         wv.requestFocus()
         wv.bringToFront()
     }
