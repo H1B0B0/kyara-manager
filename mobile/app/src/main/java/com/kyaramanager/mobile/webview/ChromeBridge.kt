@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -28,12 +29,25 @@ interface BridgeWebViewHooks {
 
 class ChromeBridge(
     private val store: AccountStore,
-    private val nowProvider: () -> Long = { System.currentTimeMillis() }
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val interAccountGapMs: Long = INTER_ACCOUNT_GAP_MS
 ) {
+    val sharedHub = MobileSharedHub(nowProvider)
     private val pendingRpcs = ConcurrentHashMap<String, CompletableFuture<String?>>()
     private val lastCycleSentAt = ConcurrentHashMap<String, Long>()
     private val lastGamesSentAt = ConcurrentHashMap<String, Long>()
     private val gamesActiveCounts = ConcurrentHashMap<String, Int>()
+    private val activeCycleAccount = AtomicReference<String?>(null)
+    @Volatile
+    private var lastAnyCycleEndedAt = 0L
+
+    @Volatile
+    var lastCompletedCycleAt: Long = 0L
+        private set
+
+    @Volatile
+    var completedBackgroundCycles: Int = 0
+        private set
     private val timeoutExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "km-rpc-timeout").apply { isDaemon = true }
     }
@@ -208,7 +222,13 @@ class ChromeBridge(
         return JSONObject().put("ok", true)
     }
 
-    fun tickScheduler(): Boolean {
+    fun tickScheduler(): Boolean =
+        tickSchedulerWithHandle() != null || activeGamesAccountCount() > 0
+
+    fun tickSchedulerWithHandle(): CompletableFuture<String?>? {
+        val now = nowProvider()
+        if (sharedHub.getCooldownRemainingMs(now) > 0L) return null
+
         val prefs = store.getPrefs()
         val accounts = store.getAccounts()
         val active = accounts.filter { acc ->
@@ -220,26 +240,50 @@ class ChromeBridge(
             val isAuth = dash?.optBoolean("authenticated", false) == true && dash.optBoolean("isGuest", false) == false
             masterOn && isAuth
         }
-        val now = nowProvider()
         val minIntervalSec = if (prefs.batteryEcoMode) 120L else 60L
-        var dispatchedAny = false
+        var cycleFuture: CompletableFuture<String?>? = null
+
+        val gapReady = active.size < 2 || lastAnyCycleEndedAt <= 0L || (now - lastAnyCycleEndedAt >= interAccountGapMs)
+        if (activeCycleAccount.get() == null && gapReady) {
+            val dueCandidate = active.mapNotNull { acc ->
+                val settings = store.storageGet(acc.id, "local", "settings").optJSONObject("settings")
+                val loopSec = settings?.optLong("loopIntervalSec", 60L) ?: 60L
+                val cycleIntervalMs = max(minIntervalSec, loopSec) * 1000L
+                val lastCycle = lastCycleSentAt[acc.id] ?: 0L
+                val isDue = lastCycle == 0L || (now - lastCycle >= cycleIntervalMs)
+                if (isDue) Triple(acc, lastCycle, cycleIntervalMs) else null
+            }.minByOrNull { it.second }
+
+            if (dueCandidate != null && activeCycleAccount.compareAndSet(null, dueCandidate.first.id)) {
+                val candidateAcc = dueCandidate.first
+                val candidateIntervalMs = dueCandidate.third
+                lastCycleSentAt[candidateAcc.id] = now
+                cycleFuture = sendToAccountRole(candidateAcc.id, "kyara", JSONObject().put("type", "km:alarm-tick"), 90_000L)
+                cycleFuture.whenComplete { resStr, err ->
+                    activeCycleAccount.compareAndSet(candidateAcc.id, null)
+                    val completedNow = nowProvider()
+                    lastAnyCycleEndedAt = completedNow
+                    if (err != null) {
+                        lastCycleSentAt[candidateAcc.id] = (completedNow - candidateIntervalMs + 15_000L).coerceAtLeast(1L)
+                    } else {
+                        val parsed = runCatching {
+                            if (!resStr.isNullOrBlank()) JSONObject(resStr) else null
+                        }.getOrNull()
+                        if (parsed?.optBoolean("ok", false) == true && !parsed.optBoolean("skipped", false)) {
+                            lastCompletedCycleAt = completedNow
+                            completedBackgroundCycles += 1
+                            hooks?.onStateDirty()
+                        }
+                    }
+                }
+            }
+        }
 
         for (i in active.indices) {
             val acc = active[i]
             val stored = store.storageGet(acc.id, "local", listOf("settings", "kmDashboard"))
             val settings = stored.optJSONObject("settings")
             val dashboard = stored.optJSONObject("kmDashboard")
-            val loopSec = settings?.optLong("loopIntervalSec", 60L) ?: 60L
-            val cycleIntervalMs = max(minIntervalSec, loopSec) * 1000L
-            val stagger = computeStaggerOffsetMs(i, active.size, minOf(cycleIntervalMs, 15_000L))
-            val lastCycle = lastCycleSentAt[acc.id] ?: 0L
-            if (now - lastCycle >= cycleIntervalMs + stagger) {
-                lastCycleSentAt[acc.id] = now
-                dispatchedAny = true
-                sendToAccountRole(acc.id, "kyara", JSONObject().put("type", "km:alarm-tick"), 90_000L)
-                    .exceptionally { null }
-            }
-
             val gamesEnabled = !prefs.batteryEcoMode &&
                 (settings?.optBoolean("autoGamesEnabled", true) ?: true) &&
                 (settings?.optBoolean("autoGamesDedicatedTab", true) ?: true)
@@ -253,14 +297,13 @@ class ChromeBridge(
             val gamesStagger = computeStaggerOffsetMs(i, active.size, 30_000L)
             if (!isGamesRunActive(acc.id) && now - lastGames >= gamesCooldown + gamesStagger) {
                 lastGamesSentAt[acc.id] = now
-                dispatchedAny = true
                 runDedicatedGamesFarm(
                     acc.id,
                     JSONObject().put("type", "km:cmd:run-games-farm").put("manual", false)
                 ).exceptionally { null }
             }
         }
-        return dispatchedAny || activeGamesAccountCount() > 0
+        return cycleFuture
     }
 
     fun dispose() {
@@ -275,6 +318,7 @@ class ChromeBridge(
 
     companion object {
         const val GAMES_COOLDOWN_MS = 3 * 60 * 1000L
+        const val INTER_ACCOUNT_GAP_MS = 18_000L
 
         fun isArcadeDoneOrBlocked(arcade: JSONObject?): Boolean {
             if (arcade == null) return false

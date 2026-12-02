@@ -102,7 +102,8 @@ data class MobilePrefs(
     val localDropAlerts: Boolean = true,
     val localMarketAlerts: Boolean = false,
     val autoCheckUpdates: Boolean = true,
-    val multiProfileSupported: Boolean = true
+    val multiProfileSupported: Boolean = true,
+    val dynamicColor: Boolean = true
 )
 
 data class UpdateInfo(

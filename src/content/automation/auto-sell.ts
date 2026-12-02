@@ -139,8 +139,11 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
   if (pool.length === 0) return result;
 
   // Market reads for upcoming cards run ahead while the current card is being listed.
-  const lookahead = Math.min(pool.length, Math.max(1, Math.min(8, slots * 2)));
-  const fetchLimiter = createLimiter(FETCH_CONCURRENCY);
+  const conservative = Boolean(settings.multiAccountSafeMode || (globalThis as any).__kmAndroidShimReady);
+  const lookahead = conservative
+    ? Math.min(pool.length, Math.max(1, Math.min(3, slots)))
+    : Math.min(pool.length, Math.max(1, Math.min(8, slots * 2)));
+  const fetchLimiter = createLimiter(conservative ? 2 : FETCH_CONCURRENCY);
   const live = new Map<number, ReturnType<typeof fetchLiveStats>>();
   const prefetch = (i: number) => {
     if (i < pool.length && !live.has(i)) live.set(i, fetchLimiter(() => fetchLiveStats(pool[i])));

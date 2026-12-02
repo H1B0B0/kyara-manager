@@ -68,7 +68,8 @@ class AccountStore(private val baseDir: File) {
                 localDropAlerts = obj.optBoolean("localDropAlerts", true),
                 localMarketAlerts = obj.optBoolean("localMarketAlerts", false),
                 autoCheckUpdates = obj.optBoolean("autoCheckUpdates", true),
-                multiProfileSupported = obj.optBoolean("multiProfileSupported", true)
+                multiProfileSupported = obj.optBoolean("multiProfileSupported", true),
+                dynamicColor = obj.optBoolean("dynamicColor", true)
             )
         }
         if (accounts.none { it.id == prefs.selectedAccountId }) {
@@ -443,6 +444,7 @@ class AccountStore(private val baseDir: File) {
             put("localMarketAlerts", prefs.localMarketAlerts)
             put("autoCheckUpdates", prefs.autoCheckUpdates)
             put("multiProfileSupported", prefs.multiProfileSupported)
+            put("dynamicColor", prefs.dynamicColor)
         }
         atomicWriteText(prefsFile, obj.toString(2))
     }

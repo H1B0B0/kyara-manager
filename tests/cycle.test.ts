@@ -80,4 +80,59 @@ describe('automation dispatch', () => {
     expect(await runAutomationCycle()).toMatchObject({ skipped: true });
     expect(actions.sell).toHaveBeenCalledTimes(1);
   });
+
+  it('skips automatic ticks during global API cooldown and serializes market stage on safe/mobile mode', async () => {
+    mockChrome({ settings: { multiAccountSafeMode: true } });
+    let cooldownUntil = Date.now() + 45_000;
+    vi.stubGlobal('__kmSharedRateLimit', {
+      getCooldownUntil: () => cooldownUntil,
+      reportCooldown: () => {}
+    });
+
+    const { runAutomationCycle } = await import('../src/content/automation/cycle');
+    try {
+      const skipped = await runAutomationCycle({ manual: false });
+      expect(skipped).toMatchObject({ ok: true, skipped: true, reason: 'cooldown' });
+      expect(actions.snapshot).not.toHaveBeenCalled();
+
+      cooldownUntil = 0;
+      const events: string[] = [];
+      actions.recycle.mockImplementation(async () => {
+        events.push('recycle:start');
+        await new Promise((r) => setTimeout(r, 15));
+        events.push('recycle:end');
+        return { recycledCopies: 1 };
+      });
+      actions.sell.mockImplementation(async () => {
+        events.push('sell:start');
+        return { listedCount: 0, repriced: 0, recycledCopies: 0 };
+      });
+
+      await runAutomationCycle({ manual: true });
+      expect(events).toEqual(['recycle:start', 'recycle:end', 'sell:start']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('applies Android 4s grace tolerance so slight ChromeBridge timing skew never skips scheduled ticks', async () => {
+    const now = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    mockChrome({
+      settings: { loopIntervalSec: 60 },
+      kmLastAutoCycleAt: now - 57_000
+    });
+    vi.stubGlobal('__kmAndroidShimReady', true);
+
+    const { runAutomationCycle } = await import('../src/content/automation/cycle');
+    try {
+      const res = await runAutomationCycle({ manual: false });
+      expect(res.ok).toBe(true);
+      expect(res.skipped).not.toBe(true);
+      expect(actions.snapshot).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
 });

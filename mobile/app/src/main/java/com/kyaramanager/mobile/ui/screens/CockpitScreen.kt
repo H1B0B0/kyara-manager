@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kyaramanager.mobile.MobileUiState
-import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.webview.AccountWebViewPool
 
 @Composable
@@ -34,18 +34,19 @@ fun CockpitScreen(
     pool: AccountWebViewPool,
     onSelectAccount: (String) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     val selectedId = state.selectedAccountId
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianColors.Background)
+            .background(cs.background)
     ) {
         if (state.snapshots.size > 1) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ObsidianColors.Surface)
+                    .background(cs.surfaceContainer)
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -63,15 +64,13 @@ fun CockpitScreen(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ObsidianColors.VermilionSoft,
-                            selectedLabelColor = ObsidianColors.TextPrimary,
-                            containerColor = ObsidianColors.SurfaceElevated,
-                            labelColor = ObsidianColors.TextSecondary
+                            selectedContainerColor = cs.secondaryContainer,
+                            selectedLabelColor = cs.onSecondaryContainer
                         )
                     )
                 }
             }
-            HorizontalDivider(color = ObsidianColors.Border, thickness = 1.dp)
+            HorizontalDivider(color = cs.outlineVariant, thickness = 1.dp)
         }
 
         key(selectedId) {

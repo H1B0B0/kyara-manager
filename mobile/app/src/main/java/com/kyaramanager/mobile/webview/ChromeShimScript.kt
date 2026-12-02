@@ -199,6 +199,27 @@ object ChromeShimScript {
   };
 
   globalThis.chrome = Object.assign(globalThis.chrome || {}, shim);
+  globalThis.__kmDesktopHub = {
+    getSharedCache(apiPath) {
+      return callNative((id) => window.__kmNative.sharedCacheGet(id, String(apiPath || ''))).catch(() => ({ hit: false }));
+    },
+    putSharedCache(apiPath, data) {
+      try {
+        if (data !== undefined && data !== null) {
+          window.__kmNative.sharedCachePut(String(apiPath || ''), JSON.stringify(data));
+        }
+      } catch {}
+      return Promise.resolve();
+    }
+  };
+  globalThis.__kmSharedRateLimit = {
+    getCooldownUntil() {
+      try { return Number(window.__kmNative.getGlobalCooldownUntil() || 0); } catch { return 0; }
+    },
+    reportCooldown(untilMs) {
+      try { window.__kmNative.reportGlobalCooldown(Math.round(Number(untilMs) || 0)); } catch {}
+    }
+  };
 })();
         """.trimIndent()
     }
@@ -213,6 +234,9 @@ html, body { max-width: 100vw !important; overflow-x: hidden !important; backgro
 </style>
         """.trimIndent()
     }
+
+    fun buildDeliverMessageJs(reqId: String, messageJson: String): String =
+        "(function(){if(typeof window.__kmDeliverMessage==='function'){window.__kmDeliverMessage(${JSONObject.quote(reqId)},${JSONObject.quote(messageJson)});return 'ok';}return 'missing';})();"
 
     fun buildCssInjectionScript(styleId: String, cssText: String): String {
         val idJson = JSONObject.quote(styleId)

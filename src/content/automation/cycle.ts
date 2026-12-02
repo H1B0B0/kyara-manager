@@ -9,6 +9,7 @@ import { executeAutoBuy } from './auto-buy';
 import { executeAutoGames } from './games';
 import { loadCardLedger } from '../safety';
 import { isMiniGameRoute, runDomainTask, runSpaPilotTask } from '../operations';
+import { getApiCooldownRemainingMs } from '../api';
 
 export async function runAutomationCycle({ manual = false } = {}): Promise<any> {
   try {
@@ -22,8 +23,11 @@ export async function runAutomationCycle({ manual = false } = {}): Promise<any> 
       await loadSettings();
       const { kmLastAutoCycleAt } = await chrome.storage.local.get('kmLastAutoCycleAt');
       const interval = Math.max(20, Number(state.currentSettings.loopIntervalSec) || 45) * 1000;
-      if (!manual && Date.now() - (Number(kmLastAutoCycleAt) || 0) < interval) return { ok: true, skipped: true };
+      const isAndroidMobile = Boolean((globalThis as any).__kmAndroidShimReady);
+      const effectiveInterval = isAndroidMobile ? Math.max(15_000, interval - 4_000) : interval;
+      if (!manual && Date.now() - (Number(kmLastAutoCycleAt) || 0) < effectiveInterval) return { ok: true, skipped: true };
       if (!manual && !state.currentSettings.masterEnabled) return { ok: true, skipped: true };
+      if (!manual && getApiCooldownRemainingMs() > 0) return { ok: true, skipped: true, reason: 'cooldown' };
       await chrome.storage.local.set({ kmLastAutoCycleAt: Date.now() });
       return executeCycle(manual);
     });
@@ -41,14 +45,24 @@ interface CycleSummary {
   playedGames?: number;
 }
 
+async function settle<T>(run: () => Promise<T>): Promise<PromiseSettledResult<T>> {
+  try {
+    return { status: 'fulfilled', value: await run() };
+  } catch (reason) {
+    return { status: 'rejected', reason };
+  }
+}
+
 /** Recycling and selling work on disjoint cards; one shared ledger keeps them from spending the same copy twice. */
 async function runMarketStage(dashboard: any, summary: CycleSummary): Promise<boolean> {
-  const { autoRecycleEnabled, autoSellEnabled } = state.currentSettings;
+  const { autoRecycleEnabled, autoSellEnabled, multiAccountSafeMode } = state.currentSettings;
   const book = await loadCardLedger();
-  const [recycled, sold] = await Promise.allSettled([
-    autoRecycleEnabled ? executeAutoRecycle(dashboard, book) : Promise.resolve(null),
-    autoSellEnabled ? executeAutoSell(dashboard, book) : Promise.resolve(null)
-  ]);
+  const sequential = Boolean(multiAccountSafeMode || (globalThis as any).__kmAndroidShimReady);
+  const runRecycle = () => (autoRecycleEnabled ? executeAutoRecycle(dashboard, book) : Promise.resolve(null));
+  const runSell = () => (autoSellEnabled ? executeAutoSell(dashboard, book) : Promise.resolve(null));
+  const [recycled, sold] = sequential
+    ? [await settle(runRecycle), await settle(runSell)]
+    : await Promise.allSettled([runRecycle(), runSell()]);
   if (recycled.status === 'rejected') await appendJournal('error', `Recyclage auto interrompu : ${recycled.reason?.message || recycled.reason}`);
   if (sold.status === 'rejected') await appendJournal('error', `Vente auto interrompue : ${sold.reason?.message || sold.reason}`);
   if (recycled.status === 'fulfilled' && recycled.value) summary.recycledCopies += recycled.value.recycledCopies;

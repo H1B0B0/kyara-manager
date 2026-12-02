@@ -83,12 +83,15 @@ function initKyaraManager(): void {
   cleanups.push(setupMessageListener());
 
   // Storage listener for settings synchronization
+  const isAndroidMobile = Boolean((globalThis as any).__kmAndroidShimReady);
   const onStorage = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
     if (areaName === 'local' && changes.settings?.newValue) {
       state.currentSettings = normalizeSettings(changes.settings.newValue);
       setLanguage(state.currentSettings.language);
       updateFloatingHud();
-      restartLoopTimer(() => runAutomationCycle({ manual: false }));
+      if (!isAndroidMobile) {
+        restartLoopTimer(() => runAutomationCycle({ manual: false }));
+      }
       const s = state.currentSettings;
       if (
         s.masterEnabled &&
@@ -110,7 +113,9 @@ function initKyaraManager(): void {
     cleanups.push(setupInPageEnhancer());
     cleanups.push(setupAntiAfkObserver());
     cleanups.push(startMarketWatcher());
-    restartLoopTimer(() => runAutomationCycle({ manual: false }));
+    if (!isAndroidMobile) {
+      restartLoopTimer(() => runAutomationCycle({ manual: false }));
+    }
     const dashboard = await refreshDashboardSnapshot({
       forcePrices: false,
       scanMarketDeals: Boolean(
@@ -121,7 +126,8 @@ function initKyaraManager(): void {
         state.currentSettings.renaissanceFocusEnabled
       )
     }).catch(() => null);
-    if (!disposed && state.currentSettings.masterEnabled && dashboard?.authenticated) {
+    // On Android Mobile, ChromeBridge owns serialized multi-account scheduling so booting accounts never burst together.
+    if (!isAndroidMobile && !disposed && state.currentSettings.masterEnabled && dashboard?.authenticated) {
       void runAutomationCycle({ manual: false });
     }
   })().catch((err) => console.warn('[Kyara Manager] Initialisation impossible :', err));

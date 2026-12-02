@@ -35,13 +35,17 @@ export async function triageDuplicatesLive(
     return !cached?.liveDepth;
   });
 
-  // Prioritize borderline cards (R/E or C/U with median) up to maxProbes
+  const conservative = Boolean((settings as any)?.multiAccountSafeMode || (globalThis as any).__kmAndroidShimReady);
+  const probeCap = conservative ? Math.min(maxProbes, 10) : maxProbes;
+  const probeConcurrency = conservative ? 2 : 6;
+
+  // Prioritize borderline cards (R/E or C/U with median) up to probeCap
   const toProbe = candidates
     .sort((a, b) => probePriority(b) - probePriority(a))
-    .slice(0, maxProbes);
+    .slice(0, probeCap);
 
   if (toProbe.length > 0) {
-    const probeResults = await mapLimit(toProbe, 6, async (d: any) => {
+    const probeResults = await mapLimit(toProbe, probeConcurrency, async (d: any) => {
       try {
         const stats = await fetchLiveStats(d);
         return { characterId: d.characterId, stats };

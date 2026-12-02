@@ -87,6 +87,33 @@ class NativeJsBridge(
         bridge.handleTabsCreate(accountId, url)
     }
 
+    @JavascriptInterface
+    fun sharedCacheGet(reqId: String, path: String) {
+        ioExecutor.execute {
+            val cached = bridge.sharedHub.get(path)
+            if (cached != null) {
+                deliverNativeCallback(reqId, """{"hit":true,"data":$cached}""", null)
+            } else {
+                deliverNativeCallback(reqId, """{"hit":false}""", null)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun sharedCachePut(path: String, dataJson: String) {
+        ioExecutor.execute {
+            bridge.sharedHub.put(path, dataJson)
+        }
+    }
+
+    @JavascriptInterface
+    fun getGlobalCooldownUntil(): Long = bridge.sharedHub.getCooldownUntil()
+
+    @JavascriptInterface
+    fun reportGlobalCooldown(untilMs: Long) {
+        bridge.sharedHub.reportCooldown(untilMs)
+    }
+
     private fun deliverNativeCallback(reqId: String, resultJson: String?, error: String?) {
         val js = "window.__kmNativeCallback && window.__kmNativeCallback(" +
             "${JSONObject.quote(reqId)}, " +

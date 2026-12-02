@@ -27,7 +27,31 @@ let rushMultiplier = 1;
 let cooldownUntil = 0;
 let rateLimitStreak = 0;
 
+function getSharedCooldownUntil(): number {
+  try {
+    const shared = (globalThis as any).__kmSharedRateLimit;
+    const val = typeof shared?.getCooldownUntil === 'function' ? Number(shared.getCooldownUntil()) : 0;
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function reportSharedCooldown(untilMs: number): void {
+  try {
+    const shared = (globalThis as any).__kmSharedRateLimit;
+    if (typeof shared?.reportCooldown === 'function') {
+      shared.reportCooldown(untilMs);
+    }
+  } catch {}
+}
+
 export function getApiCooldownRemainingMs(now = Date.now()): number {
+  const sharedUntil = getSharedCooldownUntil();
+  if (sharedUntil > cooldownUntil) {
+    cooldownUntil = sharedUntil;
+    state.apiCooldownUntil = cooldownUntil;
+  }
   return Math.max(0, cooldownUntil - now);
 }
 
@@ -77,7 +101,11 @@ async function pumpWrites(): Promise<void> {
         drainWriteQueues();
         return;
       }
-      const waitMs = lastWriteAt + WRITE_GAP_MS * rushMultiplier + randomJitter(WRITE_JITTER_MS) - Date.now();
+      const writeGap =
+        state.currentSettings.multiAccountSafeMode || Boolean((globalThis as any).__kmAndroidShimReady)
+          ? 400
+          : WRITE_GAP_MS;
+      const waitMs = lastWriteAt + writeGap * rushMultiplier + randomJitter(WRITE_JITTER_MS) - Date.now();
       if (waitMs > 0) {
         await sleep(waitMs);
       }
@@ -144,10 +172,15 @@ export async function kyaraApi<T = any>(
         sleptCooldown = true;
         await sleep(Math.min(MAX_COOLDOWN_MS, rem));
       }
-      if (!sleptCooldown && lastReadAt > 0 && (state.currentSettings.multiAccountSafeMode || rateLimitStreak > 0)) {
-        const paceMs = state.currentSettings.multiAccountSafeMode
-          ? 220 * (1 + Math.min(3, rateLimitStreak))
-          : 150 * Math.min(4, rateLimitStreak);
+      const isAndroidMobile = Boolean((globalThis as any).__kmAndroidShimReady);
+      const isMultiAndroid = isAndroidMobile && Boolean((globalThis as any).__kmAndroidMultiAccount);
+      const conservative = Boolean(state.currentSettings.multiAccountSafeMode || isMultiAndroid);
+      if (!sleptCooldown && lastReadAt > 0 && (conservative || isAndroidMobile || rateLimitStreak > 0)) {
+        const paceMs = conservative
+          ? 280 * (1 + Math.min(3, rateLimitStreak))
+          : isAndroidMobile
+            ? 180 * (1 + Math.min(3, rateLimitStreak))
+            : 150 * Math.min(4, rateLimitStreak);
         const waitReadMs = lastReadAt + paceMs - Date.now();
         if (waitReadMs > 0) await sleep(waitReadMs);
       }
@@ -217,8 +250,10 @@ export async function kyaraApi<T = any>(
       const backoff = Math.min(MAX_COOLDOWN_MS, rawBackoff);
       cooldownUntil = Math.max(cooldownUntil, Date.now() + backoff);
       state.apiCooldownUntil = cooldownUntil;
-      // A 503 can arrive after a write committed. Never replay an ambiguous mutation.
-      if (attempt + 1 < maxAttempts && (!isWrite || response.status === 429)) {
+      reportSharedCooldown(cooldownUntil);
+      const isLongWriteBan = isWrite && response.status === 429 && retryAfterMs !== null && retryAfterMs >= 15_000;
+      // A 503 can arrive after a write committed, and long 429 bans must fail fast instead of poking Kyara again.
+      if (!isLongWriteBan && attempt + 1 < maxAttempts && (!isWrite || response.status === 429)) {
         continue;
       }
     }

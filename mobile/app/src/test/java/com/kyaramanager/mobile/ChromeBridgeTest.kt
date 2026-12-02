@@ -149,4 +149,144 @@ class ChromeBridgeTest {
         assertEquals(listOf(1, 2, 1, 0), wakeHistory)
         bridge.dispose()
     }
+
+    @Test
+    fun serializesMultiAccountCyclesWithInterAccountGapAndRespectsSharedCooldown() {
+        val store = AccountStore(tempFolder.newFolder("bridge-serial"))
+        val second = store.createAccount("Alt Account", AccountMode.SILENT)
+
+        for (id in listOf("acc-1", second.id)) {
+            store.storageSet(
+                id,
+                "local",
+                JSONObject()
+                    .put("settings", JSONObject().put("masterEnabled", true))
+                    .put("kmDashboard", JSONObject().put("authenticated", true).put("isGuest", false))
+            )
+        }
+
+        val delivered = mutableListOf<Pair<String, String>>()
+        var nowMs = 1_000_000L
+        val bridge = ChromeBridge(store, nowProvider = { nowMs }, interAccountGapMs = 18_000L)
+        bridge.attachHooks(object : BridgeWebViewHooks {
+            override fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean {
+                delivered.add(accountId to reqId)
+                return true
+            }
+
+            override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) = onReady(false)
+            override fun closeGamesView(accountId: String) {}
+            override fun broadcastStorageChanged(accountId: String, area: String, changesJson: String) {}
+            override fun openKyaraUrl(accountId: String, url: String?) {}
+            override fun openExternalUrl(url: String) {}
+            override fun openCockpitTab(accountId: String) {}
+            override fun notifyUser(title: String, message: String, idPrefix: String) {}
+            override fun onStateDirty() {}
+        })
+
+        // 1. Only 1 account is dispatched on the initial tick even when both are due simultaneously
+        assertTrue(bridge.tickScheduler())
+        assertEquals(1, delivered.size)
+        val firstAcc = delivered[0].first
+        val firstReq = delivered[0].second
+
+        // 2. While first account's cycle is still running, second account must NOT start
+        assertFalse(bridge.tickScheduler())
+        assertEquals(1, delivered.size)
+
+        // 3. Complete first account cycle; within interAccountGapMs (18s), second account must still wait
+        nowMs += 5_000L
+        bridge.resolveReply(firstReq, """{"ok":true}""", null)
+        nowMs += 5_000L
+        assertFalse(bridge.tickScheduler())
+        assertEquals(1, delivered.size)
+
+        // 4. After interAccountGapMs elapses, second account runs cleanly
+        nowMs += 15_000L
+        assertTrue(bridge.tickScheduler())
+        assertEquals(2, delivered.size)
+        val secondAcc = delivered[1].first
+        assertTrue(secondAcc != firstAcc)
+        bridge.resolveReply(delivered[1].second, """{"ok":true}""", null)
+
+        // 5. Global 429 cooldown blocks all ticks across all accounts until expiry
+        nowMs += 130_000L
+        bridge.sharedHub.reportCooldown(nowMs + 45_000L)
+        assertFalse(bridge.tickScheduler())
+        assertEquals(2, delivered.size)
+
+        bridge.dispose()
+    }
+
+    @Test
+    fun rewindsCooldownOnFailedCycleForFastRetryAndTracksCompletedBackgroundCycles() {
+        val store = AccountStore(tempFolder.newFolder("bridge-retry"))
+        store.updatePrefs { it.copy(batteryEcoMode = false) }
+        store.storageSet(
+            "acc-1",
+            "local",
+            JSONObject()
+                .put("settings", JSONObject().put("masterEnabled", true).put("loopIntervalSec", 60))
+                .put("kmDashboard", JSONObject().put("authenticated", true).put("isGuest", false))
+        )
+        val reqIds = mutableListOf<String>()
+        var nowMs = 1_000_000L
+        val bridge = ChromeBridge(store, nowProvider = { nowMs })
+        bridge.attachHooks(object : BridgeWebViewHooks {
+            override fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean {
+                reqIds.add(reqId)
+                return true
+            }
+            override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) = onReady(false)
+            override fun closeGamesView(accountId: String) {}
+            override fun broadcastStorageChanged(accountId: String, area: String, changesJson: String) {}
+            override fun openKyaraUrl(accountId: String, url: String?) {}
+            override fun openExternalUrl(url: String) {}
+            override fun openCockpitTab(accountId: String) {}
+            override fun notifyUser(title: String, message: String, idPrefix: String) {}
+            override fun onStateDirty() {}
+        })
+
+        assertTrue(bridge.tickScheduler())
+        assertEquals(1, reqIds.size)
+        // Simulate failed/timed-out first cycle
+        nowMs += 5_000L
+        bridge.resolveReply(reqIds[0], null, "timeout")
+        assertEquals(0L, bridge.lastCompletedCycleAt)
+        assertEquals(0, bridge.completedBackgroundCycles)
+
+        // At +10s it is not yet due; at +15s it retries immediately instead of waiting a full 60s
+        nowMs += 10_000L
+        assertFalse(bridge.tickScheduler())
+        nowMs += 5_000L
+        assertTrue(bridge.tickScheduler())
+        assertEquals(2, reqIds.size)
+
+        // Skipped tick should not bump completed count
+        bridge.resolveReply(reqIds[1], """{"ok":true,"skipped":true}""", null)
+        assertEquals(0, bridge.completedBackgroundCycles)
+
+        // Successful cycle advances lastCompletedCycleAt & completedBackgroundCycles
+        nowMs += 65_000L
+        assertTrue(bridge.tickScheduler())
+        nowMs += 2_000L
+        bridge.resolveReply(reqIds[2], """{"ok":true,"summary":{"opened":1}}""", null)
+        assertEquals(nowMs, bridge.lastCompletedCycleAt)
+        assertEquals(1, bridge.completedBackgroundCycles)
+        bridge.dispose()
+    }
+
+    @Test
+    fun pendingMessageQueueDeduplicatesAlarmTicksAndExpiresStaleEntries() {
+        val queue = com.kyaramanager.mobile.webview.PendingMessageQueue(maxSize = 3, ttlMs = 30_000L)
+        queue.enqueue(com.kyaramanager.mobile.webview.PendingJsMessage("r1", "km:alarm-tick", "js1", 1_000L), 1_000L)
+        queue.enqueue(com.kyaramanager.mobile.webview.PendingJsMessage("r2", "km:cmd:refresh", "js2", 5_000L), 5_000L)
+        queue.enqueue(com.kyaramanager.mobile.webview.PendingJsMessage("r3", "km:alarm-tick", "js3", 10_000L), 10_000L)
+        assertTrue(queue.isNotEmpty())
+
+        // Stale r2 is filtered if drained past ttlMs relative to now; r1 was deduplicated by r3
+        val drained = queue.drainValid(36_000L)
+        assertEquals(listOf("r3"), drained.map { it.reqId })
+        assertFalse(queue.isNotEmpty())
+    }
 }

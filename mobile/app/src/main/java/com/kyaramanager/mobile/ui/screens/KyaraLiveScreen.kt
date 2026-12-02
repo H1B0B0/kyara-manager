@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,6 +51,7 @@ fun KyaraLiveScreen(
     onHome: () -> Unit,
     onViewportBoundsChanged: (IntRect) -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
     val activeSnap = state.snapshots.firstOrNull { it.account.id == state.selectedAccountId }
         ?: state.snapshots.firstOrNull()
 
@@ -57,7 +59,7 @@ fun KyaraLiveScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ObsidianColors.Surface)
+                .background(cs.surfaceContainer)
         ) {
             if (state.snapshots.size > 1) {
                 Row(
@@ -80,10 +82,8 @@ fun KyaraLiveScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ObsidianColors.VermilionSoft,
-                                selectedLabelColor = ObsidianColors.TextPrimary,
-                                containerColor = ObsidianColors.SurfaceElevated,
-                                labelColor = ObsidianColors.TextSecondary
+                                selectedContainerColor = cs.secondaryContainer,
+                                selectedLabelColor = cs.onSecondaryContainer
                             )
                         )
                     }
@@ -98,20 +98,20 @@ fun KyaraLiveScreen(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour", tint = ObsidianColors.TextPrimary, modifier = Modifier.size(19.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour", tint = cs.onSurface, modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = onHome, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Home, contentDescription = "Accueil Kyara", tint = ObsidianColors.TextPrimary, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Home, contentDescription = "Accueil Kyara", tint = cs.onSurface, modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = onReload, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Recharger", tint = ObsidianColors.TextPrimary, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Recharger", tint = cs.onSurface, modifier = Modifier.size(19.dp))
                 }
 
                 val statusDotColor = when {
-                    activeSnap == null -> ObsidianColors.TextMuted
+                    activeSnap == null -> cs.outline
                     activeSnap.needsLogin -> ObsidianColors.Warning
                     activeSnap.stats.masterEnabled -> ObsidianColors.Emerald
-                    else -> ObsidianColors.TextMuted
+                    else -> cs.outline
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -123,7 +123,7 @@ fun KyaraLiveScreen(
                     Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(statusDotColor))
                     Text(
                         text = (activeSnap?.url ?: "https://kyara.games/").removePrefix("https://"),
-                        color = ObsidianColors.TextSecondary,
+                        color = cs.onSurfaceVariant,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
@@ -133,13 +133,9 @@ fun KyaraLiveScreen(
             }
 
             if (activeSnap?.loading == true) {
-                LinearProgressIndicator(
-                    color = ObsidianColors.Vermilion,
-                    trackColor = ObsidianColors.SurfaceElevated,
-                    modifier = Modifier.fillMaxWidth().height(2.dp)
-                )
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
             } else {
-                HorizontalDivider(color = ObsidianColors.Border, thickness = 1.dp)
+                HorizontalDivider(color = cs.outlineVariant, thickness = 1.dp)
             }
         }
 

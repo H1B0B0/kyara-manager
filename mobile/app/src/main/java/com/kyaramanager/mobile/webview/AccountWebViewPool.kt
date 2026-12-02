@@ -9,10 +9,9 @@ import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
@@ -40,7 +39,9 @@ class AccountWebViewPool(
         val accountId: String,
         val mainContext: MutableContextWrapper,
         val mainView: WebView,
-        var gamesView: WebView? = null
+        var gamesView: WebView? = null,
+        @Volatile var contentReady: Boolean = false,
+        val pendingMessages: PendingMessageQueue = PendingMessageQueue()
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -69,10 +70,10 @@ class AccountWebViewPool(
         runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
     }
 
-    private val pageHookJs: String by lazy { readAssetText("extension/content/page-hook.js") }
-    private val contentJs: String by lazy { readAssetText("extension/content/content.js") }
-    private val contentCss: String by lazy { readAssetText("extension/content/content.css") }
-    private val inPageCss: String by lazy { readAssetText("extension/content/in-page.css") }
+    private val pageHookJs: String by lazy { CockpitWebViewHelper.readAssetText(appContext, "extension/content/page-hook.js") }
+    private val contentJs: String by lazy { CockpitWebViewHelper.readAssetText(appContext, "extension/content/content.js") }
+    private val contentCss: String by lazy { CockpitWebViewHelper.readAssetText(appContext, "extension/content/content.css") }
+    private val inPageCss: String by lazy { CockpitWebViewHelper.readAssetText(appContext, "extension/content/in-page.css") }
 
     fun attachHostContainer(activityContext: Context, container: ViewGroup) {
         mainHandler.post {
@@ -129,14 +130,21 @@ class AccountWebViewPool(
 
     fun warmupActiveAuthenticatedAccounts() {
         mainHandler.post {
-            for (acc in store.getAccounts()) {
-                if (acc.mode == AccountMode.MANUAL) continue
+            val candidates = store.getAccounts().filter { acc ->
+                if (acc.mode == AccountMode.MANUAL) return@filter false
                 val stats = store.readSummaryStats(acc.id)
-                if (stats.authenticated && stats.masterEnabled) {
-                    ensureMainViewLocked(acc.id, attachNow = true)
-                }
+                stats.authenticated && stats.masterEnabled
             }
-            syncVisibility()
+            candidates.forEachIndexed { idx, acc ->
+                val delayMs = idx * 10_000L
+                val task = {
+                    if (store.getAccount(acc.id) != null) {
+                        ensureMainViewLocked(acc.id, attachNow = true)
+                        syncVisibility()
+                    }
+                }
+                if (delayMs == 0L) task() else mainHandler.postDelayed(task, delayMs)
+            }
         }
     }
 
@@ -145,15 +153,25 @@ class AccountWebViewPool(
 
     fun deliverMessage(accountId: String, role: String, reqId: String, messageJson: String): Boolean {
         if (store.getAccount(accountId) == null) return false
-        val jsCall = "window.__kmDeliverMessage && window.__kmDeliverMessage(${JSONObject.quote(reqId)}, ${JSONObject.quote(messageJson)});"
+        val jsCall = ChromeShimScript.buildDeliverMessageJs(reqId, messageJson)
+        val msgType = runCatching { JSONObject(messageJson).optString("type") }.getOrDefault("")
         if (role == "games") {
             val gv = viewsByAccount[accountId]?.gamesView ?: return false
-            mainHandler.post { gv.evaluateJavascript(jsCall, null) }
+            mainHandler.post {
+                setBackgroundCyclingState(gv)
+                evaluateDeliverWithReinjectFallback(gv, accountId, role, jsCall)
+            }
             return true
         }
         mainHandler.post {
             val bundle = ensureMainViewLocked(accountId, attachNow = true)
-            bundle.mainView.evaluateJavascript(jsCall, null)
+            syncVisibility()
+            if (!bundle.contentReady) {
+                bundle.pendingMessages.enqueue(PendingJsMessage(reqId, msgType, jsCall, System.currentTimeMillis()))
+                syncVisibility()
+            } else {
+                evaluateDeliverWithReinjectFallback(bundle.mainView, accountId, role, jsCall)
+            }
         }
         return true
     }
@@ -244,7 +262,7 @@ class AccountWebViewPool(
             accountId = accountId,
             appVersion = appVersion,
             nativeBridge = NativeJsBridge(accountId, bridge, ioExecutor, ::dispatchNativeCallbackJs),
-            configureSettings = { configureCommonSettings(it) },
+            configureSettings = { CockpitWebViewHelper.configureCommonSettings(it) },
             onRegister = { wv -> cockpitViews[accountId] = wv },
             onOpenKyaraUrl = { target ->
                 loadUrl(accountId, target)
@@ -265,6 +283,7 @@ class AccountWebViewPool(
         metaByAccount[accountId] = AccountViewMeta(url = KYARA_HOME_URL, loading = true)
         if (attachNow) {
             attachViewToHost(wv)
+            if (hostContainer == null) wv.layout(0, 0, 1, 1)
             if (visibleAccountId != accountId || !kyaraLiveInteractive || !appInForeground) {
                 setBackgroundCyclingState(wv)
             }
@@ -281,9 +300,9 @@ class AccountWebViewPool(
         muted: Boolean,
         onPageDone: (() -> Unit)? = null
     ): WebView {
-        val wv = WebView(ctx)
+        val wv = BackgroundSafeWebView(ctx)
         applyIsolatedProfileIfNeeded(wv, accountId)
-        configureCommonSettings(wv)
+        CockpitWebViewHelper.configureCommonSettings(wv)
         if (muted && WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) {
             WebViewCompat.setAudioMuted(wv, true)
         }
@@ -302,6 +321,7 @@ class AccountWebViewPool(
         wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 if (role == "kyara") {
+                    viewsByAccount[accountId]?.contentReady = false
                     metaByAccount[accountId] = AccountViewMeta(url = url ?: KYARA_HOME_URL, loading = true, lastError = null)
                     onMetaUpdated()
                 }
@@ -324,6 +344,16 @@ class AccountWebViewPool(
                 }
                 if (safeUrl.startsWith("https://kyara.games/")) {
                     injectExtensionIntoKyara(view, accountId, role)
+                    if (role == "kyara") {
+                        viewsByAccount[accountId]?.let { bundle ->
+                            bundle.contentReady = true
+                            val pending = bundle.pendingMessages.drainValid(System.currentTimeMillis())
+                            pending.forEach { msg ->
+                                evaluateDeliverWithReinjectFallback(view, accountId, role, msg.jsCall)
+                            }
+                        }
+                        syncVisibility()
+                    }
                     if (!callbackFired && onPageDone != null) {
                         callbackFired = true
                         mainHandler.postDelayed({ onPageDone() }, 600L)
@@ -353,6 +383,26 @@ class AccountWebViewPool(
                     onMetaUpdated()
                 }
             }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                val bundle = viewsByAccount[accountId]
+                if (role == "games") {
+                    if (bundle?.gamesView === view) bundle.gamesView = null
+                } else if (bundle?.mainView === view) {
+                    viewsByAccount.remove(accountId, bundle)
+                    metaByAccount[accountId] = (metaByAccount[accountId] ?: AccountViewMeta()).copy(
+                        loading = false,
+                        lastError = "Session WebView rechargée"
+                    )
+                    onMetaUpdated()
+                    if (kyaraLiveInteractive && visibleAccountId == accountId) {
+                        mainHandler.post { ensureMainViewLocked(accountId, attachNow = true); syncVisibility() }
+                    }
+                }
+                (view.parent as? ViewGroup)?.removeView(view)
+                runCatching { view.destroy() }
+                return true
+            }
         }
         return wv
     }
@@ -365,20 +415,6 @@ class AccountWebViewPool(
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun configureCommonSettings(wv: WebView) {
-        wv.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            javaScriptCanOpenWindowsAutomatically = true
-            setSupportMultipleWindows(true)
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = userAgentString.replace("; wv)", ")")
-        }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
-    }
-
     private fun injectPageHook(view: WebView) {
         if (pageHookJs.isNotBlank()) {
             view.evaluateJavascript(pageHookJs, null)
@@ -386,29 +422,18 @@ class AccountWebViewPool(
     }
 
     private fun injectExtensionIntoKyara(view: WebView, accountId: String, role: String) {
-        injectPageHook(view)
-        if (contentCss.isNotBlank()) {
-            view.evaluateJavascript(ChromeShimScript.buildCssInjectionScript("km-ext-content-css", contentCss), null)
-        }
-        if (inPageCss.isNotBlank()) {
-            view.evaluateJavascript(ChromeShimScript.buildCssInjectionScript("km-ext-inpage-css", inPageCss), null)
-        }
-        // Hide floating desktop pill HUD on mobile since bottom bar provides native cockpit & status
-        view.evaluateJavascript(
-            ChromeShimScript.buildCssInjectionScript(
-                "km-mobile-hide-hud",
-                "#km-floating-hud, #km-update-toast { display: none !important; }"
-            ),
-            null
+        CockpitWebViewHelper.injectExtensionIntoKyara(
+            view = view,
+            accountId = accountId,
+            role = role,
+            appVersion = appVersion,
+            liveNow = role == "kyara" && appInForeground && kyaraLiveInteractive && visibleAccountId == accountId,
+            multiAccount = store.getAccounts().size >= 2,
+            pageHookJs = pageHookJs,
+            contentCss = contentCss,
+            inPageCss = inPageCss,
+            contentJs = contentJs
         )
-        val shim = ChromeShimScript.buildShimBootstrap(accountId, role, appVersion)
-        view.evaluateJavascript(shim, null)
-        val liveNow = role == "kyara" && appInForeground && kyaraLiveInteractive && visibleAccountId == accountId
-        view.evaluateJavascript("globalThis.__kmMobileLiveVisible = $liveNow;", null)
-        if (contentJs.isNotBlank()) {
-            val guarded = "if (!globalThis.__kyaraManagerRuntime || globalThis.__kyaraManagerRuntime.version !== ${JSONObject.quote(appVersion)}) {\n$contentJs\n}"
-            view.evaluateJavascript(guarded, null)
-        }
     }
 
     private fun attachViewToHost(wv: WebView) {
@@ -422,66 +447,37 @@ class AccountWebViewPool(
         }
     }
 
-    private fun syncVisibility() {
-        val visId = visibleAccountId
-        val showLive = appInForeground && kyaraLiveInteractive
-        for ((accId, bundle) in viewsByAccount) {
-            val gamesBusy = (cyclingAccounts[accId] ?: 0) > 0 || bridge.isGamesRunActive(accId)
-            bundle.gamesView?.let { gv ->
-                if (bridge.isGamesRunActive(accId)) setBackgroundCyclingState(gv) else freezeIdleWebView(gv)
-            }
-            if (showLive && accId == visId) {
-                bundle.mainView.evaluateJavascript(
-                    "globalThis.__kmMobileLiveVisible = true; document.getElementById('km-mobile-bg-freeze')?.remove();",
-                    null
-                )
-                bundle.mainView.visibility = View.VISIBLE
-                bundle.mainView.alpha = 1f
-                bundle.mainView.translationX = 0f
-                bundle.mainView.isEnabled = true
-                bundle.mainView.isFocusable = true
-                bundle.mainView.isFocusableInTouchMode = true
-                bundle.mainView.onResume()
-                bundle.mainView.requestFocus()
-                bundle.mainView.bringToFront()
-            } else if (gamesBusy) {
-                setBackgroundCyclingState(bundle.mainView)
-            } else {
-                freezeIdleWebView(bundle.mainView)
+    private fun evaluateDeliverWithReinjectFallback(view: WebView, accountId: String, role: String, jsCall: String) {
+        view.evaluateJavascript(jsCall) { res ->
+            if (res == "\"missing\"") {
+                injectExtensionIntoKyara(view, accountId, role)
+                view.evaluateJavascript(jsCall, null)
             }
         }
     }
 
-    private fun setBackgroundCyclingState(wv: WebView) {
-        wv.evaluateJavascript("globalThis.__kmMobileLiveVisible = false;", null)
-        wv.evaluateJavascript(
-            ChromeShimScript.buildCssInjectionScript(
-                "km-mobile-bg-freeze",
-                "*, *::before, *::after { animation: none !important; transition: none !important; }"
-            ),
-            null
-        )
-        wv.visibility = View.INVISIBLE
-        wv.alpha = 0f
-        wv.translationX = -10_000f
-        wv.isEnabled = false
-        wv.onResume()
+    private fun syncVisibility() {
+        val visId = visibleAccountId
+        val showLive = appInForeground && kyaraLiveInteractive
+        for ((accId, bundle) in viewsByAccount) {
+            val loadingOrQueued = !bundle.contentReady && (bundle.pendingMessages.isNotEmpty() || metaByAccount[accId]?.loading == true)
+            val gamesBusy = (cyclingAccounts[accId] ?: 0) > 0 || bridge.isGamesRunActive(accId) || loadingOrQueued
+            bundle.gamesView?.let { gv ->
+                if (bridge.isGamesRunActive(accId)) {
+                    CockpitWebViewHelper.applyBackgroundCyclingState(gv)
+                } else {
+                    CockpitWebViewHelper.applyFrozenIdleState(gv)
+                }
+            }
+            when {
+                showLive && accId == visId -> CockpitWebViewHelper.applyLiveState(bundle.mainView)
+                gamesBusy -> CockpitWebViewHelper.applyBackgroundCyclingState(bundle.mainView)
+                else -> CockpitWebViewHelper.applyFrozenIdleState(bundle.mainView)
+            }
+        }
     }
 
-    private fun freezeIdleWebView(wv: WebView) {
-        wv.evaluateJavascript("globalThis.__kmMobileLiveVisible = false;", null)
-        wv.visibility = View.GONE
-        wv.alpha = 0f
-        wv.translationX = -10_000f
-        wv.isEnabled = false
-        wv.onPause()
-    }
-
-    private fun readAssetText(assetPath: String): String = try {
-        appContext.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
-    } catch (_: Exception) {
-        ""
-    }
+    private fun setBackgroundCyclingState(wv: WebView) = CockpitWebViewHelper.applyBackgroundCyclingState(wv)
 
     private fun dispatchNativeCallbackJs(accountId: String, js: String) {
         mainHandler.post {

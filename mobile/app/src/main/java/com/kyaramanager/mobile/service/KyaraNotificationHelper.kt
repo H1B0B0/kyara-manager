@@ -6,14 +6,19 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.core.PullEntry
 import com.kyaramanager.mobile.ui.MainActivity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object KyaraNotificationHelper {
     const val CHANNEL_FARMING_ID = "kyara_farming_status"
@@ -54,7 +59,8 @@ object KyaraNotificationHelper {
         activePilots: Int,
         totalAccounts: Int,
         totalChakra: Int,
-        ecoMode: Boolean
+        ecoMode: Boolean,
+        lastCycleAtMs: Long = 0L
     ): Notification {
         ensureChannels(context)
         val openIntent = PendingIntent.getActivity(
@@ -74,7 +80,13 @@ object KyaraNotificationHelper {
             "Kyara Manager en veille · $totalAccounts compte(s)"
         }
         val ecoSuffix = if (ecoMode) " · Éco" else ""
-        val text = "Chakra total : $totalChakra ◆$ecoSuffix"
+        val cycleSuffix = if (lastCycleAtMs > 0L) {
+            val hhmm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastCycleAtMs))
+            " · Maj $hhmm"
+        } else {
+            ""
+        }
+        val text = "Chakra total : $totalChakra ◆$ecoSuffix$cycleSuffix"
 
         return NotificationCompat.Builder(context, CHANNEL_FARMING_ID)
             .setSmallIcon(R.drawable.ic_stat_kyara)
@@ -131,8 +143,20 @@ object KyaraNotificationHelper {
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
+    fun hasNotificationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
     fun buildIgnoreBatteryIntent(context: Context): Intent =
         Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+    fun buildAppDetailsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

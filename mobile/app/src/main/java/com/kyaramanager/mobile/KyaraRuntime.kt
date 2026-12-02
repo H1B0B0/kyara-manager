@@ -22,6 +22,7 @@ import com.kyaramanager.mobile.core.PullEntry
 import com.kyaramanager.mobile.core.UpdateChecker
 import com.kyaramanager.mobile.core.UpdateInfo
 import com.kyaramanager.mobile.service.KyaraForegroundService
+import com.kyaramanager.mobile.service.KyaraKeepAliveScheduler
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
 import com.kyaramanager.mobile.webview.AccountWebViewPool
 import com.kyaramanager.mobile.webview.BridgeWebViewHooks
@@ -54,6 +55,7 @@ data class MobileUiState(
     val prefs: MobilePrefs = MobilePrefs(),
     val serviceRunning: Boolean = false,
     val ignoringBatteryOptimizations: Boolean = true,
+    val hasNotificationPermission: Boolean = true,
     val multiProfileSupported: Boolean = true,
     val updateInfo: UpdateInfo? = null,
     val downloadProgress: Int? = null,
@@ -94,6 +96,9 @@ class KyaraRuntime(private val appContext: Context) {
             if (area == "local" && changes.containsKey("kmBestPulls")) {
                 val arr = changes["kmBestPulls"]?.second as? JSONArray
                 scope.launch { discordNotifier.handleBestPullsChange(accountId, arr) }
+            }
+            if (area == "local" && (changes.containsKey("settings") || changes.containsKey("kmDashboard"))) {
+                mainHandler.post { syncBackgroundServiceState() }
             }
             refreshState()
         }
@@ -162,8 +167,20 @@ class KyaraRuntime(private val appContext: Context) {
     fun shouldRunBackgroundService(): Boolean =
         store.getPrefs().backgroundServiceEnabled && hasAnyActiveAuthenticatedPilot()
 
+    private fun syncBackgroundServiceState() {
+        val shouldRun = shouldRunBackgroundService()
+        val isRunning = _uiState.value.serviceRunning
+        if (shouldRun && !isRunning) {
+            runCatching { KyaraForegroundService.start(appContext) }
+        } else if (!shouldRun && isRunning) {
+            KyaraKeepAliveScheduler.cancelAll(appContext)
+            KyaraForegroundService.stop(appContext)
+        }
+    }
+
     fun onAppForegroundChanged(inForeground: Boolean) {
         webViewPool.setAppForeground(inForeground)
+        syncBackgroundServiceState()
     }
 
     fun setActiveTab(tab: MobileTab) {
@@ -224,8 +241,9 @@ class KyaraRuntime(private val appContext: Context) {
                 store.updatePrefs { it.copy(backgroundServiceEnabled = true) }
             }
             KyaraForegroundService.start(appContext)
-        } else if (!shouldRunBackgroundService() && _uiState.value.serviceRunning) {
-            KyaraForegroundService.stop(appContext)
+        } else if (!shouldRunBackgroundService()) {
+            KyaraKeepAliveScheduler.cancelAll(appContext)
+            if (_uiState.value.serviceRunning) KyaraForegroundService.stop(appContext)
         }
         refreshState()
     }
@@ -247,8 +265,13 @@ class KyaraRuntime(private val appContext: Context) {
     }
 
     fun syncAllAccounts() {
-        for (acc in store.getAccounts()) {
-            syncAccount(acc.id)
+        store.getAccounts().forEachIndexed { idx, acc ->
+            val delayMs = idx * 6_000L
+            if (delayMs == 0L) {
+                syncAccount(acc.id)
+            } else {
+                mainHandler.postDelayed({ syncAccount(acc.id) }, delayMs)
+            }
         }
     }
 
@@ -256,8 +279,9 @@ class KyaraRuntime(private val appContext: Context) {
         val updated = store.updatePrefs(transform)
         if (updated.backgroundServiceEnabled && hasAnyActiveAuthenticatedPilot() && !_uiState.value.serviceRunning) {
             KyaraForegroundService.start(appContext)
-        } else if (!shouldRunBackgroundService() && _uiState.value.serviceRunning) {
-            KyaraForegroundService.stop(appContext)
+        } else if (!shouldRunBackgroundService()) {
+            KyaraKeepAliveScheduler.cancelAll(appContext)
+            if (_uiState.value.serviceRunning) KyaraForegroundService.stop(appContext)
         }
         refreshState()
     }
@@ -311,6 +335,7 @@ class KyaraRuntime(private val appContext: Context) {
 
     fun importExtensionJson(accountId: String, rawJson: String): ExtensionMigrationResult {
         val res = store.importExtensionMigration(accountId, rawJson)
+        syncBackgroundServiceState()
         refreshState()
         return res
     }
@@ -339,6 +364,7 @@ class KyaraRuntime(private val appContext: Context) {
                 val multiHint = if (res.accountsImported >= 2) " (Multi-comptes : batterie + sollicitée)" else ""
                 val banner = "Transfert réussi : ${res.accountsImported} compte(s), ${res.pinnedCount} favoris, ${res.wishlistCount} envies !$multiHint"
                 _uiState.value = _uiState.value.copy(statusBanner = banner)
+                syncBackgroundServiceState()
                 refreshState()
                 res
             }
@@ -398,6 +424,7 @@ class KyaraRuntime(private val appContext: Context) {
             discordConfig = store.getDiscordConfig(),
             prefs = prefs,
             ignoringBatteryOptimizations = KyaraNotificationHelper.isIgnoringBatteryOptimizations(appContext),
+            hasNotificationPermission = KyaraNotificationHelper.hasNotificationPermission(appContext),
             multiProfileSupported = webViewPool.isMultiProfileSupported
         )
     }

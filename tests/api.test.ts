@@ -115,4 +115,25 @@ describe('API write safety', () => {
     await Promise.all([second, third]);
     expect(sleepMock).toHaveBeenCalledTimes(1);
   });
+
+  it('fails fast on POST 429 long Retry-After ban and shares cooldown via __kmSharedRateLimit', async () => {
+    let reportedUntil = 0;
+    let sharedUntil = 0;
+    vi.stubGlobal('__kmSharedRateLimit', {
+      getCooldownUntil: () => sharedUntil,
+      reportCooldown: (untilMs: number) => {
+        reportedUntil = untilMs;
+        sharedUntil = untilMs;
+      }
+    });
+    const fetcher = vi.fn(async () => new Response('{"message":"rate limited"}', { status: 429, headers: { 'Retry-After': '60' } }));
+    vi.stubGlobal('fetch', fetcher);
+
+    const { kyaraApi, getApiCooldownRemainingMs } = await import('../src/content/api');
+    await expect(kyaraApi('/packs/a/open', { method: 'POST' })).rejects.toThrow('rate limited');
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(reportedUntil).toBeGreaterThan(Date.now() + 50_000);
+    expect(getApiCooldownRemainingMs()).toBeGreaterThan(50_000);
+  });
 });

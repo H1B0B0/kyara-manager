@@ -1,13 +1,18 @@
 package com.kyaramanager.mobile.webview
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
@@ -86,6 +91,13 @@ object CockpitWebViewHelper {
                 Log.e("KyaraCockpit", "onReceivedError ${request.url}: ${error.errorCode} ${error.description}")
             }
 
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Log.w("KyaraCockpit", "Cockpit renderer crashed/killed (didCrash=${detail.didCrash()}), cleaning up")
+                (view.parent as? ViewGroup)?.removeView(view)
+                runCatching { view.destroy() }
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()
                 if (target.startsWith("https://kyara.games/")) {
@@ -107,7 +119,7 @@ object CockpitWebViewHelper {
         return wv
     }
 
-    private fun readAssetText(ctx: Context, assetPath: String): String = try {
+    fun readAssetText(ctx: Context, assetPath: String): String = try {
         ctx.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
     } catch (_: Exception) {
         ""
@@ -157,5 +169,102 @@ object CockpitWebViewHelper {
         transport.webView = popup
         resultMsg.sendToTarget()
         return true
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun configureCommonSettings(wv: WebView) {
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            userAgentString = userAgentString.replace("; wv)", ")")
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+    }
+
+    fun applyLiveState(wv: WebView) {
+        wv.evaluateJavascript("globalThis.__kmMobileLiveVisible = true; document.getElementById('km-mobile-bg-freeze')?.remove();", null)
+        (wv as? BackgroundSafeWebView)?.setBackgroundKeepAlive(false)
+        wv.visibility = View.VISIBLE
+        wv.alpha = 1f
+        wv.translationX = 0f
+        wv.isEnabled = true
+        wv.isFocusable = true
+        wv.isFocusableInTouchMode = true
+        wv.resumeTimers()
+        wv.onResume()
+        wv.requestFocus()
+        wv.bringToFront()
+    }
+
+    fun applyBackgroundCyclingState(wv: WebView) {
+        wv.evaluateJavascript("globalThis.__kmMobileLiveVisible = false;", null)
+        wv.evaluateJavascript(
+            ChromeShimScript.buildCssInjectionScript(
+                "km-mobile-bg-freeze",
+                "*, *::before, *::after { animation: none !important; transition: none !important; }"
+            ),
+            null
+        )
+        wv.alpha = 0f
+        wv.translationX = -10_000f
+        wv.isEnabled = false
+        if (wv is BackgroundSafeWebView) {
+            wv.setBackgroundKeepAlive(true)
+        } else {
+            wv.visibility = View.VISIBLE
+            wv.resumeTimers()
+            wv.onResume()
+        }
+    }
+
+    fun applyFrozenIdleState(wv: WebView) {
+        wv.evaluateJavascript("globalThis.__kmMobileLiveVisible = false;", null)
+        (wv as? BackgroundSafeWebView)?.setBackgroundKeepAlive(false)
+        wv.visibility = View.GONE
+        wv.alpha = 0f
+        wv.translationX = -10_000f
+        wv.isEnabled = false
+        wv.onPause()
+    }
+
+    fun injectExtensionIntoKyara(
+        view: WebView,
+        accountId: String,
+        role: String,
+        appVersion: String,
+        liveNow: Boolean,
+        multiAccount: Boolean,
+        pageHookJs: String,
+        contentCss: String,
+        inPageCss: String,
+        contentJs: String
+    ) {
+        if (pageHookJs.isNotBlank()) view.evaluateJavascript(pageHookJs, null)
+        if (contentCss.isNotBlank()) {
+            view.evaluateJavascript(ChromeShimScript.buildCssInjectionScript("km-ext-content-css", contentCss), null)
+        }
+        if (inPageCss.isNotBlank()) {
+            view.evaluateJavascript(ChromeShimScript.buildCssInjectionScript("km-ext-inpage-css", inPageCss), null)
+        }
+        view.evaluateJavascript(
+            ChromeShimScript.buildCssInjectionScript(
+                "km-mobile-hide-hud",
+                "#km-floating-hud, #km-update-toast { display: none !important; }"
+            ),
+            null
+        )
+        view.evaluateJavascript(ChromeShimScript.buildShimBootstrap(accountId, role, appVersion), null)
+        view.evaluateJavascript(
+            "globalThis.__kmMobileLiveVisible = $liveNow; globalThis.__kmAndroidMultiAccount = $multiAccount;",
+            null
+        )
+        if (contentJs.isNotBlank()) {
+            val guarded = "if (!globalThis.__kyaraManagerRuntime || globalThis.__kyaraManagerRuntime.version !== ${org.json.JSONObject.quote(appVersion)}) {\n$contentJs\n}"
+            view.evaluateJavascript(guarded, null)
+        }
     }
 }
