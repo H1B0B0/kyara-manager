@@ -224,6 +224,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
       currentVersion: chrome.runtime.getManifest().version,
       cwsInstall,
       cwsUrl,
+      cwsReady: false,
+      lastCheckStatus: undefined,
       ...(details.reason === 'update' ? { source: 'cws' as const } : {})
     } satisfies UpdateState
   });
@@ -414,6 +416,13 @@ chrome.runtime.onMessage.addListener((message: any, sender: chrome.runtime.Messa
         } else {
           await chrome.tabs.create({ url: 'https://kyara.games' });
         }
+        sendResponse({ ok: true });
+        return;
+      }
+
+      if (message.type === 'km:open-extensions-page') {
+        const url = chrome.runtime?.id ? `chrome://extensions/?id=${chrome.runtime.id}` : 'chrome://extensions/';
+        await chrome.tabs.create({ url });
         sendResponse({ ok: true });
         return;
       }

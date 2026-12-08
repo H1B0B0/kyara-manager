@@ -89,9 +89,15 @@ describe('update lifecycle', () => {
     await dismissUpdateNotification();
     expect(data.kmUpdate.dismissedVersion).toBe('2.6.2');
 
-    // Manual retry while CWS still reports no_update keeps cwsPending: true without reloading
+    // Manual retry while CWS still reports no_update keeps cwsPending: true and records lastCheckStatus honestly
     await applyPendingUpdate();
-    expect(data.kmUpdate).toMatchObject({ status: 'available', source: 'github', cwsPending: true });
+    expect(data.kmUpdate).toMatchObject({
+      status: 'available',
+      source: 'github',
+      cwsPending: true,
+      cwsReady: false,
+      lastCheckStatus: 'no_update'
+    });
     expect(chrome.runtime.reload).not.toHaveBeenCalled();
 
     // Bypass 60s throttle on CWS re-check when GitHub update is pending
@@ -107,6 +113,7 @@ describe('update lifecycle', () => {
       status: 'installing',
       source: 'cws',
       cwsPending: false,
+      cwsReady: true,
       dismissedVersion: undefined,
       cwsInstall: true
     });
@@ -114,7 +121,7 @@ describe('update lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
-  it('transitions a pending github update directly to CWS installing when requestUpdateCheck reports update_available', async () => {
+  it('waits for onUpdateAvailable staging before reloading when requestUpdateCheck reports update_available', async () => {
     vi.useFakeTimers();
     const { chrome, data } = mockChrome({
       kmUpdate: {
@@ -128,16 +135,31 @@ describe('update lifecycle', () => {
       }
     });
     chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'update_available', version: '2.6.2' } as any);
-    const { applyPendingUpdate, checkForUpdate } = await import('../src/background/updates');
+    const { applyPendingUpdate, checkForUpdate, updateAvailable } = await import('../src/background/updates');
 
     const p = applyPendingUpdate();
+    await vi.advanceTimersByTimeAsync(100);
+    // Must stay in waiting (not reload immediately) before Chrome finishes staging CRX
+    expect(data.kmUpdate).toMatchObject({
+      status: 'waiting',
+      source: 'cws',
+      cwsPending: false,
+      cwsReady: false,
+      lastCheckStatus: 'update_available'
+    });
+    expect(chrome.runtime.reload).not.toHaveBeenCalled();
+
+    // Simulate Chrome firing onUpdateAvailable after CRX download completes
+    const readyPromise = updateAvailable('2.6.2');
+    await vi.advanceTimersByTimeAsync(50);
     await vi.advanceTimersByTimeAsync(2000);
-    await p;
+    await Promise.all([p, readyPromise]);
 
     expect(data.kmUpdate).toMatchObject({
       status: 'installing',
       source: 'cws',
       cwsPending: false,
+      cwsReady: true,
       dismissedVersion: undefined
     });
     expect(chrome.runtime.reload).toHaveBeenCalledTimes(1);
@@ -147,31 +169,67 @@ describe('update lifecycle', () => {
     chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'no_update' } as any);
     await checkForUpdate({ bypassThrottle: true });
     expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(2);
+
+    // Fallback timeout still reloads cleanly if Chrome already staged before SW wake and never re-fires event
+    vi.resetModules();
+    const secondMock = mockChrome({
+      kmUpdate: {
+        status: 'available',
+        currentVersion: '2.6.1',
+        availableVersion: '2.6.3',
+        source: 'github',
+        cwsInstall: true,
+        cwsPending: true
+      }
+    });
+    secondMock.chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'update_available', version: '2.6.3' } as any);
+    const secondMod = await import('../src/background/updates');
+    const fallbackP = secondMod.applyPendingUpdate();
+    await vi.advanceTimersByTimeAsync(8000);
+    await vi.advanceTimersByTimeAsync(2000);
+    await fallbackP;
+    expect(secondMock.chrome.runtime.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('polls CWS every 5 minutes instead of 15 minutes while cwsPending is true', async () => {
+  it('polls CWS every 30 minutes while cwsPending is true and respects throttled cooldown', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })));
-    const { chrome } = mockChrome({
+    const { chrome, data } = mockChrome({
       kmUpdate: {
         status: 'available',
         currentVersion: '2.6.1',
         availableVersion: '2.6.2',
         source: 'github',
         cwsPending: true,
-        remoteCheckedAt: 1_000_000
+        remoteCheckedAt: 1_000_000,
+        checkedAt: 1_000_000
       }
     });
     const { pollForUpdateSilently } = await import('../src/background/updates');
 
-    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(29 * 60 * 1000);
     await pollForUpdateSilently();
     expect(chrome.runtime.requestUpdateCheck).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(60 * 1000);
+    await vi.advanceTimersByTimeAsync(1 * 60 * 1000);
     await pollForUpdateSilently();
     expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(1);
+
+    // When Chrome returns throttled, background polling backs off for 60 minutes
+    chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'throttled' } as any);
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
+    await pollForUpdateSilently();
+    expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(2);
+    expect(data.kmUpdate.lastCheckStatus).toBe('throttled');
+
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
+    await pollForUpdateSilently();
+    expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
+    await pollForUpdateSilently();
+    expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(3);
     vi.unstubAllGlobals();
   });
 });

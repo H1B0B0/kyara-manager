@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -85,18 +86,19 @@ fun AnimatedAuroraBackdrop(
         0.7f
     }
 
+    val isLight = cs.background.luminance() > 0.5f
     val primaryGlow by animateColorAsState(
-        targetValue = cs.primary.copy(alpha = 0.22f),
+        targetValue = Color(0xFF6376FF).copy(alpha = if (isLight) 0.20f else 0.30f),
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "auroraPrimary"
     )
     val tertiaryGlow by animateColorAsState(
-        targetValue = cs.tertiary.copy(alpha = 0.16f),
+        targetValue = Color(0xFF41D9A8).copy(alpha = if (isLight) 0.14f else 0.18f),
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "auroraTertiary"
     )
     val secondaryGlow by animateColorAsState(
-        targetValue = Color(0xFF7C3AED).copy(alpha = 0.18f),
+        targetValue = Color(0xFFA470FF).copy(alpha = if (isLight) 0.12f else 0.17f),
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "auroraViolet"
     )
@@ -152,27 +154,28 @@ fun LiquidGlassSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val isLight = cs.background.luminance() > 0.5f
     Surface(
-        color = cs.surfaceContainer.copy(alpha = tintAlpha),
+        color = cs.surfaceContainer.copy(alpha = if (isLight) 0.88f else tintAlpha),
         shape = shape,
         border = BorderStroke(
             width = 1.dp,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    Color.White.copy(alpha = 0.05f),
-                    borderAccent.copy(alpha = 0.22f)
+                    if (isLight) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.22f),
+                    if (isLight) cs.outlineVariant else Color.White.copy(alpha = 0.05f),
+                    borderAccent.copy(alpha = if (isLight) 0.20f else 0.22f)
                 )
             )
         ),
-        shadowElevation = 6.dp,
+        shadowElevation = if (isLight) 8.dp else 6.dp,
         modifier = modifier
     ) {
         Box(
             modifier = Modifier.background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.07f),
+                        Color.White.copy(alpha = if (isLight) 0.35f else 0.06f),
                         Color.Transparent
                     )
                 )

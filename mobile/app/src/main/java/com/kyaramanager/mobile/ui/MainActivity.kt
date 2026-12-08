@@ -39,10 +39,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -112,7 +111,25 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by runtime.uiState.collectAsState()
-            KyaraObsidianTheme(dynamicColor = uiState.prefs.dynamicColor) {
+            val lightTheme = uiState.prefs.lightTheme
+            LaunchedEffect(lightTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (lightTheme) {
+                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (lightTheme) {
+                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    }
+                )
+            }
+            KyaraObsidianTheme(
+                dynamicColor = uiState.prefs.dynamicColor,
+                lightTheme = lightTheme
+            ) {
                 KyaraMobileRoot(
                     runtime = runtime,
                     onAttachHostFrame = { frame ->
@@ -297,7 +314,13 @@ private fun KyaraMobileRoot(
                                     onRequestBatteryExemption = onRequestBatteryExemption,
                                     onSyncAll = { runtime.syncAllAccounts() },
                                     onInstallUpdate = { runtime.downloadAndInstallUpdate() },
-                                    onOpenTrades = { runtime.setActiveTab(MobileTab.ACTIVITY, activitySection = 1) }
+                                    onOpenTrades = { runtime.setActiveTab(MobileTab.ACTIVITY, activitySection = 1) },
+                                    onOpenBooster = { id ->
+                                        runtime.runCockpitAction(id, "km:cmd:open-recommended", "Ouverture booster") { _, msg ->
+                                            runtime.showStatusBanner(msg)
+                                        }
+                                    },
+                                    onOpenTrophies = { runtime.setActiveTab(MobileTab.ACTIVITY, activitySection = 0) }
                                 )
 
                                 MobileTab.COCKPIT -> CockpitScreen(
@@ -349,11 +372,17 @@ private fun KyaraMobileRoot(
 
             FloatingExpressiveNavBar(
                 activeTab = state.activeTab,
-                onSelectTab = { runtime.setActiveTab(it) },
+                onSelectTab = { tab ->
+                    if (tab == MobileTab.ACTIVITY) {
+                        runtime.setActiveTab(MobileTab.ACTIVITY, activitySection = 1)
+                    } else {
+                        runtime.setActiveTab(tab)
+                    }
+                },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             )
         }
 
@@ -407,9 +436,8 @@ private fun FloatingExpressiveNavBar(
     val haptics = LocalHapticFeedback.current
     val items = listOf(
         Triple(MobileTab.DASHBOARD, "Accueil", Icons.Rounded.Home),
+        Triple(MobileTab.ACTIVITY, "Échanges", Icons.Rounded.SwapHoriz),
         Triple(MobileTab.COCKPIT, "Cockpit", Icons.Rounded.Tune),
-        Triple(MobileTab.ACTIVITY, "Activité", Icons.Rounded.AutoAwesome),
-        Triple(MobileTab.KYARA_LIVE, "Kyara", Icons.Rounded.Language),
         Triple(MobileTab.SETTINGS, "Réglages", Icons.Rounded.Settings)
     )
     LiquidGlassSurface(
@@ -428,7 +456,7 @@ private fun FloatingExpressiveNavBar(
             items.forEach { (tab, label, icon) ->
                 val isSelected = activeTab == tab
                 val scale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.08f else 0.96f,
+                    targetValue = if (isSelected) 1.06f else 0.96f,
                     animationSpec = ExpressiveMotion.spatialFloat,
                     label = "navPillScale"
                 )
@@ -437,30 +465,30 @@ private fun FloatingExpressiveNavBar(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.85f) else Color.Transparent)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.88f) else Color.Transparent)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
-                            if (!isSelected) {
+                            if (!isSelected || tab == MobileTab.ACTIVITY) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelectTab(tab)
                             }
                         }
-                        .padding(vertical = 7.dp)
+                        .padding(vertical = 8.dp)
                         .graphicsLayer { scaleX = scale; scaleY = scale }
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
-                        tint = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(21.dp)
                     )
                     Text(
                         text = label,
-                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        fontSize = 10.sp,
+                        color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                        fontSize = 11.sp,
                         maxLines = 1
                     )
                 }

@@ -413,6 +413,10 @@ class KyaraRuntime(private val appContext: Context) {
     fun reopenUpdatePopup() = updater.reopenPopup()
     fun checkForUpdates(silent: Boolean = false) = updater.checkForUpdates(silent)
 
+    fun showStatusBanner(message: String) {
+        _uiState.value = _uiState.value.copy(statusBanner = message)
+    }
+
     fun clearStatusBanner() {
         _uiState.value = _uiState.value.copy(statusBanner = null)
     }

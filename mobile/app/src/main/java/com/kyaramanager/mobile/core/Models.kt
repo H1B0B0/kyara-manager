@@ -105,6 +105,7 @@ data class MobilePrefs(
     val multiProfileSupported: Boolean = true,
     val dynamicColor: Boolean = false,
     val dynamicBackground: Boolean = true,
+    val lightTheme: Boolean = false,
     val lastNotifiedUpdateVersion: String = ""
 )
 

@@ -79,7 +79,7 @@ fun UpdateModalDialog(
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
-                                listOf(cs.primary, ObsidianColors.Gold, cs.tertiary)
+                                listOf(cs.primary, cs.tertiary)
                             )
                         ),
                     contentAlignment = Alignment.Center

@@ -82,6 +82,20 @@ fun SettingsScreen(
     ) {
         item {
             SettingsSectionCard(title = "Apparence Material 3 & Aurora") {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    listOf(false to "Nocturne Indigo", true to "Clair Albâtre").forEachIndexed { idx, (isLight, label) ->
+                        SegmentedButton(
+                            selected = state.prefs.lightTheme == isLight,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUpdatePrefs { it.copy(lightTheme = isLight) }
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2)
+                        ) {
+                            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
                 SettingSwitchRow(
                     title = "Fond dynamique animé (Aurora)",
                     subtitle = "Halos colorés fluides en arrière-plan (coupés automatiquement en mode Économie d'énergie).",

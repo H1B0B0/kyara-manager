@@ -15,6 +15,19 @@ function openExternalUrl(url?: string): void {
   }
 }
 
+function openChromeExtensionsPage(): void {
+  const url = chrome.runtime?.id
+    ? `chrome://extensions/?id=${chrome.runtime.id}`
+    : 'chrome://extensions/';
+  if (chrome.tabs?.create) {
+    Promise.resolve(chrome.tabs.create({ url })).catch(() => {
+      void sendCommand({ type: 'km:open-extensions-page' });
+    });
+  } else {
+    void sendCommand({ type: 'km:open-extensions-page' });
+  }
+}
+
 export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [checking, setChecking] = useState(false);
@@ -94,10 +107,23 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
 
   const isCws = update?.cwsInstall !== false;
   const isCwsPending = status === 'available' && Boolean(update?.cwsPending) && isCws;
-  const isDevGithubOnly = update?.cwsInstall === false && Boolean(update?.releaseUrl);
+  const isCwsReady = status === 'available' && !isCwsPending && isCws;
+  const isDevGithubOnly = status === 'available' && update?.cwsInstall === false && Boolean(update?.releaseUrl);
   const cwsStoreUrl =
     update?.cwsUrl ||
     (chrome.runtime?.id ? `https://chromewebstore.google.com/detail/${chrome.runtime.id}` : undefined);
+
+  const pendingDesc =
+    update?.lastCheckStatus === 'throttled'
+      ? `Chrome a temporairement bridé la vérification auto pour la v${update?.availableVersion || versionBadge}. Utilise « Forcer via Chrome » (Mode développeur → Mettre à jour) ou réessaie dans quelques minutes.`
+      : update?.lastCheckStatus === 'no_update'
+        ? `La v${update?.availableVersion || versionBadge} n’est pas encore déployée sur les serveurs Chrome Web Store de Google. Elle s’installera automatiquement dès qu’elle apparaîtra (ou via « Forcer via Chrome »).`
+        : 'Publication Chrome Web Store en cours de validation/déploiement par Google. L’extension s’installera automatiquement dès disponibilité.';
+
+  const waitingDesc =
+    update?.cwsReady === false
+      ? 'Téléchargement Chrome Web Store en cours… L’extension se rechargera automatiquement dès que le paquet sera prêt.'
+      : `Mise à jour v${update?.availableVersion || versionBadge} prête sur Chrome Web Store. Fin de l’action en cours avant le rechargement automatique…`;
 
   const titleByStatus: Record<UpdateState['status'], string> = {
     idle: `Kyara Manager v${versionBadge}`,
@@ -114,14 +140,14 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
   };
 
   const descByStatus: Record<UpdateState['status'], string> = {
-    idle: 'Écoute active Chrome Web Store (vérification automatique toutes les 5 à 15 min).',
+    idle: 'Écoute active Chrome Web Store (vérification automatique).',
     checking: 'Interrogation du Chrome Web Store en cours…',
     available: isCwsPending
-      ? 'Publication Chrome Web Store en cours de validation/déploiement par Google. L’extension s’installera automatiquement dès disponibilité.'
+      ? pendingDesc
       : isCws
         ? 'Prête à être installée automatiquement via le Chrome Web Store sans perdre tes réglages ni tes listes.'
         : 'Nouvelle version détectée sur GitHub (build local sans update_url).',
-    waiting: `Mise à jour v${update?.availableVersion || versionBadge} prête sur Chrome Web Store. Fin de l’action en cours avant le rechargement automatique…`,
+    waiting: waitingDesc,
     installing: `Installation automatique de la v${update?.availableVersion || versionBadge} via Chrome Web Store. Le panneau latéral et le pilote vont se recharger dans un instant…`,
     updated: 'Les dernières optimisations Chrome Web Store sont maintenant actives.',
     no_update: 'Tu utilises la dernière version publiée sur le Chrome Web Store.',
@@ -167,7 +193,11 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
 
   if (isModalVisible) {
     const showProgress = status === 'waiting' || status === 'installing';
-    const primaryApplyLabel = isCws ? 'Mettre à jour via Chrome Store' : 'Mettre à jour';
+    const primaryReadyLabel = isCwsReady
+      ? `Installer v${versionBadge}`
+      : isCws
+        ? 'Mettre à jour via Chrome Store'
+        : 'Mettre à jour';
 
     return (
       <div
@@ -217,11 +247,20 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
           )}
 
           <div className="km-update-modal__actions">
-            {status === 'available' && (
+            {status === 'available' && isCwsPending ? (
+              <>
+                <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={handleCheck}>
+                  {busy ? 'Vérification…' : 'Vérifier CWS'}
+                </button>
+                <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={openChromeExtensionsPage}>
+                  Forcer via Chrome
+                </button>
+              </>
+            ) : status === 'available' ? (
               <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={handleApply}>
-                {busy ? 'Vérification…' : primaryApplyLabel}
+                {busy ? 'Vérification…' : primaryReadyLabel}
               </button>
-            )}
+            ) : null}
             {status === 'available' && isCws && (isCwsPending || update?.source === 'github') && cwsStoreUrl && (
               <button
                 type="button"
@@ -229,7 +268,7 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
                 disabled={busy}
                 onClick={() => openExternalUrl(cwsStoreUrl)}
               >
-                Ouvrir Chrome Web Store
+                Fiche Store
               </button>
             )}
             {status === 'available' && isDevGithubOnly && (
@@ -282,47 +321,58 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
           <strong className="km-update-banner__title">{titleByStatus[status]}</strong>
           <span className="km-update-banner__desc">{descByStatus[status]}</span>
         </div>
-        <div className="km-update-banner__actions">
-          {status === 'available' && (
-            <button type="button" className="btn btn--primary btn--xs" disabled={busy} onClick={handleApply}>
-              {isCws ? 'Mettre à jour via Chrome Store' : 'Mettre à jour'}
-            </button>
-          )}
-          {status === 'available' && (
-            <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={handleCheck}>
-              {busy ? '…' : 'Vérifier CWS'}
-            </button>
-          )}
-          {status === 'available' && isCws && (isCwsPending || update?.source === 'github') && cwsStoreUrl && (
-            <button
-              type="button"
-              className="btn btn--ghost btn--xs"
-              disabled={busy}
-              onClick={() => openExternalUrl(cwsStoreUrl)}
-            >
-              Fiche Chrome Store
-            </button>
-          )}
-          {status === 'available' && isDevGithubOnly && (
-            <button
-              type="button"
-              className="btn btn--ghost btn--xs"
-              disabled={busy}
-              onClick={() => openExternalUrl(update?.releaseUrl)}
-            >
-              Voir sur GitHub
-            </button>
-          )}
-          {status !== 'available' && status !== 'waiting' && status !== 'installing' && (
-            <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={handleCheck}>
-              {busy ? '…' : 'Vérifier CWS'}
-            </button>
-          )}
-        </div>
       </div>
+
       {(status === 'waiting' || status === 'installing') && (
         <progress className="km-update-progress" aria-label="Progression de la mise à jour" />
       )}
+
+      <div className="km-update-banner__actions">
+        {status === 'available' && isCwsPending ? (
+          <>
+            <button type="button" className="btn btn--primary btn--xs" disabled={busy} onClick={handleCheck}>
+              {busy ? 'Vérification…' : 'Vérifier CWS'}
+            </button>
+            <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={openChromeExtensionsPage}>
+              Forcer via Chrome
+            </button>
+          </>
+        ) : status === 'available' ? (
+          <>
+            <button type="button" className="btn btn--primary btn--xs" disabled={busy} onClick={handleApply}>
+              {isCws ? `Installer v${versionBadge}` : 'Mettre à jour'}
+            </button>
+            <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={handleCheck}>
+              {busy ? '…' : 'Vérifier CWS'}
+            </button>
+          </>
+        ) : null}
+        {status === 'available' && isCws && (isCwsPending || update?.source === 'github') && cwsStoreUrl && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--xs"
+            disabled={busy}
+            onClick={() => openExternalUrl(cwsStoreUrl)}
+          >
+            Fiche Store
+          </button>
+        )}
+        {status === 'available' && isDevGithubOnly && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--xs"
+            disabled={busy}
+            onClick={() => openExternalUrl(update?.releaseUrl)}
+          >
+            Voir sur GitHub
+          </button>
+        )}
+        {status !== 'available' && status !== 'waiting' && status !== 'installing' && (
+          <button type="button" className="btn btn--ghost btn--xs" disabled={busy} onClick={handleCheck}>
+            {busy ? '…' : 'Vérifier CWS'}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

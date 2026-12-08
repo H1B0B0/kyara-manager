@@ -9,6 +9,8 @@ export interface UpdateState {
   cwsInstall?: boolean;
   cwsUrl?: string;
   cwsPending?: boolean;
+  cwsReady?: boolean;
+  lastCheckStatus?: 'no_update' | 'throttled' | 'update_available' | 'error';
   dismissedVersion?: string;
   notes?: string;
   error?: string;

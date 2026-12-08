@@ -25,6 +25,7 @@ export type ExtensionCommand =
   | { type: 'km:cmd:wishlist-remove'; characterId: number }
   | { type: 'km:save-settings'; settings: Partial<KyaraSettings> }
   | { type: 'km:open-kyara-tab' }
+  | { type: 'km:open-extensions-page' }
   | { type: 'km:update-check'; includeRemote?: boolean; bypassThrottle?: boolean }
   | { type: 'km:update-apply' }
   | { type: 'km:update-dismiss' }

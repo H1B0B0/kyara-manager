@@ -67,15 +67,21 @@ function renderUpdateToast(update: UpdateState | null | undefined): void {
     closeBtn.hidden = false;
     closeBtn.textContent = 'Continuer';
   } else {
+    const pendingMsg =
+      update?.lastCheckStatus === 'throttled'
+        ? 'Chrome limite temporairement les vérifications auto. Utilise chrome://extensions (Mettre à jour) ou réessaie dans quelques minutes.'
+        : update?.lastCheckStatus === 'no_update'
+          ? 'Le Chrome Web Store n’a pas encore propagé cette version. L’extension s’installera automatiquement dès qu’elle sera prête.'
+          : 'Publication Chrome Web Store en cours de validation/déploiement par Google. L’extension s’installera automatiquement dès disponibilité.';
     titleEl.textContent = `Nouvelle mise à jour disponible (v${update?.availableVersion || ''})`;
     descEl.textContent = isCwsPending
-      ? 'Publication Chrome Web Store en cours de validation/déploiement par Google. L’extension s’installera automatiquement dès disponibilité.'
+      ? pendingMsg
       : isCws
         ? 'Prête à être installée automatiquement via le Chrome Web Store sans perdre ta session.'
         : 'Nouvelle version détectée sur GitHub (build local sans update_url).';
     progressEl.hidden = true;
     applyBtn.hidden = false;
-    applyBtn.textContent = 'Mettre à jour';
+    applyBtn.textContent = isCwsPending ? 'Vérifier CWS' : 'Mettre à jour';
     closeBtn.hidden = false;
     closeBtn.textContent = 'Plus tard';
     if (isCws && (isCwsPending || update?.source === 'github') && cwsUrl) {
