@@ -51,6 +51,28 @@ export interface AutoTradeConfig {
   safeGiftLimit48h: number;
   minCounterChakra: number;
   maxTradesPerCycle: number;
+  priorityAccountId?: string | null;
+  protectSisterDuplicates?: boolean;
+}
+
+export interface TradeHistoryRecord {
+  id: string;
+  ts: number;
+  kind: 'swap' | 'gift';
+  fromAccountId: string;
+  fromAccountName: string;
+  toAccountId: string;
+  toAccountName: string;
+  cardId: number;
+  cardName: string;
+  cardRarity: string;
+  cardImage?: string | null;
+  receivedCardId?: number;
+  receivedCardName?: string;
+  receivedCardRarity?: string;
+  estimatedValue: number;
+  counterChakra: number;
+  netGiftValue: number;
 }
 
 export interface AutoTradeStatus {
@@ -63,6 +85,13 @@ export interface AutoTradeStatus {
   pendingGifts: number;
   deferredByQuota: number;
   completedTotal: number;
+  cardsTransferredTotal?: number;
+  cardsTransferred24h?: number;
+  valueExchangedTotal?: number;
+  rarityCounts?: Record<string, number>;
+  nextQuotaFreeAt?: number | null;
+  protectedDuplicateCount?: number;
+  recentHistory?: TradeHistoryRecord[];
 }
 
 export interface DesktopConfig {

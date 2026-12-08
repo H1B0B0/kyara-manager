@@ -17,10 +17,12 @@ class UpdateCheckerTest {
                 {
                   "name": "Kyara Manager Mobile v1.2.0",
                   "tag_name": "mobile-latest",
+                  "body": "## Nouveautés\n- Échanges auto inter-comptes natifs\n- Bouclier doublons & historique détaillé\n- Thème Material 3 Expressive + Aurora",
                   "html_url": "https://github.com/H1B0B0/kyara-manager/releases/tag/mobile-latest",
                   "assets": [
                     {
                       "name": "Kyara-Manager-Mobile-1.2.0.apk",
+                      "size": 15482880,
                       "browser_download_url": "https://github.com/H1B0B0/kyara-manager/releases/download/mobile-latest/Kyara-Manager-Mobile-1.2.0.apk"
                     }
                   ]
@@ -33,6 +35,8 @@ class UpdateCheckerTest {
         val info = checker.checkForUpdate()
         assertTrue(info.hasUpdate)
         assertEquals("1.2.0", info.latestVersion)
+        assertEquals(15482880L, info.apkSizeBytes)
+        assertTrue(info.releaseNotes.any { it.contains("Échanges auto inter-comptes") })
         assertTrue(info.downloadUrl!!.endsWith(".apk"))
 
         val upToDate = UpdateChecker("1.2.0", fakeHttp).checkForUpdate()

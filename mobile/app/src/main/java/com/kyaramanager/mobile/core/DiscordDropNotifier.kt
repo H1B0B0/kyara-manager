@@ -37,7 +37,9 @@ class DiscordDropNotifier(
     private val store: AccountStore,
     private val transport: DiscordHttpTransport = OkHttpDiscordTransport(),
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
-    private val onLocalDropAlert: (PullEntry) -> Unit = {}
+    private val onLocalDropAlert: (PullEntry) -> Unit = {},
+    private val seedOnInit: Boolean = true,
+    private val manualDiscordDelayMs: Long = 18_000L
 ) {
     private data class RarityMeta(val label: String, val emoji: String, val color: Int)
     private data class RecentDrop(
@@ -55,7 +57,7 @@ class DiscordDropNotifier(
     private val imageCache = HashMap<Int, String>()
 
     init {
-        seedFromStore()
+        if (seedOnInit) seedFromStore()
     }
 
     fun seedFromStore() = synchronized(lock) {
@@ -122,11 +124,11 @@ class DiscordDropNotifier(
 
         synchronized(lock) {
             for (p in unseen) {
-                if (p.isManual) continue
                 val isSemanticDup = isSemanticDuplicateLocked(accountId, p)
                 if (isSemanticDup) continue
                 val matchesDiscord = cfg.enabled && cfg.rarities.contains(p.rarity) && (!cfg.onlyNewCards || p.isNew)
-                val matchesLocal = prefs.localDropAlerts && (p.rarity == "M" || p.rarity == "L")
+                // Keep manual pulls quiet locally so the reveal keeps its suspense, while still auto-posting to Discord.
+                val matchesLocal = !p.isManual && prefs.localDropAlerts && (p.rarity == "M" || p.rarity == "L")
                 if (matchesDiscord || matchesLocal) {
                     recordRecentDropLocked(accountId, p)
                 }
@@ -144,6 +146,10 @@ class DiscordDropNotifier(
 
         if (!cfg.enabled || toDispatch.isEmpty()) return 0
         val endpoint = validateEndpoint(cfg) ?: return 0
+
+        if (manualDiscordDelayMs > 0L && toDispatch.any { it.isManual }) {
+            runCatching { Thread.sleep(manualDiscordDelayMs) }
+        }
 
         val stats = store.readSummaryStats(accountId)
         var sent = 0

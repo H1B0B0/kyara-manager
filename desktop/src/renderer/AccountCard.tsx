@@ -49,12 +49,17 @@ const PRESETS: Array<{ id: SelectablePresetId; label: string; hint: string }> = 
   { id: 'observation', label: 'Simulation', hint: 'Teste dans le journal sans rien modifier' }
 ];
 
+function isAdventSeason(now = Date.now()): boolean {
+  return now < Date.UTC(2026, 11, 31, 23, 0, 0) && new Date(now).getUTCMonth() === 11;
+}
+
 function buildActiveSummary(settings: Record<string, any>): string {
   const parts: string[] = [];
   if (settings.autoBoosterEnabled ?? true) parts.push('boosters gratuits');
   if (settings.autoSellEnabled ?? true) parts.push('vente des doublons');
   if (settings.autoMarketEnabled) parts.push('achat-revente');
   if (settings.autoGamesEnabled ?? true) parts.push('tickets Arcade');
+  if (isAdventSeason() && (settings.autoClaimAdventEnabled ?? true)) parts.push('Avent');
   return parts.length > 0 ? `Actif : ${parts.join(', ')}.` : 'Aucun module coché — déplie les détails ci-dessous.';
 }
 
@@ -368,7 +373,10 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                   { key: 'autoBoosterEnabled', label: 'Boosters gratuits', sub: 'Ouvre tes packs gratuits', risk: false, val: Boolean(settings.autoBoosterEnabled ?? true), Icon: Gift, color: 'var(--cyan)' },
                   { key: 'autoSellEnabled', label: 'Vente des doublons', sub: 'Met tes doublons en vente', risk: false, val: Boolean(settings.autoSellEnabled ?? true), Icon: Tag, color: 'var(--gold)' },
                   { key: 'autoMarketEnabled', label: 'Achat-Revente', sub: 'Achète les bonnes affaires', risk: true, val: Boolean(settings.autoMarketEnabled), Icon: TrendingUp, color: 'var(--acc2)' },
-                  { key: 'autoGamesEnabled', label: 'Salle de Jeux', sub: 'Récupère les tickets Arcade', risk: false, val: Boolean(settings.autoGamesEnabled ?? true), Icon: Gamepad2, color: 'var(--purple)' }
+                  { key: 'autoGamesEnabled', label: 'Salle de Jeux', sub: 'Récupère les tickets Arcade', risk: false, val: Boolean(settings.autoGamesEnabled ?? true), Icon: Gamepad2, color: 'var(--purple)' },
+                  ...(isAdventSeason()
+                    ? [{ key: 'autoClaimAdventEnabled', label: 'Calendrier de l’Avent', sub: 'Ouvre la case du jour automatiquement', risk: false, val: Boolean(settings.autoClaimAdventEnabled ?? true), Icon: Gift, color: 'var(--ok)' }]
+                    : [])
                 ].map((item) => (
                   <button
                     key={item.key}

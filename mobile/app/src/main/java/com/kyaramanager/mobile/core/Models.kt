@@ -103,7 +103,9 @@ data class MobilePrefs(
     val localMarketAlerts: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val multiProfileSupported: Boolean = true,
-    val dynamicColor: Boolean = true
+    val dynamicColor: Boolean = false,
+    val dynamicBackground: Boolean = true,
+    val lastNotifiedUpdateVersion: String = ""
 )
 
 data class UpdateInfo(
@@ -113,6 +115,7 @@ data class UpdateInfo(
     val downloadUrl: String?,
     val releaseNotesUrl: String?,
     val apkSizeBytes: Long? = null,
+    val releaseNotes: List<String> = emptyList(),
     val checkedAt: Long = System.currentTimeMillis()
 )
 

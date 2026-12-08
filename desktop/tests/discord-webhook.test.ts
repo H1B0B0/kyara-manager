@@ -258,7 +258,7 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('does not spoil manual booster openings via Discord webhook', async () => {
+  it('auto-publishes manual live mythics to Discord #drop after configured reveal delay', async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     const config: any = {
       ...DEFAULT_DISCORD_CONFIG,
@@ -274,22 +274,23 @@ describe('Discord Drop Webhook & Relay Notifier', () => {
       getConfig: () => ({ preventSleep: true, minimizeToTray: true, autoInstallUpdates: true, selectedAccountId: 'acc-1', discord: config }),
       storageGet: () => ({ kmDashboard: { me: { pseudo: 'Etienne', pity: 120 } } })
     };
-    const notifier = new DiscordDropNotifier(store as any, fetchMock as any);
+    const notifier = new DiscordDropNotifier(store as any, fetchMock as any, 0);
 
     const manualSent = await notifier.handleBestPullsChange('acc-1', [
       {
         characterId: 777,
-        name: 'Spoiler Mythic',
+        name: 'Live Mythic',
         rarity: 'M',
         packName: 'Prestige',
         medianPrice: 3000,
         isNew: true,
         isManual: true,
+        image: 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png',
         pullId: 'pid-manual',
         pulledAt: Date.now()
       }
     ]);
-    expect(manualSent).toBe(0);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(manualSent).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

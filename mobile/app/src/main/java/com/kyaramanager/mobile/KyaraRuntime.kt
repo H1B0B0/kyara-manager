@@ -9,20 +9,19 @@ import android.webkit.CookieManager
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.core.AccountSnapshot
 import com.kyaramanager.mobile.core.AccountStore
-import com.kyaramanager.mobile.core.ApkSelfUpdater
+import com.kyaramanager.mobile.core.AutoTradeStore
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.DiscordDropNotifier
 import com.kyaramanager.mobile.core.ExtensionMigrationResult
-import com.kyaramanager.mobile.core.JournalEntry
+import com.kyaramanager.mobile.core.MobileAutoTradeConfig
 import com.kyaramanager.mobile.core.MobilePrefs
 import com.kyaramanager.mobile.core.MobileTransferCodec
 import com.kyaramanager.mobile.core.MobileTransferImportResult
-import com.kyaramanager.mobile.core.PullEntry
-import com.kyaramanager.mobile.core.UpdateChecker
-import com.kyaramanager.mobile.core.UpdateInfo
+import com.kyaramanager.mobile.core.MobileUpdateCoordinator
 import com.kyaramanager.mobile.service.KyaraForegroundService
 import com.kyaramanager.mobile.service.KyaraKeepAliveScheduler
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
+import com.kyaramanager.mobile.service.NativeAutoTrader
 import com.kyaramanager.mobile.service.NativeKyaraEngine
 import com.kyaramanager.mobile.webview.AccountWebViewPool
 import com.kyaramanager.mobile.webview.BridgeWebViewHooks
@@ -31,6 +30,7 @@ import com.kyaramanager.mobile.webview.CockpitWebViewHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,49 +38,25 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CompletableFuture
-
-enum class MobileTab {
-    DASHBOARD,
-    COCKPIT,
-    ACTIVITY,
-    KYARA_LIVE,
-    SETTINGS
-}
-
-data class MobileUiState(
-    val selectedAccountId: String = "acc-1",
-    val activeTab: MobileTab = MobileTab.DASHBOARD,
-    val snapshots: List<AccountSnapshot> = emptyList(),
-    val pulls: List<PullEntry> = emptyList(),
-    val journal: List<JournalEntry> = emptyList(),
-    val discordConfig: DiscordConfig = DiscordConfig(),
-    val prefs: MobilePrefs = MobilePrefs(),
-    val serviceRunning: Boolean = false,
-    val ignoringBatteryOptimizations: Boolean = true,
-    val hasNotificationPermission: Boolean = true,
-    val multiProfileSupported: Boolean = true,
-    val updateInfo: UpdateInfo? = null,
-    val downloadProgress: Int? = null,
-    val statusBanner: String? = null,
-    val settingsRevision: Int = 0
-)
+import java.util.concurrent.atomic.AtomicBoolean
 
 class KyaraRuntime(private val appContext: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val refreshQueued = AtomicBoolean(false)
 
-    val store = AccountStore(appContext.filesDir)
+    val store = AccountStore(appContext.filesDir, asyncLocalPersist = true)
+    val autoTradeStore = AutoTradeStore(store.rootDir)
     val bridge = ChromeBridge(store)
     val nativeEngine = NativeKyaraEngine(store, bridge.sharedHub)
-    val updateChecker = UpdateChecker(BuildConfig.VERSION_NAME)
-    val apkSelfUpdater = ApkSelfUpdater(appContext)
+    val autoTrader = NativeAutoTrader(store, autoTradeStore)
+    @Volatile private var lastAutoTradeTickAtMs = 0L
     private val transferAssembler = MobileTransferCodec.ChunkAssembler()
 
     val discordNotifier = DiscordDropNotifier(
         store = store,
-        onLocalDropAlert = { pull ->
-            KyaraNotificationHelper.notifyRareDrop(appContext, pull)
-        }
+        onLocalDropAlert = { pull -> KyaraNotificationHelper.notifyRareDrop(appContext, pull) },
+        seedOnInit = false
     )
 
     val webViewPool = AccountWebViewPool(
@@ -93,9 +69,9 @@ class KyaraRuntime(private val appContext: Context) {
 
     private val _uiState = MutableStateFlow(MobileUiState())
     val uiState: StateFlow<MobileUiState> = _uiState.asStateFlow()
+    private val updater = MobileUpdateCoordinator(appContext, store, scope, mainHandler, _uiState)
 
     init {
-        store.updatePrefs { it.copy(multiProfileSupported = webViewPool.isMultiProfileSupported) }
         store.addStorageListener { accountId, area, changes ->
             if (area == "local" && changes.containsKey("kmBestPulls")) {
                 val arr = changes["kmBestPulls"]?.second as? JSONArray
@@ -172,12 +148,14 @@ class KyaraRuntime(private val appContext: Context) {
             }
         })
 
-        refreshState()
-        if (shouldRunBackgroundService()) {
-            KyaraForegroundService.start(appContext)
-        }
-        if (store.getPrefs().autoCheckUpdates) {
-            checkForUpdates(silent = true)
+        // Never block Application.onCreate or start a ForegroundService outside a visible Activity under Battery Saver.
+        scope.launch {
+            runCatching { discordNotifier.seedFromStore() }
+            runCatching { store.updatePrefs { it.copy(multiProfileSupported = webViewPool.isMultiProfileSupported) } }
+            refreshStateImmediate()
+            if (store.getPrefs().autoCheckUpdates) {
+                checkForUpdates(silent = true)
+            }
         }
     }
 
@@ -204,12 +182,20 @@ class KyaraRuntime(private val appContext: Context) {
     fun onAppForegroundChanged(inForeground: Boolean) {
         webViewPool.setAppForeground(inForeground)
         syncBackgroundServiceState()
+        if (inForeground && store.getPrefs().autoCheckUpdates) maybeAutoCheckUpdates()
     }
 
-    fun setActiveTab(tab: MobileTab) {
+    fun setActiveTab(tab: MobileTab, activitySection: Int? = null) {
         val currentAcc = store.getPrefs().selectedAccountId
         webViewPool.setVisibleAccount(currentAcc, liveInteractive = tab == MobileTab.KYARA_LIVE)
-        _uiState.value = _uiState.value.copy(activeTab = tab)
+        _uiState.value = _uiState.value.copy(
+            activeTab = tab,
+            activitySection = activitySection ?: _uiState.value.activitySection
+        )
+    }
+
+    fun setActivitySection(section: Int) {
+        _uiState.value = _uiState.value.copy(activitySection = section.coerceIn(0, 2))
     }
 
     fun selectAccount(accountId: String) {
@@ -346,40 +332,7 @@ class KyaraRuntime(private val appContext: Context) {
         refreshState()
     }
 
-    fun downloadAndInstallUpdate() {
-        val upd = _uiState.value.updateInfo ?: return
-        val dlUrl = upd.downloadUrl ?: return
-        if (_uiState.value.downloadProgress != null) return
-
-        _uiState.value = _uiState.value.copy(downloadProgress = 0)
-        scope.launch {
-            val res = apkSelfUpdater.downloadApk(dlUrl, upd.apkSizeBytes) { pct ->
-                mainHandler.post {
-                    _uiState.value = _uiState.value.copy(downloadProgress = pct)
-                }
-            }
-            mainHandler.post {
-                _uiState.value = _uiState.value.copy(downloadProgress = null)
-                res.onSuccess { file ->
-                    when (val outcome = apkSelfUpdater.triggerInstall(file)) {
-                        ApkSelfUpdater.InstallOutcome.LaunchedInstaller -> Unit
-                        ApkSelfUpdater.InstallOutcome.NeedsUnknownSourcesPermission -> {
-                            _uiState.value = _uiState.value.copy(
-                                statusBanner = "Autorisez « Sources inconnues » pour Kyara Manager puis réessayez."
-                            )
-                        }
-                        is ApkSelfUpdater.InstallOutcome.Failed -> {
-                            _uiState.value = _uiState.value.copy(statusBanner = outcome.reason)
-                        }
-                    }
-                }.onFailure { err ->
-                    _uiState.value = _uiState.value.copy(
-                        statusBanner = err.message ?: "Téléchargement impossible."
-                    )
-                }
-            }
-        }
-    }
+    fun downloadAndInstallUpdate() = updater.downloadAndInstall()
 
     fun saveDiscordConfig(cfg: DiscordConfig) {
         store.updateDiscordConfig(cfg)
@@ -431,19 +384,34 @@ class KyaraRuntime(private val appContext: Context) {
         }
     }
 
-    fun checkForUpdates(silent: Boolean = false) {
+    fun updateAutoTradeConfig(transform: (MobileAutoTradeConfig) -> MobileAutoTradeConfig) {
+        autoTradeStore.updateConfig(transform)
+        refreshState()
+    }
+
+    fun runAutoTradesNow() {
         scope.launch {
-            val info = updateChecker.checkForUpdate()
-            mainHandler.post {
-                val msg = when {
-                    info.hasUpdate -> "Nouvelle version disponible : v${info.latestVersion}"
-                    !silent -> "Kyara Manager Mobile est à jour (v${BuildConfig.VERSION_NAME})."
-                    else -> _uiState.value.statusBanner
-                }
-                _uiState.value = _uiState.value.copy(updateInfo = info, statusBanner = msg)
+            autoTrader.runCycle(manual = true)
+            refreshStateImmediate()
+        }
+    }
+
+    fun maybeRunBackgroundMaintenance() {
+        val now = System.currentTimeMillis()
+        if (store.getPrefs().autoCheckUpdates) maybeAutoCheckUpdates()
+        if (autoTradeStore.getConfig().enabled && now - lastAutoTradeTickAtMs >= 5 * 60_000L) {
+            lastAutoTradeTickAtMs = now
+            scope.launch {
+                autoTrader.runCycle(manual = false)
+                refreshStateImmediate()
             }
         }
     }
+
+    fun maybeAutoCheckUpdates() = updater.maybeCheckPeriodic()
+    fun dismissUpdatePopup() = updater.dismissPopup()
+    fun reopenUpdatePopup() = updater.reopenPopup()
+    fun checkForUpdates(silent: Boolean = false) = updater.checkForUpdates(silent)
 
     fun clearStatusBanner() {
         _uiState.value = _uiState.value.copy(statusBanner = null)
@@ -454,6 +422,15 @@ class KyaraRuntime(private val appContext: Context) {
     }
 
     fun refreshState() {
+        if (!refreshQueued.compareAndSet(false, true)) return
+        scope.launch {
+            delay(140L)
+            refreshQueued.set(false)
+            refreshStateImmediate()
+        }
+    }
+
+    private fun refreshStateImmediate() {
         val prefs = store.getPrefs()
         val accounts = store.getAccounts()
         val snapshots = accounts.map { acc ->
@@ -483,6 +460,8 @@ class KyaraRuntime(private val appContext: Context) {
             journal = journal,
             discordConfig = store.getDiscordConfig(),
             prefs = prefs,
+            autoTradeConfig = autoTradeStore.getConfig(),
+            autoTradeStatus = autoTrader.getStatus(),
             ignoringBatteryOptimizations = KyaraNotificationHelper.isIgnoringBatteryOptimizations(appContext),
             hasNotificationPermission = KyaraNotificationHelper.hasNotificationPermission(appContext),
             multiProfileSupported = webViewPool.isMultiProfileSupported,

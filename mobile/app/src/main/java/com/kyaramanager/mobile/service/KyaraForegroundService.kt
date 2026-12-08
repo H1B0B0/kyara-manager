@@ -164,6 +164,7 @@ class KyaraForegroundService : Service() {
                 acquireWakeBurst(65_000L)
                 runCatching { cycleFuture.get(60L, TimeUnit.SECONDS) }
             }
+            runtime.maybeRunBackgroundMaintenance()
             refreshNotificationIfNeeded()
         } finally {
             releaseWakeLock()
@@ -218,10 +219,12 @@ class KyaraForegroundService : Service() {
     companion object {
         fun start(context: Context) {
             val intent = Intent(context, KyaraForegroundService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
 

@@ -16,7 +16,9 @@ export const DEFAULT_AUTO_TRADE_CONFIG: AutoTradeConfig = {
   rarities: [...VALID_TRADE_RARITIES],
   safeGiftLimit48h: 2800,
   minCounterChakra: 1,
-  maxTradesPerCycle: 6
+  maxTradesPerCycle: 6,
+  priorityAccountId: null,
+  protectSisterDuplicates: true
 };
 
 export function normalizeAutoTradeConfig(raw?: Partial<AutoTradeConfig> | null): AutoTradeConfig {
@@ -29,13 +31,18 @@ export function normalizeAutoTradeConfig(raw?: Partial<AutoTradeConfig> | null):
   const minCounterChakra = Math.max(1, Number.isFinite(rawCounter) ? Math.round(rawCounter) : 1);
   const rawMax = Number(raw?.maxTradesPerCycle ?? DEFAULT_AUTO_TRADE_CONFIG.maxTradesPerCycle);
   const maxTradesPerCycle = Math.min(15, Math.max(1, Number.isFinite(rawMax) ? Math.round(rawMax) : 6));
+  const priorityAccountId = typeof raw?.priorityAccountId === 'string' && raw.priorityAccountId.trim()
+    ? raw.priorityAccountId.trim()
+    : null;
   return {
     enabled: Boolean(raw?.enabled ?? DEFAULT_AUTO_TRADE_CONFIG.enabled),
     allowGifts: Boolean(raw?.allowGifts ?? DEFAULT_AUTO_TRADE_CONFIG.allowGifts),
     rarities,
     safeGiftLimit48h,
     minCounterChakra,
-    maxTradesPerCycle
+    maxTradesPerCycle,
+    priorityAccountId,
+    protectSisterDuplicates: raw?.protectSisterDuplicates !== false
   };
 }
 
@@ -49,6 +56,11 @@ const DEFAULT_CONFIG: DesktopConfig = {
   autoTrade: DEFAULT_AUTO_TRADE_CONFIG
 };
 
+export interface AccountStoreOptions {
+  asyncLocalPersist?: boolean;
+  persistDebounceMs?: number;
+}
+
 function safeReadJson<T>(filePath: string, fallback: T): T {
   try {
     if (!fs.existsSync(filePath)) return fallback;
@@ -58,10 +70,10 @@ function safeReadJson<T>(filePath: string, fallback: T): T {
   }
 }
 
-function atomicWriteJson(filePath: string, data: unknown): void {
+function atomicWriteJson(filePath: string, data: unknown, compact = false): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, compact ? JSON.stringify(data) : JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmp, filePath);
 }
 
@@ -70,16 +82,22 @@ export class AccountStore {
   private readonly accountsFile: string;
   private readonly configFile: string;
   private readonly accountsDir: string;
+  private readonly asyncLocalPersist: boolean;
+  private readonly persistDebounceMs: number;
   private accounts: KyaraAccount[] = [];
   private config: DesktopConfig = { ...DEFAULT_CONFIG };
   private localCache = new Map<string, Record<string, any>>();
   private sessionCache = new Map<string, Record<string, any>>();
   private listeners = new Set<StorageChangeListener>();
+  private pendingLocalTimers = new Map<string, NodeJS.Timeout>();
+  private localWriteChains = new Map<string, Promise<void>>();
 
-  constructor(baseDir: string) {
+  constructor(baseDir: string, opts: AccountStoreOptions = {}) {
     this.accountsFile = path.join(baseDir, 'accounts.json');
     this.configFile = path.join(baseDir, 'desktop-config.json');
     this.accountsDir = path.join(baseDir, 'accounts');
+    this.asyncLocalPersist = Boolean(opts.asyncLocalPersist);
+    this.persistDebounceMs = Math.max(10, Number(opts.persistDebounceMs ?? 250));
     this.load();
   }
 
@@ -170,6 +188,11 @@ export class AccountStore {
     const idx = this.accounts.findIndex((a) => a.id === id);
     if (idx < 0) return false;
     this.accounts.splice(idx, 1);
+    const pendingTimer = this.pendingLocalTimers.get(id);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      this.pendingLocalTimers.delete(id);
+    }
     this.localCache.delete(id);
     this.sessionCache.delete(id);
     const dir = path.join(this.accountsDir, id);
@@ -224,8 +247,44 @@ export class AccountStore {
   }
 
   private persistLocal(accountId: string): void {
-    const data = this.localCache.get(accountId) || {};
-    atomicWriteJson(path.join(this.accountsDir, accountId, 'storage.json'), data);
+    const filePath = path.join(this.accountsDir, accountId, 'storage.json');
+    if (!this.asyncLocalPersist) {
+      atomicWriteJson(filePath, this.localCache.get(accountId) || {}, true);
+      return;
+    }
+    const existing = this.pendingLocalTimers.get(accountId);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(() => {
+      this.pendingLocalTimers.delete(accountId);
+      const snapshot = this.localCache.get(accountId);
+      if (!snapshot) return;
+      const payload = JSON.stringify(snapshot);
+      const prev = this.localWriteChains.get(accountId) || Promise.resolve();
+      const next = prev
+        .catch(() => undefined)
+        .then(async () => {
+          await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+          const tmp = `${filePath}.${process.pid}.tmp`;
+          await fs.promises.writeFile(tmp, payload, 'utf8');
+          await fs.promises.rename(tmp, filePath);
+        })
+        .catch(() => {});
+      this.localWriteChains.set(accountId, next);
+    }, this.persistDebounceMs);
+    this.pendingLocalTimers.set(accountId, timer);
+  }
+
+  flushPendingWrites(): void {
+    for (const [accountId, timer] of this.pendingLocalTimers.entries()) {
+      clearTimeout(timer);
+      this.pendingLocalTimers.delete(accountId);
+      const data = this.localCache.get(accountId);
+      if (data) {
+        try {
+          atomicWriteJson(path.join(this.accountsDir, accountId, 'storage.json'), data, true);
+        } catch {}
+      }
+    }
   }
 
   storageGet(accountId: string, area: StorageArea, keys?: string | string[] | Record<string, any> | null): Record<string, any> {

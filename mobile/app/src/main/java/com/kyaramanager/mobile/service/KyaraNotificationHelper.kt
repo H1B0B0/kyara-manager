@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.core.PullEntry
+import com.kyaramanager.mobile.core.UpdateInfo
 import com.kyaramanager.mobile.ui.MainActivity
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -23,7 +24,10 @@ import java.util.Locale
 object KyaraNotificationHelper {
     const val CHANNEL_FARMING_ID = "kyara_farming_status"
     const val CHANNEL_DROPS_ID = "kyara_rare_drops"
+    const val CHANNEL_UPDATES_ID = "kyara_app_updates"
     const val FG_NOTIFICATION_ID = 1001
+    const val UPDATE_NOTIFICATION_ID = 1002
+    const val EXTRA_OPEN_UPDATE_DIALOG = "open_update_dialog"
 
     const val ACTION_SYNC_ALL = "com.kyaramanager.mobile.action.SYNC_ALL"
     const val ACTION_TOGGLE_PAUSE = "com.kyaramanager.mobile.action.TOGGLE_PAUSE"
@@ -50,8 +54,17 @@ object KyaraNotificationHelper {
             description = "Alertes instantanées lors d'un drop Mythique ou Légendaire."
         }
 
+        val updatesChannel = NotificationChannel(
+            CHANNEL_UPDATES_ID,
+            "Mises à jour Kyara Manager",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Prévient lorsqu'une nouvelle version APK est disponible."
+        }
+
         nm.createNotificationChannel(statusChannel)
         nm.createNotificationChannel(dropChannel)
+        nm.createNotificationChannel(updatesChannel)
     }
 
     fun buildForegroundNotification(
@@ -128,6 +141,33 @@ object KyaraNotificationHelper {
             .build()
         val notifId = ((pull.characterId * 31) + (pull.pulledAt % 10_000L).toInt()).and(0x7FFFFFFF)
         nm.notify(notifId, notification)
+    }
+
+    fun notifyUpdateAvailable(context: Context, info: UpdateInfo) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannels(context)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_OPEN_UPDATE_DIALOG, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val openIntent = PendingIntent.getActivity(
+            context,
+            30,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val sizeSuffix = info.apkSizeBytes?.let { bytes ->
+            val mb = (bytes / (1024f * 1024f))
+            String.format(Locale.FRANCE, " · %.1f Mo", mb)
+        } ?: ""
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES_ID)
+            .setSmallIcon(R.drawable.ic_stat_kyara)
+            .setContentTitle("Nouvelle version v${info.latestVersion} disponible")
+            .setContentText("Touchez pour télécharger et installer Kyara Manager$sizeSuffix.")
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        nm.notify(UPDATE_NOTIFICATION_ID, notification)
     }
 
     fun notifyGeneric(context: Context, title: String, message: String) {

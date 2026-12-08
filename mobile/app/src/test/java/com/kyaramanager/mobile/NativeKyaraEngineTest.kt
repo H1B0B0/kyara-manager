@@ -2,6 +2,7 @@ package com.kyaramanager.mobile
 
 import com.kyaramanager.mobile.core.AccountStore
 import com.kyaramanager.mobile.service.NativeKyaraEngine
+import com.kyaramanager.mobile.service.NativeKyaraPlanner
 import com.kyaramanager.mobile.webview.BridgeWebViewHooks
 import com.kyaramanager.mobile.webview.ChromeBridge
 import org.json.JSONArray
@@ -23,7 +24,13 @@ class NativeKyaraEngineTest {
     @Test
     fun selectsDailyAndRecommendedOrSniperBoosterPlanRespectingReserveAndMinBatch() {
         val bootstrap = JSONObject()
-            .put("packs", JSONObject().put("dailyReady", true))
+            .put(
+                "packs",
+                JSONObject().put(
+                    "limits",
+                    JSONObject().put("daily", JSONObject().put("used", 0).put("perDay", 1).put("left", 1))
+                )
+            )
             .put(
                 "me",
                 JSONObject()
@@ -39,7 +46,7 @@ class NativeKyaraEngineTest {
                 .put(
                     "all",
                     JSONArray()
-                        .put(JSONObject().put("packId", "daily").put("name", "Pack du Jour").put("canOpenNow", true))
+                        .put(JSONObject().put("packId", "daily").put("name", "Pack du jour").put("canOpenNow", true))
                         .put(JSONObject().put("packId", "standard").put("name", "Standard").put("usesFreePacks", true))
                         .put(JSONObject().put("packId", "prestige").put("name", "Prestige").put("usesFreePacks", true))
                 )
@@ -55,6 +62,10 @@ class NativeKyaraEngineTest {
         assertEquals("daily", daily?.packId)
         assertEquals(1, daily?.count)
 
+        // When daily limit left == 0, daily pack must return null even if stale cache says canOpenNow
+        bootstrap.getJSONObject("packs").getJSONObject("limits").getJSONObject("daily").put("left", 0)
+        assertNull(NativeKyaraEngine.selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = true))
+
         // Pity 249 forces exact 1 sniper pull on recommendedPity even though freePacks (4) < minBatch (5)
         val sniper = NativeKyaraEngine.selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = false)
         assertNotNull(sniper)
@@ -65,6 +76,19 @@ class NativeKyaraEngineTest {
         val highReserveSettings = JSONObject().put("autoBoosterReserveFree", 5).put("autoOpenMinBatch", 1)
         bootstrap.getJSONObject("me").put("pity", 10).put("goldenIn", 5)
         assertNull(NativeKyaraEngine.selectNativeBoosterPlan(bootstrap, cachedDash, highReserveSettings, dailyOnly = false))
+    }
+
+    @Test
+    fun formatsAdventRewardsAccurately() {
+        assertEquals(
+            "Boosters bonus x5, 1x Booster doré, 30 tickets arcade",
+            NativeKyaraPlanner.formatAdventGift(
+                JSONObject()
+                    .put("tickets", 30)
+                    .put("bonusPacks", 5)
+                    .put("grant", JSONObject().put("pack", "golden").put("count", 1))
+            )
+        )
     }
 
     @Test

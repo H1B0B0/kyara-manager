@@ -172,12 +172,16 @@ fun CockpitBoostersCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
 @Composable
 fun CockpitMissionsAndGamesCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
     val claim = settings.optBoolean("autoClaimMissionsEnabled", settings.optBoolean("autoClaimMissions", true))
+    val advent = settings.optBoolean("autoClaimAdventEnabled", true)
     val games = settings.optBoolean("autoGamesEnabled", true)
     val dedicated = settings.optBoolean("autoGamesDedicatedTab", true)
 
-    CockpitCard(title = "Missions & Salle de Jeux") {
+    CockpitCard(title = "Missions, Avent & Salle de Jeux") {
         CockpitSwitchRow("Réclamer les missions", "Encaisse automatiquement les quêtes terminées.", claim) {
             onPatch(JSONObject().put("autoClaimMissionsEnabled", it).put("autoClaimMissions", it))
+        }
+        CockpitSwitchRow("Calendrier de l'Avent (Noël)", "Ouvre automatiquement la case du jour (tickets, boosters dorés, etc.).", advent) {
+            onPatch(JSONObject().put("autoClaimAdventEnabled", it))
         }
         CockpitSwitchRow("Farm Salle de Jeux auto", "Joue les manches solo & Main du Jour en boucle.", games) {
             onPatch(JSONObject().put("autoGamesEnabled", it))

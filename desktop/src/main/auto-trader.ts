@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogCard } from '../shared/types';
+import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogCard, TradeHistoryRecord } from '../shared/types';
 import { DEFAULT_AUTO_TRADE_CONFIG, normalizeAutoTradeConfig } from './accounts';
 import {
   GIFT_WINDOW_MS,
+  computeNextQuotaFreeAt,
   computeRollingGiftUsage48h,
+  computeSisterNeededCardIds,
   planCrossAccountAutoTrades,
   type GiftLedgerEntry,
   type PlannedGiftTrade,
@@ -12,6 +14,8 @@ import {
 } from './auto-trade-planner';
 
 const AUTO_TRADE_INTERVAL_MS = 5 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_HISTORY_ENTRIES = 300;
 
 export interface AutoTraderDeps {
   baseDir: string;
@@ -19,6 +23,7 @@ export interface AutoTraderDeps {
   getSnapshots: () => AccountSnapshot[];
   getCatalog: () => CatalogCard[];
   sendCommand: (accountId: string, command: Record<string, any>) => Promise<any>;
+  setSisterShieldIds?: (accountId: string, ids: number[]) => void;
   onStateChanged: () => void;
 }
 
@@ -55,7 +60,11 @@ function isQuotaError(msg: string): boolean {
  */
 export class AutoTraderService {
   private readonly ledgerFile: string;
+  private readonly historyFile: string;
   private ledger: GiftLedgerEntry[] = [];
+  private history: TradeHistoryRecord[] = [];
+  private lastShieldSig = '';
+  private protectedDuplicateCount = 0;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private lastRunAt: number | null = null;
@@ -64,7 +73,9 @@ export class AutoTraderService {
 
   constructor(private readonly deps: AutoTraderDeps) {
     this.ledgerFile = path.join(deps.baseDir, 'gift-ledger.json');
+    this.historyFile = path.join(deps.baseDir, 'trade-history.json');
     this.loadLedger();
+    this.loadHistory();
   }
 
   private loadLedger(): void {
@@ -86,10 +97,51 @@ export class AutoTraderService {
     this.ledger = this.ledger.filter((e) => e.ts > cutoff);
     try {
       fs.mkdirSync(path.dirname(this.ledgerFile), { recursive: true });
-      const tmp = `${this.ledgerFile}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(this.ledger, null, 2), 'utf8');
+      const tmp = `${this.ledgerFile}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.ledger), 'utf8');
       fs.renameSync(tmp, this.ledgerFile);
     } catch {}
+  }
+
+  private loadHistory(): void {
+    try {
+      if (!fs.existsSync(this.historyFile)) return;
+      const raw = JSON.parse(fs.readFileSync(this.historyFile, 'utf8'));
+      if (!Array.isArray(raw)) return;
+      this.history = raw.filter((h) => h && typeof h.id === 'string' && Number.isFinite(Number(h.ts))).slice(0, MAX_HISTORY_ENTRIES);
+      this.completedTotal = this.history.length;
+    } catch {
+      this.history = [];
+    }
+  }
+
+  private saveHistory(): void {
+    this.history = this.history.slice(0, MAX_HISTORY_ENTRIES);
+    try {
+      fs.mkdirSync(path.dirname(this.historyFile), { recursive: true });
+      const tmp = `${this.historyFile}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.history), 'utf8');
+      fs.renameSync(tmp, this.historyFile);
+    } catch {}
+  }
+
+  private syncSisterShield(snapshots: AccountSnapshot[], catalog: CatalogCard[], cfg: AutoTradeConfig): void {
+    const enabled = cfg.protectSisterDuplicates !== false;
+    const shieldMap = enabled
+      ? computeSisterNeededCardIds(snapshots, cfg.rarities, catalog)
+      : Object.fromEntries(snapshots.map((s) => [s.account.id, [] as number[]]));
+    const sig = Object.entries(shieldMap)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([accId, ids]) => `${accId}:${ids.join(',')}`)
+      .join('|');
+    this.protectedDuplicateCount = Object.values(shieldMap).reduce((sum, list) => sum + list.length, 0);
+    if (sig === this.lastShieldSig) return;
+    this.lastShieldSig = sig;
+    if (this.deps.setSisterShieldIds) {
+      for (const [accId, ids] of Object.entries(shieldMap)) {
+        this.deps.setSisterShieldIds(accId, ids);
+      }
+    }
   }
 
   start(): void {
@@ -113,14 +165,35 @@ export class AutoTraderService {
     const eligible = snapshots.filter(isEligibleForAutoTrade);
     const catalog = this.deps.getCatalog();
     const now = Date.now();
+    this.syncSisterShield(snapshots, catalog, cfg);
     const plan = planCrossAccountAutoTrades(eligible, catalog, this.ledger, {
       now,
       safeGiftLimit48h: cfg.safeGiftLimit48h,
       minCounterChakra: cfg.minCounterChakra,
       allowGifts: cfg.allowGifts,
       rarities: cfg.rarities,
-      pricesById: collectPrices(snapshots)
+      pricesById: collectPrices(snapshots),
+      priorityAccountId: cfg.priorityAccountId
     });
+
+    const rarityCounts: Record<string, number> = {};
+    let cardsTransferredTotal = 0;
+    let cardsTransferred24h = 0;
+    let valueExchangedTotal = 0;
+    const cutoff24h = now - DAY_MS;
+
+    for (const h of this.history) {
+      const cardCount = h.kind === 'swap' ? 2 : 1;
+      cardsTransferredTotal += cardCount;
+      if (h.ts >= cutoff24h) cardsTransferred24h += cardCount;
+      valueExchangedTotal += Math.max(0, Number(h.estimatedValue || 0));
+      const r1 = String(h.cardRarity || 'C').toUpperCase();
+      rarityCounts[r1] = (rarityCounts[r1] || 0) + 1;
+      if (h.kind === 'swap' && h.receivedCardRarity) {
+        const r2 = String(h.receivedCardRarity).toUpperCase();
+        rarityCounts[r2] = (rarityCounts[r2] || 0) + 1;
+      }
+    }
 
     return {
       running: this.running,
@@ -131,7 +204,14 @@ export class AutoTraderService {
       pendingSwaps: plan.swaps.length,
       pendingGifts: plan.gifts.length,
       deferredByQuota: plan.deferredByQuota.length,
-      completedTotal: this.completedTotal
+      completedTotal: Math.max(this.completedTotal, this.history.length),
+      cardsTransferredTotal,
+      cardsTransferred24h,
+      valueExchangedTotal,
+      rarityCounts,
+      nextQuotaFreeAt: computeNextQuotaFreeAt(this.ledger, now),
+      protectedDuplicateCount: this.protectedDuplicateCount,
+      recentHistory: this.history.slice(0, 40)
     };
   }
 
@@ -229,8 +309,14 @@ export class AutoTraderService {
         minCounterChakra: cfg.minCounterChakra,
         allowGifts: cfg.allowGifts,
         rarities: cfg.rarities,
-        pricesById: collectPrices(snapshots)
+        pricesById: collectPrices(snapshots),
+        priorityAccountId: cfg.priorityAccountId
       });
+
+      const imageById = new Map<number, string>();
+      for (const c of catalog) {
+        if (c.image) imageById.set(c.id, c.image);
+      }
 
       const batch: Array<PlannedSwapTrade | PlannedGiftTrade> = [...plan.swaps, ...plan.gifts].slice(0, cfg.maxTradesPerCycle);
       for (const item of batch) {
@@ -241,6 +327,27 @@ export class AutoTraderService {
             this.completedTotal += 1;
             touchedAccounts.add(item.accountAId);
             touchedAccounts.add(item.accountBId);
+            const ts = Date.now();
+            this.history.unshift({
+              id: `tr-${ts}-${this.history.length}`,
+              ts,
+              kind: 'swap',
+              fromAccountId: item.accountAId,
+              fromAccountName: item.accountAName,
+              toAccountId: item.accountBId,
+              toAccountName: item.accountBName,
+              cardId: item.giveCardId,
+              cardName: item.giveCardName,
+              cardRarity: item.rarity,
+              cardImage: imageById.get(item.giveCardId) || null,
+              receivedCardId: item.receiveCardId,
+              receivedCardName: item.receiveCardName,
+              receivedCardRarity: item.rarity,
+              estimatedValue: item.estimatedValueA + item.estimatedValueB,
+              counterChakra: 0,
+              netGiftValue: 0
+            });
+            this.saveHistory();
           } else if (res.error) {
             lastError = res.error;
           }
@@ -251,6 +358,24 @@ export class AutoTraderService {
             this.completedTotal += 1;
             touchedAccounts.add(item.fromAccountId);
             touchedAccounts.add(item.toAccountId);
+            const ts = Date.now();
+            this.history.unshift({
+              id: `tr-${ts}-${this.history.length}`,
+              ts,
+              kind: 'gift',
+              fromAccountId: item.fromAccountId,
+              fromAccountName: item.fromAccountName,
+              toAccountId: item.toAccountId,
+              toAccountName: item.toAccountName,
+              cardId: item.cardId,
+              cardName: item.cardName,
+              cardRarity: item.rarity,
+              cardImage: imageById.get(item.cardId) || null,
+              estimatedValue: item.estimatedValue,
+              counterChakra: item.counterChakra,
+              netGiftValue: item.netGiftValue
+            });
+            this.saveHistory();
           } else if (res.error) {
             lastError = res.error;
             if (isQuotaError(res.error)) break;
@@ -270,6 +395,7 @@ export class AutoTraderService {
       } else {
         this.lastMessage = 'Aucun doublon échangeable à transférer pour l’instant.';
       }
+      this.syncSisterShield(this.deps.getSnapshots(), this.deps.getCatalog(), cfg);
     } finally {
       this.running = false;
       this.deps.onStateChanged();

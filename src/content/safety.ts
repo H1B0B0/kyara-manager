@@ -112,12 +112,14 @@ export async function loadCardLedger(): Promise<CardLedger> {
   const [collection, market, stored] = await Promise.all([
     kyaraApi('/me/collection?lean=1'),
     kyaraApi('/me/market'),
-    chrome.storage.local.get('kmPinnedCards')
+    chrome.storage.local.get(['kmPinnedCards', 'kmSisterNeededIds'])
   ]);
   if (!Array.isArray(collection) || !Array.isArray(market?.listings)) {
     throw new Error('Collection ou annonces indisponibles. Action annulée.');
   }
-  return buildCardLedger(collection, market.listings, Array.isArray(stored.kmPinnedCards) ? stored.kmPinnedCards : []);
+  const pinnedIds = Array.isArray(stored.kmPinnedCards) ? stored.kmPinnedCards.map(Number).filter(Number.isFinite) : [];
+  const sisterIds = Array.isArray(stored.kmSisterNeededIds) ? stored.kmSisterNeededIds.map(Number).filter(Number.isFinite) : [];
+  return buildCardLedger(collection, market.listings, Array.from(new Set([...pinnedIds, ...sisterIds])));
 }
 
 /** Single-card check used by manual commands. */

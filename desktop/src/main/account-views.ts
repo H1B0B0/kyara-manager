@@ -3,6 +3,69 @@ import path from 'node:path';
 import { WebContentsView, type BrowserWindow, type WebContents } from 'electron';
 import type { AccountMode, CockpitDrawerBounds, ViewportBounds } from '../shared/types';
 
+export const BG_FREEZE_CSS = `
+*, *::before, *::after {
+  animation: none !important;
+  animation-play-state: paused !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+`;
+
+export function buildMainWorldFreezeScript(frozen: boolean, throttleRaf = true): string {
+  const flag = Boolean(frozen);
+  const rafEnabled = Boolean(throttleRaf);
+  const cssLiteral = JSON.stringify(BG_FREEZE_CSS);
+  return `(() => {
+  try {
+    const frozen = ${flag};
+    window.__kmBgFrozen = frozen;
+    const styleId = 'km-desktop-bg-freeze';
+    const root = document.head || document.documentElement;
+    let st = document.getElementById(styleId);
+    if (frozen) {
+      if (!st && root) {
+        st = document.createElement('style');
+        st.id = styleId;
+        st.textContent = ${cssLiteral};
+        root.appendChild(st);
+      }
+      document.querySelectorAll('video').forEach((v) => { try { if (!v.paused) v.pause(); } catch {} });
+    } else if (st && st.parentNode) {
+      st.parentNode.removeChild(st);
+    }
+    if (${rafEnabled} && !window.__kmRafPatched && typeof window.requestAnimationFrame === 'function') {
+      window.__kmRafPatched = true;
+      const origRaf = window.requestAnimationFrame.bind(window);
+      const origCancel = typeof window.cancelAnimationFrame === 'function' ? window.cancelAnimationFrame.bind(window) : () => {};
+      window.__kmOrigRaf = origRaf;
+      const timerById = new Map();
+      let synthId = 1000000;
+      window.requestAnimationFrame = function(cb) {
+        if (!window.__kmBgFrozen) return origRaf(cb);
+        const id = ++synthId;
+        const t = window.setTimeout(() => {
+          timerById.delete(id);
+          origRaf(cb);
+        }, 1000);
+        timerById.set(id, t);
+        return id;
+      };
+      window.cancelAnimationFrame = function(id) {
+        const t = timerById.get(id);
+        if (t !== undefined) {
+          timerById.delete(id);
+          window.clearTimeout(t);
+          return;
+        }
+        return origCancel(id);
+      };
+    }
+  } catch {}
+})();`;
+}
+
 export interface ViewContextInfo {
   accountId: string;
   role: 'kyara' | 'games' | 'cockpit';
@@ -15,6 +78,8 @@ interface AccountViewBundle {
   url: string;
   loading: boolean;
   lastError: string | null;
+  mainVisible: boolean;
+  bgFrozen: boolean | null;
 }
 
 const KYARA_HOME = 'https://kyara.games/';
@@ -28,6 +93,7 @@ export class AccountViewsManager {
   private cockpitAccountId: string | null = null;
   private cockpitTab: string | null = null;
   private win: BrowserWindow | null = null;
+  private windowVisible = true;
   private cachedAssets: { pageHook: string; contentCss: string; inPageCss: string } | null = null;
 
   constructor(
@@ -96,7 +162,9 @@ export class AccountViewsManager {
       gamesView: null,
       url: KYARA_HOME,
       loading: true,
-      lastError: null
+      lastError: null,
+      mainVisible: false,
+      bgFrozen: null
     };
     this.bundles.set(accountId, bundle);
     this.registerKyaraWebContents(accountId, 'kyara', view.webContents, (patch) => {
@@ -141,6 +209,14 @@ export class AccountViewsManager {
       if (assets.contentCss) void wc.insertCSS(assets.contentCss).catch(() => {});
       if (assets.inPageCss) void wc.insertCSS(assets.inPageCss).catch(() => {});
       if (assets.pageHook) void wc.executeJavaScript(assets.pageHook).catch(() => {});
+      if (role === 'kyara') {
+        const bundle = this.bundles.get(accountId);
+        const freeze = !(this.windowVisible && Boolean(bundle?.mainVisible));
+        if (bundle) bundle.bgFrozen = freeze;
+        this.applyFreezeState(wc, freeze, true);
+      } else {
+        this.applyFreezeState(wc, true, false);
+      }
     });
     wc.on('destroyed', () => {
       this.contextByWcId.delete(wcId);
@@ -208,7 +284,7 @@ export class AccountViewsManager {
         preload: this.cockpitPreloadPath,
         contextIsolation: true,
         sandbox: false,
-        backgroundThrottling: false
+        backgroundThrottling: true
       }
     });
     const wcId = cv.webContents.id;
@@ -226,6 +302,30 @@ export class AccountViewsManager {
     return cv;
   }
 
+  setWindowVisible(visible: boolean): void {
+    const next = Boolean(visible);
+    if (this.windowVisible === next) return;
+    this.windowVisible = next;
+    this.syncFreezeStates();
+  }
+
+  private applyFreezeState(wc: WebContents, freeze: boolean, throttleRaf: boolean): void {
+    if (wc.isDestroyed()) return;
+    void wc.executeJavaScript(buildMainWorldFreezeScript(freeze, throttleRaf)).catch(() => {});
+  }
+
+  private syncFreezeStates(): void {
+    for (const bundle of this.bundles.values()) {
+      const wc = bundle.mainView.webContents;
+      if (wc.isDestroyed()) continue;
+      const shouldFreeze = !(this.windowVisible && bundle.mainVisible);
+      if (bundle.bgFrozen !== shouldFreeze) {
+        bundle.bgFrozen = shouldFreeze;
+        this.applyFreezeState(wc, shouldFreeze, true);
+      }
+    }
+  }
+
   layoutViewport(
     selectedAccountId: string | null,
     mode: AccountMode,
@@ -235,6 +335,7 @@ export class AccountViewsManager {
     const showLive = Boolean(bounds && bounds.width > 120 && bounds.height > 120 && selectedAccountId && mode !== 'silent');
     for (const [accId, bundle] of this.bundles.entries()) {
       const isSelected = showLive && accId === selectedAccountId;
+      bundle.mainVisible = isSelected;
       if (!isSelected) {
         bundle.mainView.setVisible(false);
         continue;
@@ -249,6 +350,7 @@ export class AccountViewsManager {
       });
       bundle.mainView.setVisible(true);
     }
+    this.syncFreezeStates();
 
     if (showLive && mode === 'hybrid' && selectedAccountId && bounds!.width >= 820) {
       const cv = this.ensureCockpitView(selectedAccountId);

@@ -101,7 +101,7 @@ class DiscordDropNotifierTest {
     }
 
     @Test
-    fun skipsLocalAlertAndDiscordWebhookWhenPullIsManual() {
+    fun sendsDiscordWebhookWithoutLocalAlertWhenPullIsManual() {
         val store = AccountStore(tempFolder.newFolder("notifier-manual"))
         store.updateDiscordConfig(
             DiscordConfig(
@@ -122,7 +122,8 @@ class DiscordDropNotifierTest {
                 }
             },
             nowProvider = { 1_796_000_000_000L },
-            onLocalDropAlert = { localAlerts.add(it) }
+            onLocalDropAlert = { localAlerts.add(it) },
+            manualDiscordDelayMs = 0L
         )
 
         val manualPull = JSONArray(
@@ -136,14 +137,15 @@ class DiscordDropNotifierTest {
                 "medianPrice": 3200,
                 "isNew": true,
                 "isManual": true,
+                "image": "https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png",
                 "pulledAt": 1796000001000,
                 "pullId": "man-1"
               }
             ]
             """.trimIndent()
         )
-        assertEquals(0, notifier.handleBestPullsChange("acc-1", manualPull))
+        assertEquals(1, notifier.handleBestPullsChange("acc-1", manualPull))
         assertTrue(localAlerts.isEmpty())
-        assertTrue(postedPayloads.isEmpty())
+        assertEquals(1, postedPayloads.size)
     }
 }

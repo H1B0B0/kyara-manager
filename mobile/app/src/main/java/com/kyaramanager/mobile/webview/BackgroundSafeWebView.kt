@@ -37,14 +37,17 @@ class BackgroundSafeWebView(context: Context) : WebView(context) {
     fun setBackgroundKeepAlive(enabled: Boolean) {
         if (enabled) {
             backgroundKeepAlive = true
-            super.setVisibility(View.VISIBLE)
-            super.onWindowVisibilityChanged(View.VISIBLE)
-            super.onVisibilityChanged(this, View.VISIBLE)
-            resumeTimers()
-            onResume()
+            runCatching {
+                super.setVisibility(View.VISIBLE)
+                super.onWindowVisibilityChanged(View.VISIBLE)
+                super.onVisibilityChanged(this, View.VISIBLE)
+                resumeTimers()
+                onResume()
+            }
         } else {
+            if (!backgroundKeepAlive) return
             backgroundKeepAlive = false
-            super.onWindowVisibilityChanged(realWindowVisibility)
+            runCatching { super.onWindowVisibilityChanged(realWindowVisibility) }
         }
     }
 }

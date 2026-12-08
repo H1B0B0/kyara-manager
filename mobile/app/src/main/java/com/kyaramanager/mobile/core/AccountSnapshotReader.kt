@@ -1,0 +1,92 @@
+package com.kyaramanager.mobile.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+object AccountSnapshotReader {
+    fun readSummaryStats(map: JSONObject): AccountSummaryStats {
+        val dash = map.optJSONObject("kmDashboard")
+        val settings = map.optJSONObject("settings")
+        val me = dash?.optJSONObject("me")
+        val activeListings = dash?.optJSONArray("activeListings")
+        val collectionStats = dash?.optJSONObject("collectionStats")
+        val status = dash?.optJSONObject("status")
+
+        val isGuest = dash?.optBoolean("isGuest", false) ?: false
+        val auth = dash?.optBoolean("authenticated", false) ?: false
+        val pseudo = me?.optString("pseudo")?.takeIf { it.isNotBlank() }
+            ?: me?.optString("username")?.takeIf { it.isNotBlank() }
+        val freePacks = me?.optInt("freePacks", me.optInt("freeBoosters", 0)) ?: 0
+        val freeMax = maxOf(1, me?.optInt("freePacksMax", 10) ?: 10)
+        val bonusPacks = maxOf(0, me?.optInt("bonusPacks", 0) ?: 0)
+        val listingsMax = (settings?.optInt("autoSellMaxListings", 10) ?: 10).coerceIn(1, 10)
+
+        return AccountSummaryStats(
+            chakra = me?.optInt("chakra", 0) ?: 0,
+            boostersCount = freePacks,
+            boostersMax = freeMax,
+            bonusPacks = bonusPacks,
+            marketActive = activeListings?.length() ?: 0,
+            marketMax = listingsMax,
+            pity = me?.optInt("pity", 0) ?: 0,
+            ownedCount = collectionStats?.optInt("uniqueOwned", 0) ?: 0,
+            totalCatalog = collectionStats?.optInt("catalogSize", 0) ?: 0,
+            pseudo = pseudo,
+            authenticated = auth && !isGuest && me != null,
+            isGuest = isGuest,
+            masterEnabled = settings?.optBoolean("masterEnabled", false) ?: false,
+            lastAction = status?.optString("lastAction") ?: "",
+            lastCycleAt = status?.optLong("lastCycleAt", 0L) ?: 0L
+        )
+    }
+
+    fun readPulls(map: JSONObject, accountId: String, accountName: String): List<PullEntry> {
+        val arr = map.optJSONArray("kmBestPulls") ?: return emptyList()
+        val list = mutableListOf<PullEntry>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val cid = o.optInt("characterId", 0)
+            if (cid <= 0) continue
+            list.add(
+                PullEntry(
+                    accountId = accountId,
+                    accountName = accountName,
+                    characterId = cid,
+                    name = o.optString("name").ifBlank { "Carte #$cid" },
+                    rarity = o.optString("rarity", "C").uppercase(),
+                    series = o.optString("series", "Autre"),
+                    packName = o.optString("packName", "Booster"),
+                    medianPrice = o.optInt("medianPrice", 0),
+                    isNew = o.optBoolean("isNew", false),
+                    image = o.optString("image").takeIf { it.startsWith("https://") },
+                    pulledAt = o.optLong("pulledAt", 0L),
+                    pullId = o.optString("pullId").takeIf { it.isNotBlank() },
+                    pullFingerprint = o.optString("pullFingerprint").takeIf { it.isNotBlank() },
+                    occurrenceIndex = o.optInt("occurrenceIndex", 0),
+                    isManual = o.optBoolean("isManual", false)
+                )
+            )
+        }
+        return list
+    }
+
+    fun readJournal(map: JSONObject, accountId: String, accountName: String): List<JournalEntry> {
+        val arr = map.optJSONArray("kmJournal") ?: return emptyList()
+        val list = mutableListOf<JournalEntry>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            list.add(
+                JournalEntry(
+                    id = "${accountId}_${i}_${o.optLong("at", 0L)}",
+                    accountId = accountId,
+                    accountName = accountName,
+                    at = o.optLong("at", 0L),
+                    kind = o.optString("kind", "info"),
+                    text = o.optString("text").ifBlank { o.optString("message") },
+                    detail = o.optString("detail", "")
+                )
+            )
+        }
+        return list
+    }
+}

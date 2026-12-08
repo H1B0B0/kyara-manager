@@ -27,9 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,9 +60,15 @@ import com.kyaramanager.mobile.MobileUiState
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.ui.components.AccountDashboardCard
 import com.kyaramanager.mobile.ui.components.ExpressiveButton
+import com.kyaramanager.mobile.ui.components.ExpressiveMorphingLoader
+import com.kyaramanager.mobile.ui.components.ExpressiveMotion
 import com.kyaramanager.mobile.ui.components.ExpressiveWavyProgressIndicator
+import com.kyaramanager.mobile.ui.components.LiquidGlassSurface
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,12 +84,14 @@ fun DashboardScreen(
     onRequestAddAccount: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
     onSyncAll: () -> Unit,
-    onInstallUpdate: () -> Unit
+    onInstallUpdate: () -> Unit,
+    onOpenTrades: () -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
     val cs = MaterialTheme.colorScheme
     val activePilots = state.snapshots.count { it.stats.masterEnabled && !it.needsLogin }
     val totalChakra = state.snapshots.sumOf { it.stats.chakra }
+    val lastCycleAt = state.snapshots.maxOfOrNull { it.stats.lastCycleAt } ?: 0L
     var isRefreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(isRefreshing) {
@@ -102,13 +108,11 @@ fun DashboardScreen(
             isRefreshing = true
             onSyncAll()
         },
-        modifier = Modifier
-            .fillMaxSize()
-            .background(cs.background)
+        modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -118,12 +122,20 @@ fun DashboardScreen(
                     activePilots = activePilots,
                     totalAccounts = state.snapshots.size,
                     serviceRunning = state.serviceRunning,
+                    lastCycleAt = lastCycleAt,
+                    isSyncing = isRefreshing,
                     onSyncAll = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         isRefreshing = true
                         onSyncAll()
                     }
                 )
+            }
+
+            if (state.snapshots.size >= 2) {
+                item {
+                    SynergyBannerCard(status = state.autoTradeStatus, onClick = onOpenTrades)
+                }
             }
 
             if (state.updateInfo?.hasUpdate == true) {
@@ -222,6 +234,8 @@ private fun DashboardHeader(
     activePilots: Int,
     totalAccounts: Int,
     serviceRunning: Boolean,
+    lastCycleAt: Long,
+    isSyncing: Boolean,
     onSyncAll: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -231,10 +245,10 @@ private fun DashboardHeader(
         label = "chakraCounter"
     )
 
-    ElevatedCard(
-        colors = CardDefaults.elevatedCardColors(containerColor = cs.surfaceContainer),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+    LiquidGlassSurface(
+        shape = RoundedCornerShape(24.dp),
+        tintAlpha = 0.78f,
+        borderAccent = cs.primary,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -281,8 +295,8 @@ private fun DashboardHeader(
                 val refreshInteraction = remember { MutableInteractionSource() }
                 val refreshPressed by refreshInteraction.collectIsPressedAsState()
                 val refreshScale by animateFloatAsState(
-                    targetValue = if (refreshPressed) 0.9f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    targetValue = if (refreshPressed) 0.88f else 1f,
+                    animationSpec = ExpressiveMotion.spatialFloat,
                     label = "refreshBounce"
                 )
                 FilledTonalIconButton(
@@ -294,11 +308,15 @@ private fun DashboardHeader(
                     ),
                     modifier = Modifier.graphicsLayer { scaleX = refreshScale; scaleY = refreshScale }
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Synchroniser tous les comptes",
-                        modifier = Modifier.size(19.dp)
-                    )
+                    if (isSyncing) {
+                        ExpressiveMorphingLoader(size = 18.dp, color = cs.onSecondaryContainer)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Synchroniser tous les comptes",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
 
@@ -328,100 +346,44 @@ private fun DashboardHeader(
                     )
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun UpdateAvailableCard(
-    latestVersion: String,
-    downloadProgress: Int?,
-    onInstallClick: () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.6f)),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.SystemUpdate,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Mise à jour v$latestVersion disponible",
-                        color = cs.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (downloadProgress != null) "Téléchargement en cours : $downloadProgress %" else "Installation directe en 1 clic dans l'app.",
-                        color = cs.onSurfaceVariant,
-                        fontSize = 11.5.sp
-                    )
+            if (serviceRunning && activePilots > 0) {
+                val cycleLabel = remember(lastCycleAt) {
+                    if (lastCycleAt > 0L) SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(lastCycleAt)) else null
                 }
-            }
-            if (downloadProgress != null) {
-                ExpressiveWavyProgressIndicator(
-                    progress = (downloadProgress / 100f).coerceIn(0f, 1f),
-                    color = cs.primary,
-                    trackColor = cs.outlineVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                ExpressiveButton(
-                    onClick = onInstallClick,
+                Surface(
+                    color = ObsidianColors.EmeraldSoft,
+                    border = BorderStroke(1.dp, ObsidianColors.Emerald.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Télécharger & Installer v$latestVersion", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(ObsidianColors.Emerald))
+                            Text(
+                                text = "Moteur natif actif",
+                                color = ObsidianColors.Emerald,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (cycleLabel != null) {
+                            Text(
+                                text = "Dernier cycle $cycleLabel",
+                                color = cs.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
                 }
-            }
-            Spacer(Modifier.height(1.dp))
-        }
-    }
-}
-
-@Composable
-private fun BatteryOptimizationBanner(onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = ObsidianColors.WarningSoft,
-        border = BorderStroke(1.dp, ObsidianColors.Warning.copy(alpha = 0.5f)),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.BatteryChargingFull,
-                contentDescription = null,
-                tint = ObsidianColors.Warning,
-                modifier = Modifier.size(22.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Autoriser le farming écran éteint",
-                    color = cs.onSurface,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Touchez ici pour passer Kyara Manager en « Sans restriction » sur Android / Nothing OS.",
-                    color = cs.onSurfaceVariant,
-                    fontSize = 11.5.sp
-                )
             }
         }
     }

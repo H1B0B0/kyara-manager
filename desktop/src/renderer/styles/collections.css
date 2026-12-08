@@ -282,3 +282,50 @@
   color: var(--fg2);
   cursor: pointer;
 }
+.autotrade-kpi-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--mut);
+}
+.autotrade-kpi {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.autotrade-kpi b { color: var(--fg); }
+.autotrade-kpi small { color: var(--ok); }
+.autotrade-history {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 170px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.autotrade-history__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  padding: 4px 6px;
+  border-radius: var(--r-xs);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.autotrade-history__cards {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg);
+}
+.autotrade-history__route {
+  color: var(--mut);
+  font-size: 11px;
+  white-space: nowrap;
+}

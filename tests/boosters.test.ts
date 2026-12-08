@@ -130,4 +130,46 @@ describe('evaluateBoosterPack rateUp probability', () => {
     expect(res.expectedNewCards).toBe(0.5);
     expect(res.probAtLeastOneNewPct).toBe(50);
   });
+
+  it('recognizes Kyara daily pack (usesFreePacks=false, chakraPrice=0) using packState.limits.daily.left', () => {
+    const dailyPack = {
+      id: 'daily',
+      name: 'Pack du jour',
+      price: 0,
+      chakraPrice: 0,
+      usesFreePacks: false,
+      grantOnly: false,
+      limit: { perDay: 1 },
+      rates: { slots: [{ pct: { C: 100 } }] }
+    };
+    const me = { freePacks: 0, bonusPacks: 0, grants: {} };
+
+    const openable = evaluateBoosterPack(
+      dailyPack,
+      [1],
+      new Map([[1, { id: 1, rarity: 'C' }]]),
+      new Set<number>(),
+      {},
+      {},
+      me,
+      { day: '2026-12-08', limits: { daily: { used: 0, perDay: 1, left: 1 } } }
+    );
+    expect(openable.chakraPrice).toBe(0);
+    expect(openable.openableFreeCount).toBe(1);
+    expect(openable.autoOpenableFreeCount).toBe(1);
+    expect(openable.canOpenNow).toBe(true);
+
+    const used = evaluateBoosterPack(
+      dailyPack,
+      [1],
+      new Map([[1, { id: 1, rarity: 'C' }]]),
+      new Set<number>(),
+      {},
+      {},
+      me,
+      { day: '2026-12-08', limits: { daily: { used: 1, perDay: 1, left: 0 } } }
+    );
+    expect(used.openableFreeCount).toBe(0);
+    expect(used.canOpenNow).toBe(false);
+  });
 });

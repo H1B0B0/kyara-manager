@@ -38,7 +38,7 @@ class NativeKyaraEngine(
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "cooldown").put("native", true)
         }
 
-        val stored = store.storageGet(accountId, "local", listOf("kmNativeAuth", "settings", "kmDashboard", "kmPinnedCards"))
+        val stored = store.storageGet(accountId, "local", listOf("kmNativeAuth", "settings", "kmDashboard", "kmPinnedCards", "kmSisterNeededIds"))
         val settings = stored.optJSONObject("settings") ?: JSONObject()
         if (!settings.optBoolean("masterEnabled", false)) {
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "master_off").put("native", true)
@@ -90,7 +90,7 @@ class NativeKyaraEngine(
                 }
             }
 
-            // Stage 2: Missions
+            // Stage 2: Missions & Advent Calendar (Dec seasonal)
             if (settings.optBoolean("autoClaimMissionsEnabled", settings.optBoolean("autoClaimMissions", true))) {
                 val claimable = bootstrap.optJSONObject("progress")?.optInt("claimable", 0)
                     ?: cachedDash?.optInt("claimableMissions", 0) ?: 0
@@ -98,13 +98,20 @@ class NativeKyaraEngine(
                     claimedMissions = claimMissionsNative(accountId, auth, claimable, dryRun)
                 }
             }
+            val claimedAdvent = if (settings.optBoolean("autoClaimAdventEnabled", true)) {
+                claimAdventDoorsNative(accountId, auth, dryRun)
+            } else false
 
-            // Stage 3: Safe Auto-Recycle using cached market verdicts & pinned protection
+            // Stage 3: Safe Auto-Recycle using cached market verdicts, pinned & sister-shield protection
             if (settings.optBoolean("autoRecycleEnabled", true) && !dryRun) {
-                recycledTotal = recycleSafeDuplicatesNative(accountId, auth, cachedDash, settings, stored.optJSONArray("kmPinnedCards"))
+                val mergedProtected = JSONArray().apply {
+                    stored.optJSONArray("kmPinnedCards")?.let { for (i in 0 until it.length()) put(it.opt(i)) }
+                    stored.optJSONArray("kmSisterNeededIds")?.let { for (i in 0 until it.length()) put(it.opt(i)) }
+                }
+                recycledTotal = recycleSafeDuplicatesNative(accountId, auth, cachedDash, settings, mergedProtected)
             }
 
-            if ((openedTotal > 0 || claimedMissions || recycledTotal > 0) && !dryRun) {
+            if ((openedTotal > 0 || claimedMissions || claimedAdvent || recycledTotal > 0) && !dryRun) {
                 apiJson(auth, "/me/bootstrap", "GET", null)?.let {
                     NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, it, nowProvider())
                 }
@@ -119,7 +126,7 @@ class NativeKyaraEngine(
                     JSONObject()
                         .put("opened", openedTotal)
                         .put("recycledCopies", recycledTotal)
-                        .put("claimed", claimedMissions)
+                        .put("claimed", claimedMissions || claimedAdvent)
                 )
         } catch (_: RateLimitPauseException) {
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "rate_limited").put("native", true)
@@ -215,6 +222,63 @@ class NativeKyaraEngine(
         return false
     }
 
+    private fun claimAdventDoorsNative(accountId: String, auth: NativeAuthCreds, dryRun: Boolean): Boolean {
+        val now = nowProvider()
+        val cache = store.storageGet(accountId, "local", "kmAdventCache").optJSONObject("kmAdventCache") ?: JSONObject()
+        val cachedEnd = cache.optLong("endsAt", 0L)
+        val cachedNext = cache.optLong("nextAt", 0L)
+        if ((cachedEnd > 0L && now > cachedEnd) || (cachedNext > 0L && now < cachedNext)) return false
+
+        val data = runCatching { apiJson(auth, "/me/advent", "GET", null) }.getOrNull() ?: return false
+        val advent = data.optJSONObject("advent") ?: return false
+        val endsAt = parseIsoMs(advent.optString("endsAt"))
+        var nextAt = parseIsoMs(advent.optString("nextAt"))
+        val adventId = advent.optString("id", "avent")
+        if ((endsAt > 0L && now > endsAt) || !advent.optString("blocked").isNullOrBlank()) {
+            store.storageSet(accountId, "local", JSONObject().put("kmAdventCache", JSONObject().put("adventId", adventId).put("endsAt", endsAt).put("nextAt", nextAt)))
+            return false
+        }
+
+        val doors = advent.optJSONArray("doors") ?: JSONArray()
+        var claimed = false
+        var hasChoicePending = false
+        var notifiedChoice = cache.optString("notifiedChoiceKey", "")
+        for (i in 0 until doors.length()) {
+            val door = doors.optJSONObject(i) ?: continue
+            if (door.optString("state") != "open") continue
+            val day = door.optInt("day", 0)
+            if (day <= 0) continue
+            val choices = door.optJSONArray("choice")
+            if (choices != null && choices.length() > 0) {
+                hasChoicePending = true
+                val key = "$adventId:$day"
+                if (notifiedChoice != key) {
+                    notifiedChoice = key
+                    NativeKyaraPlanner.appendJournal(store, accountId, "info", "Calendrier de l'Avent (Jour $day) : choix de bonus disponible sur kyara.games/avent.", nowProvider())
+                }
+                continue
+            }
+            if (dryRun) {
+                NativeKyaraPlanner.appendJournal(store, accountId, "claim", "[SIMULATION] Ouvrirait la case #$day du Calendrier de l'Avent", nowProvider())
+                continue
+            }
+            val res = runCatching { apiJson(auth, "/me/advent/claim", "POST", JSONObject().put("day", day)) }.getOrNull() ?: continue
+            val giftText = NativeKyaraPlanner.formatAdventGift(res.optJSONObject("gift") ?: door.optJSONObject("gift"))
+            NativeKyaraPlanner.appendJournal(store, accountId, "claim", "Calendrier de l'Avent (Jour $day) : $giftText", nowProvider())
+            claimed = true
+            val updNext = parseIsoMs(res.optJSONObject("advent")?.optString("nextAt"))
+            if (updNext > 0L) nextAt = updNext
+        }
+        val nextCache = JSONObject().put("adventId", adventId).put("notifiedChoiceKey", notifiedChoice)
+        if (endsAt > 0L) nextCache.put("endsAt", endsAt)
+        if (nextAt > 0L && !hasChoicePending) nextCache.put("nextAt", nextAt)
+        store.storageSet(accountId, "local", JSONObject().put("kmAdventCache", nextCache))
+        return claimed
+    }
+
+    private fun parseIsoMs(raw: String?): Long =
+        if (raw.isNullOrBlank()) 0L else runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrDefault(0L)
+
     private fun recycleSafeDuplicatesNative(
         accountId: String,
         auth: NativeAuthCreds,
@@ -223,6 +287,7 @@ class NativeKyaraEngine(
         pinnedArray: JSONArray?
     ): Int {
         val collection = apiArray(auth, "/me/collection?lean=1") ?: return 0
+        syncOwnedFromCollection(store, accountId, collection)
         val market = apiJson(auth, "/me/market", "GET", null)
         val listings = market?.optJSONArray("listings") ?: JSONArray()
         val pinned = mutableSetOf<Int>()
@@ -333,6 +398,23 @@ class NativeKyaraEngine(
             if (t.isEmpty()) return null
             val sec = t.toDoubleOrNull()
             return if (sec != null && sec >= 0.0) (sec * 1000.0).toLong() else null
+        }
+
+        fun syncOwnedFromCollection(store: AccountStore, accountId: String, collection: JSONArray) {
+            val ownedIds = JSONArray()
+            val ownedCounts = JSONObject()
+            for (i in 0 until collection.length()) {
+                val entry = collection.optJSONObject(i) ?: continue
+                val cid = entry.optInt("characterId", entry.optInt("id", 0))
+                val qty = entry.optInt("qty", entry.optInt("count", 0))
+                if (cid > 0 && qty > 0) {
+                    ownedIds.put(cid)
+                    ownedCounts.put(cid.toString(), qty)
+                }
+            }
+            if (ownedIds.length() > 0) {
+                store.storageSet(accountId, "local", JSONObject().put("kmOwnedIds", ownedIds).put("kmOwnedCounts", ownedCounts))
+            }
         }
 
         fun selectNativeBoosterPlan(

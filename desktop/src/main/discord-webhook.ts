@@ -278,7 +278,8 @@ export class DiscordDropNotifier {
 
   constructor(
     private readonly store: Pick<AccountStore, 'getAccount' | 'getAccounts' | 'getConfig' | 'storageGet'>,
-    fetchImpl: typeof fetch = fetch
+    fetchImpl: typeof fetch = fetch,
+    private readonly manualDelayMs: number = 18_000
   ) {
     this.fetchImpl = fetchImpl;
     this.seedExistingPulls();
@@ -379,7 +380,6 @@ export class DiscordDropNotifier {
     // Filter and reserve semantic drop records synchronously before async image/webhook I/O.
     const toDispatch: any[] = [];
     for (const p of unseen) {
-      if (p?.isManual) continue;
       const rarity = String(p.rarity || 'C').toUpperCase();
       if (!cfg.rarities.includes(rarity)) continue;
       if (cfg.onlyNewCards && !p.isNew) continue;
@@ -388,6 +388,10 @@ export class DiscordDropNotifier {
       toDispatch.push(p);
     }
     if (toDispatch.length === 0) return 0;
+
+    if (this.manualDelayMs > 0 && toDispatch.some((p) => Boolean(p?.isManual))) {
+      await new Promise((resolve) => setTimeout(resolve, this.manualDelayMs));
+    }
 
     const acc = this.store.getAccount(accountId);
     const { kmDashboard } = this.store.storageGet(accountId, 'local', 'kmDashboard');

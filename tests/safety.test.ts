@@ -58,4 +58,13 @@ describe('fresh card availability', () => {
     book.get(1); book.get(2);
     expect(api).toHaveBeenCalledTimes(2);
   });
+  it('protects duplicates flagged in kmSisterNeededIds alongside kmPinnedCards', async () => {
+    mockChrome({ kmPinnedCards: [1], kmSisterNeededIds: [2] });
+    api.mockImplementation(async (path) => path.startsWith('/me/collection') ? [{ characterId: 1, qty: 5 }, { characterId: 2, qty: 5 }, { characterId: 3, qty: 5 }] : { listings: [] });
+    const { loadCardLedger } = await import('../src/content/safety');
+    const book = await loadCardLedger();
+    expect(book.get(1).spare).toBe(0);
+    expect(book.get(2).spare).toBe(0);
+    expect(book.get(3).spare).toBe(4);
+  });
 });

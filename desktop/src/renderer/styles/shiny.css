@@ -345,3 +345,18 @@
     color: var(--gold);
   }
 }
+
+:root.km-window-hidden .km-foil-card::before,
+:root.km-window-hidden .pull-card--mythic::after,
+:root.km-window-hidden .collection-card-tile--mythic::after,
+:root.km-window-hidden .pull-card--legendary::after,
+:root.km-window-hidden .collection-card-tile--legendary::after,
+:root.km-window-hidden .journal-row--mythic::after,
+:root.km-window-hidden .journal-row--chakra-mega::after,
+:root.km-window-hidden .shiny-pill--mega-chakra,
+:root.km-window-hidden .stat-col__sub.is-golden-ready,
+:root.km-window-hidden .pity-bar__fill.is-warm::after,
+:root.km-window-hidden .pity-bar__fill.is-hot::after,
+:root.km-window-hidden .pity-bar__fill.is-near::after {
+  animation-play-state: paused !important;
+}

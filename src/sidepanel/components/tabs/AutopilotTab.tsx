@@ -398,6 +398,29 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
                 </div>
               </div>
             </div>
+
+            {(new Date().getMonth() === 11 || settings.autoClaimAdventEnabled === false) && (
+              <div className="module-card module-card--compact">
+                <div className="switch-row">
+                  <div className="tile-head tile-head--sm">
+                    <span className="kanji-box kanji-box--sm kanji-box--gold" aria-hidden="true" title="Calendrier de l'Avent">
+                      祭
+                    </span>
+                    <label htmlFor="sw-autoadvent" className="module-card__title">
+                      Calendrier de l&apos;Avent (Noël)
+                    </label>
+                  </div>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    id="sw-autoadvent"
+                    className="switch switch--sm"
+                    checked={settings.autoClaimAdventEnabled !== false}
+                    onChange={(e) => onUpdateSettings({ autoClaimAdventEnabled: e.target.checked })}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

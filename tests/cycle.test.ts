@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockChrome, mockLocks } from './chrome';
-const actions = vi.hoisted(() => ({ open: vi.fn(), claim: vi.fn(), recycle: vi.fn(), sell: vi.fn(), buy: vi.fn(), snapshot: vi.fn(), ledger: vi.fn() }));
+const actions = vi.hoisted(() => ({ open: vi.fn(), claim: vi.fn(), advent: vi.fn(), recycle: vi.fn(), sell: vi.fn(), buy: vi.fn(), snapshot: vi.fn(), ledger: vi.fn() }));
 vi.mock('../src/content/safety', () => ({ loadCardLedger: actions.ledger }));
 vi.mock('../src/content/snapshot', () => ({ refreshDashboardSnapshot: actions.snapshot }));
 vi.mock('../src/content/journal', () => ({ appendJournal: vi.fn() }));
 vi.mock('../src/content/automation/live-opening', () => ({ executeAutoOpenBoosters: actions.open }));
 vi.mock('../src/content/automation/missions', () => ({ executeAutoClaimMissions: actions.claim }));
+vi.mock('../src/content/automation/advent', () => ({ executeAutoClaimAdvent: actions.advent }));
 vi.mock('../src/content/automation/auto-recycle', () => ({ executeAutoRecycle: actions.recycle }));
 vi.mock('../src/content/automation/auto-sell', () => ({ executeAutoSell: actions.sell }));
 vi.mock('../src/content/automation/auto-buy', () => ({ executeAutoBuy: actions.buy }));
@@ -16,6 +17,7 @@ describe('automation dispatch', () => {
     actions.snapshot.mockResolvedValue({ authenticated: true });
     actions.ledger.mockResolvedValue({ shared: true });
     actions.claim.mockResolvedValue({ claimed: false });
+    actions.advent.mockResolvedValue({ claimedCount: 0, choicePendingDays: [] });
     actions.open.mockResolvedValue({ openedCount: 0 });
     actions.recycle.mockResolvedValue({ recycledCopies: 0 });
     actions.sell.mockResolvedValue({ listedCount: 0 });

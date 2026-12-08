@@ -28,12 +28,14 @@ class AccountStoreTest {
         assertFalse(prefs.keepWakeLock)
         assertTrue(prefs.localDropAlerts)
         assertFalse(prefs.localMarketAlerts)
-        assertTrue(prefs.dynamicColor)
+        assertFalse(prefs.dynamicColor)
+        assertTrue(prefs.dynamicBackground)
 
-        store.updatePrefs { it.copy(localMarketAlerts = true, dynamicColor = false) }
+        store.updatePrefs { it.copy(localMarketAlerts = true, dynamicColor = true, dynamicBackground = false) }
         val reloadedPrefs = AccountStore(tempFolder.root.resolve("store1")).getPrefs()
         assertTrue(reloadedPrefs.localMarketAlerts)
-        assertFalse(reloadedPrefs.dynamicColor)
+        assertTrue(reloadedPrefs.dynamicColor)
+        assertFalse(reloadedPrefs.dynamicBackground)
 
         var emittedKey: String? = null
         store.addStorageListener { accountId, area, changes ->

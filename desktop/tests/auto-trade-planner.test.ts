@@ -4,7 +4,9 @@ import {
   DEFAULT_SAFE_GIFT_LIMIT_48H,
   GIFT_WINDOW_MS,
   KYARA_GIFT_LIMIT_48H,
+  computeNextQuotaFreeAt,
   computeRollingGiftUsage48h,
+  computeSisterNeededCardIds,
   planCrossAccountAutoTrades
 } from '../src/main/auto-trade-planner';
 
@@ -92,5 +94,29 @@ describe('auto-trade-planner', () => {
     expect(plan.deferredByQuota[0].cardId).toBe(1);
     expect(plan.quotaLimit48h).toBeLessThanOrEqual(KYARA_GIFT_LIMIT_48H);
     expect(plan.quotaUsed48h).toBe(2550 + 89);
+  });
+
+  it('routes gifts toward priorityAccountId when configured and computes sister shield IDs + quota release time', () => {
+    const now = 1_700_000_000_000;
+    const accA = makeAcc('a1', 'Principal', [4], {}, 300);
+    const accB = makeAcc('a2', 'Smurf 1', [1, 2], { 1: 2, 2: 2 }, 300);
+    const accC = makeAcc('a3', 'Smurf 2', [3], { 3: 2 }, 300);
+
+    const prioPlan = planCrossAccountAutoTrades([accA, accB, accC], CATALOG, [], {
+      now,
+      priorityAccountId: 'a1'
+    });
+    expect(prioPlan.gifts.length).toBeGreaterThan(0);
+    expect(prioPlan.gifts[0].toAccountId).toBe('a1');
+
+    const shield = computeSisterNeededCardIds([accA, accB, accC], ['M', 'L'], CATALOG);
+    expect(shield.a2).toEqual([1, 2]);
+    expect(shield.a3).toEqual([3]);
+
+    const releaseAt = computeNextQuotaFreeAt(
+      [{ fromAccountId: 'a2', toAccountId: 'a1', netGiftValue: 200, ts: now - 1_000 }],
+      now
+    );
+    expect(releaseAt).toBe(now - 1_000 + GIFT_WINDOW_MS);
   });
 });

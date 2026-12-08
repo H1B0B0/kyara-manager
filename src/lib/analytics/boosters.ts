@@ -175,24 +175,27 @@ export function evaluateBoosterPack(
   const regularFreeOnly = usesFreePacks ? Number(me?.freePacks ?? 0) : 0;
   const freeLeft = usesFreePacks ? regularFreeOnly + Number(me?.bonusPacks ?? 0) : 0;
   const dailyLeft = pack?.limit ? Number(packState?.limits?.[packId]?.left ?? pack.limit.perDay) : null;
-  const chakraPrice = Number(pack?.chakraPrice ?? (pack?.price || 150));
+  const chakraPrice = Number(pack?.chakraPrice ?? pack?.price ?? 150);
+  const isFreeDailyLimited = !usesFreePacks && !pack?.grantOnly && chakraPrice === 0 && dailyLeft !== null;
 
   let openableFreeCount = 0;
   if (isSimpleTest && me === null) {
-    openableFreeCount = Math.max(0, Number(pack?.openableFreeCount ?? (usesFreePacks ? (pack?.freePacks ?? 0) : 0)));
+    openableFreeCount = Math.max(0, Number(pack?.openableFreeCount ?? (usesFreePacks || isFreeDailyLimited ? (pack?.freePacks ?? (dailyLeft ?? 0)) : 0)));
   } else {
     openableFreeCount =
       !inSchedule || (pack?.grantOnly && granted <= 0) || (dailyLeft !== null && dailyLeft <= 0)
         ? 0
-        : dailyLeft !== null
-          ? Math.min(dailyLeft, granted + freeLeft)
-          : granted + freeLeft;
+        : isFreeDailyLimited
+          ? dailyLeft! + granted
+          : dailyLeft !== null
+            ? Math.min(dailyLeft, granted + freeLeft)
+            : granted + freeLeft;
   }
 
   let autoOpenableFreeCount = 0;
   if (!inSchedule || (dailyLeft !== null && dailyLeft <= 0)) {
     autoOpenableFreeCount = 0;
-  } else if (packId === 'daily' || settings?.autoOpenUseBonusPacks === true) {
+  } else if (packId === 'daily' || isFreeDailyLimited || settings?.autoOpenUseBonusPacks === true) {
     autoOpenableFreeCount = openableFreeCount;
   } else if (pack?.grantOnly) {
     autoOpenableFreeCount = 0;

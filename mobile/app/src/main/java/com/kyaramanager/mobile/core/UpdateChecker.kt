@@ -49,6 +49,7 @@ class UpdateChecker(
         val tagName = json.optString("tag_name", "")
         val extracted = extractVersion(title) ?: extractVersion(tagName) ?: currentVersion
         val htmlUrl = json.optString("html_url").takeIf { it.startsWith("https://") }
+        val notes = parseReleaseNotes(json.optString("body", ""))
 
         var apkUrl: String? = null
         val assets = json.optJSONArray("assets")
@@ -68,7 +69,8 @@ class UpdateChecker(
                                 latestVersion = assetVer,
                                 downloadUrl = apkUrl,
                                 releaseNotesUrl = htmlUrl,
-                                apkSizeBytes = sizeBytes
+                                apkSizeBytes = sizeBytes,
+                                releaseNotes = notes
                             )
                         }
                     }
@@ -82,7 +84,8 @@ class UpdateChecker(
             currentVersion = currentVersion,
             latestVersion = extracted,
             downloadUrl = apkUrl ?: htmlUrl,
-            releaseNotesUrl = htmlUrl
+            releaseNotesUrl = htmlUrl,
+            releaseNotes = notes
         )
     }
 
@@ -96,6 +99,31 @@ class UpdateChecker(
 
         fun extractVersion(text: String?): String? =
             text?.let { VERSION_RE.find(it)?.groupValues?.getOrNull(1) }
+
+        fun parseReleaseNotes(body: String?): List<String> {
+            if (body.isNullOrBlank()) return emptyList()
+            val urlOnly = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
+            return body.lineSequence()
+                .map { raw ->
+                    raw.trim()
+                        .removePrefix("- ")
+                        .removePrefix("* ")
+                        .removePrefix("• ")
+                        .replace(Regex("^#+\\s*"), "")
+                        .replace("`", "")
+                        .replace("**", "")
+                        .trim()
+                }
+                .filter { line ->
+                    line.length >= 6 &&
+                        !urlOnly.matches(line) &&
+                        !line.startsWith("---") &&
+                        !line.startsWith("sha256", ignoreCase = true)
+                }
+                .distinct()
+                .take(4)
+                .toList()
+        }
 
         fun compareSemver(a: String, b: String): Int {
             val pa = a.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }

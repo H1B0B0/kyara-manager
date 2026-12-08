@@ -29,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -190,25 +191,38 @@ fun AccountDashboardCard(
                         Text("Se connecter à Kyara.games", fontWeight = FontWeight.SemiBold)
                     }
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        StatTile(label = "CHAKRA", value = "${st.chakra} ◆", accent = ObsidianColors.Gold, modifier = Modifier.weight(1f))
-                        StatTile(
-                            label = "BOOSTERS",
-                            value = "${st.boostersCount}/${st.boostersMax}" + if (st.bonusPacks > 0) " +${st.bonusPacks}" else "",
-                            accent = ObsidianColors.Emerald,
-                            progress = st.boostersCount.toFloat() / st.boostersMax.coerceAtLeast(1).toFloat(),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        StatTile(label = "MARCHÉ", value = "${st.marketActive}/${st.marketMax}", accent = ObsidianColors.Rare, modifier = Modifier.weight(1f))
-                        StatTile(
-                            label = "PITIÉ MYTHIQUE",
-                            value = "${st.pity}/250",
-                            accent = ObsidianColors.Mythic,
-                            progress = st.pity.toFloat() / 250f,
-                            modifier = Modifier.weight(1f)
-                        )
+                    Surface(
+                        color = cs.surfaceContainerHigh.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                MetricCell(label = "CHAKRA", value = "${st.chakra} ◆", accent = ObsidianColors.Gold, modifier = Modifier.weight(1f))
+                                MetricCell(
+                                    label = "BOOSTERS",
+                                    value = "${st.boostersCount}/${st.boostersMax}" + if (st.bonusPacks > 0) " +${st.bonusPacks}" else "",
+                                    accent = ObsidianColors.Emerald,
+                                    progress = st.boostersCount.toFloat() / st.boostersMax.coerceAtLeast(1).toFloat(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f), thickness = 1.dp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                MetricCell(label = "MARCHÉ", value = "${st.marketActive}/${st.marketMax}", accent = ObsidianColors.Rare, modifier = Modifier.weight(1f))
+                                MetricCell(
+                                    label = "PITIÉ MYTHIQUE",
+                                    value = "${st.pity}/250",
+                                    accent = ObsidianColors.Mythic,
+                                    progress = st.pity.toFloat() / 250f,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
 
                     Row(
@@ -261,7 +275,7 @@ fun AccountDashboardCard(
 }
 
 @Composable
-private fun StatTile(
+private fun MetricCell(
     label: String,
     value: String,
     accent: Color,
@@ -269,22 +283,22 @@ private fun StatTile(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainerHighest.copy(alpha = 0.65f),
-        shape = MaterialTheme.shapes.small,
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(accent))
             Text(label, color = cs.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
-            Text(value, color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-            if (progress != null) {
-                ExpressiveWavyProgressIndicator(
-                    progress = progress.coerceIn(0f, 1f),
-                    color = accent,
-                    trackColor = cs.outlineVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+        }
+        Text(value, color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        if (progress != null) {
+            ExpressiveWavyProgressIndicator(
+                progress = progress.coerceIn(0f, 1f),
+                color = accent,
+                trackColor = cs.outlineVariant.copy(alpha = 0.35f),
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

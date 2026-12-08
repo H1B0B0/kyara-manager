@@ -101,4 +101,26 @@ describe('AccountStore', () => {
     expect(store.storageGet(initial.id, 'local', 'settings')).toEqual({ settings: { masterEnabled: false } });
     expect(store.storageGet(created.id, 'local', 'settings')).toEqual({ settings: { masterEnabled: false } });
   });
+
+  it('coalesces rapid async local writes, stores compact JSON, and flushes synchronously on demand', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'km-desktop-async-'));
+    tmpDirs.push(dir);
+    const store = new AccountStore(dir, { asyncLocalPersist: true, persistDebounceMs: 35 });
+    const acc = store.getAccounts()[0];
+    const storageFile = path.join(dir, 'accounts', acc.id, 'storage.json');
+
+    store.storageSet(acc.id, 'local', { step: 1 });
+    store.storageSet(acc.id, 'local', { step: 2, payload: { nested: [1, 2, 3] } });
+    // Debounce should not have written the final key yet before flush/timer
+    store.flushPendingWrites();
+
+    const rawAfterFlush = fs.readFileSync(storageFile, 'utf8');
+    expect(rawAfterFlush).not.toContain('\n  ');
+    expect(JSON.parse(rawAfterFlush)).toMatchObject({ step: 2, payload: { nested: [1, 2, 3] } });
+
+    store.storageSet(acc.id, 'local', { step: 3 });
+    await new Promise((r) => setTimeout(r, 90));
+    const rawAfterDebounce = fs.readFileSync(storageFile, 'utf8');
+    expect(JSON.parse(rawAfterDebounce)).toMatchObject({ step: 3 });
+  });
 });

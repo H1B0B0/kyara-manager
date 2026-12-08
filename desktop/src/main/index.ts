@@ -72,7 +72,7 @@ async function boot(): Promise<void> {
   const { desktopRoot, extensionDir, preloadDir, rendererHtml } = resolvePaths();
   registerExtensionProtocol(extensionDir);
 
-  const store = new AccountStore(app.getPath('userData'));
+  const store = new AccountStore(app.getPath('userData'), { asyncLocalPersist: true });
   const bridge = new ChromeBridge(store);
   const sharedHub = new SharedMarketHub(store);
   const discordNotifier = new DiscordDropNotifier(store);
@@ -158,6 +158,12 @@ async function boot(): Promise<void> {
     getSnapshots: () => store.getAccounts().map((a) => buildSnapshot(a.id)).filter((s): s is AccountSnapshot => Boolean(s)),
     getCatalog: () => readCachedCatalog().items,
     sendCommand: (accountId, command) => bridge.handleRuntimeMessage(accountId, 'shell', command),
+    setSisterShieldIds: (accountId, ids) => {
+      const prev = store.storageGet(accountId, 'local', 'kmSisterNeededIds').kmSisterNeededIds;
+      if (JSON.stringify(Array.isArray(prev) ? prev : []) !== JSON.stringify(ids)) {
+        store.storageSet(accountId, 'local', { kmSisterNeededIds: ids });
+      }
+    },
     onStateChanged: () => schedulePushState()
   });
 
@@ -169,6 +175,7 @@ async function boot(): Promise<void> {
     onBeforeInstallQuit: () => {
       isQuitting = true;
       mainWindow?.removeAllListeners('close');
+      store.flushPendingWrites();
       updater.dispose();
       autoTrader.dispose();
       bridge.dispose();
@@ -393,9 +400,20 @@ async function boot(): Promise<void> {
       preload: path.join(preloadDir, 'shell-preload.cjs'),
       contextIsolation: true,
       sandbox: false,
-      backgroundThrottling: false
+      backgroundThrottling: true
     }
   });
+
+  const notifyWindowVisibility = (visible: boolean) => {
+    views.setWindowVisible(visible);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('km:desktop:window-visibility', visible);
+    }
+  };
+  mainWindow.on('hide', () => notifyWindowVisibility(false));
+  mainWindow.on('minimize', () => notifyWindowVisibility(false));
+  mainWindow.on('show', () => notifyWindowVisibility(true));
+  mainWindow.on('restore', () => notifyWindowVisibility(true));
 
   applyMiniMode = (enabled: boolean) => {
     miniMode = Boolean(enabled);
@@ -459,6 +477,7 @@ async function boot(): Promise<void> {
   });
   app.on('before-quit', () => {
     isQuitting = true;
+    store.flushPendingWrites();
     updater.dispose();
     autoTrader.dispose();
     bridge.dispose();

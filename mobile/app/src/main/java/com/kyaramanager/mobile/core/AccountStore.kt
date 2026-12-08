@@ -5,11 +5,19 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
 
 typealias StorageChangesMap = Map<String, Pair<Any?, Any?>>
 typealias StorageChangeListener = (accountId: String, area: String, changes: StorageChangesMap) -> Unit
 
-class AccountStore(private val baseDir: File) {
+class AccountStore(
+    private val baseDir: File,
+    private val asyncLocalPersist: Boolean = false
+) {
+    val rootDir: File get() = baseDir
+    private val persistExecutor by lazy {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "km-store-io").apply { isDaemon = true } }
+    }
     private val lock = Any()
     private val accountsFile = File(baseDir, "accounts.json")
     private val prefsFile = File(baseDir, "mobile-prefs.json")
@@ -69,7 +77,9 @@ class AccountStore(private val baseDir: File) {
                 localMarketAlerts = obj.optBoolean("localMarketAlerts", false),
                 autoCheckUpdates = obj.optBoolean("autoCheckUpdates", true),
                 multiProfileSupported = obj.optBoolean("multiProfileSupported", true),
-                dynamicColor = obj.optBoolean("dynamicColor", true)
+                dynamicColor = obj.optBoolean("dynamicColor", false),
+                dynamicBackground = obj.optBoolean("dynamicBackground", true),
+                lastNotifiedUpdateVersion = obj.optString("lastNotifiedUpdateVersion", "")
             )
         }
         if (accounts.none { it.id == prefs.selectedAccountId }) {
@@ -83,9 +93,7 @@ class AccountStore(private val baseDir: File) {
     }
 
     fun getAccounts(): List<AccountRecord> = synchronized(lock) { accounts.toList() }
-
     fun getAccount(id: String): AccountRecord? = synchronized(lock) { accounts.firstOrNull { it.id == id } }
-
     fun getPrefs(): MobilePrefs = synchronized(lock) { prefs }
 
     fun updatePrefs(transform: (MobilePrefs) -> MobilePrefs): MobilePrefs = synchronized(lock) {
@@ -258,90 +266,15 @@ class AccountStore(private val baseDir: File) {
     }
 
     fun readSummaryStats(accountId: String): AccountSummaryStats = synchronized(lock) {
-        val map = getAreaLocked(accountId, "local")
-        val dash = map.optJSONObject("kmDashboard")
-        val settings = map.optJSONObject("settings")
-        val me = dash?.optJSONObject("me")
-        val activeListings = dash?.optJSONArray("activeListings")
-        val collectionStats = dash?.optJSONObject("collectionStats")
-        val status = dash?.optJSONObject("status")
-
-        val isGuest = dash?.optBoolean("isGuest", false) ?: false
-        val auth = dash?.optBoolean("authenticated", false) ?: false
-        val pseudo = me?.optString("pseudo")?.takeIf { it.isNotBlank() }
-            ?: me?.optString("username")?.takeIf { it.isNotBlank() }
-        val freePacks = me?.optInt("freePacks", me.optInt("freeBoosters", 0)) ?: 0
-        val freeMax = maxOf(1, me?.optInt("freePacksMax", 10) ?: 10)
-        val bonusPacks = maxOf(0, me?.optInt("bonusPacks", 0) ?: 0)
-        val listingsMax = (settings?.optInt("autoSellMaxListings", 10) ?: 10).coerceIn(1, 10)
-
-        AccountSummaryStats(
-            chakra = me?.optInt("chakra", 0) ?: 0,
-            boostersCount = freePacks,
-            boostersMax = freeMax,
-            bonusPacks = bonusPacks,
-            marketActive = activeListings?.length() ?: 0,
-            marketMax = listingsMax,
-            pity = me?.optInt("pity", 0) ?: 0,
-            ownedCount = collectionStats?.optInt("uniqueOwned", 0) ?: 0,
-            totalCatalog = collectionStats?.optInt("catalogSize", 0) ?: 0,
-            pseudo = pseudo,
-            authenticated = auth && !isGuest && me != null,
-            isGuest = isGuest,
-            masterEnabled = settings?.optBoolean("masterEnabled", false) ?: false,
-            lastAction = status?.optString("lastAction") ?: "",
-            lastCycleAt = status?.optLong("lastCycleAt", 0L) ?: 0L
-        )
+        AccountSnapshotReader.readSummaryStats(getAreaLocked(accountId, "local"))
     }
 
     fun readPulls(accountId: String, accountName: String): List<PullEntry> = synchronized(lock) {
-        val arr = getAreaLocked(accountId, "local").optJSONArray("kmBestPulls") ?: return emptyList()
-        val list = mutableListOf<PullEntry>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val cid = o.optInt("characterId", 0)
-            if (cid <= 0) continue
-            list.add(
-                PullEntry(
-                    accountId = accountId,
-                    accountName = accountName,
-                    characterId = cid,
-                    name = o.optString("name").ifBlank { "Carte #$cid" },
-                    rarity = o.optString("rarity", "C").uppercase(),
-                    series = o.optString("series", "Autre"),
-                    packName = o.optString("packName", "Booster"),
-                    medianPrice = o.optInt("medianPrice", 0),
-                    isNew = o.optBoolean("isNew", false),
-                    image = o.optString("image").takeIf { it.startsWith("https://") },
-                    pulledAt = o.optLong("pulledAt", 0L),
-                    pullId = o.optString("pullId").takeIf { it.isNotBlank() },
-                    pullFingerprint = o.optString("pullFingerprint").takeIf { it.isNotBlank() },
-                    occurrenceIndex = o.optInt("occurrenceIndex", 0),
-                    isManual = o.optBoolean("isManual", false)
-                )
-            )
-        }
-        list
+        AccountSnapshotReader.readPulls(getAreaLocked(accountId, "local"), accountId, accountName)
     }
 
     fun readJournal(accountId: String, accountName: String): List<JournalEntry> = synchronized(lock) {
-        val arr = getAreaLocked(accountId, "local").optJSONArray("kmJournal") ?: return emptyList()
-        val list = mutableListOf<JournalEntry>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            list.add(
-                JournalEntry(
-                    id = "${accountId}_${i}_${o.optLong("at", 0L)}",
-                    accountId = accountId,
-                    accountName = accountName,
-                    at = o.optLong("at", 0L),
-                    kind = o.optString("kind", "info"),
-                    text = o.optString("text").ifBlank { o.optString("message") },
-                    detail = o.optString("detail", "")
-                )
-            )
-        }
-        list
+        AccountSnapshotReader.readJournal(getAreaLocked(accountId, "local"), accountId, accountName)
     }
 
     fun importExtensionMigration(accountId: String, rawJson: String): ExtensionMigrationResult {
@@ -445,13 +378,20 @@ class AccountStore(private val baseDir: File) {
             put("autoCheckUpdates", prefs.autoCheckUpdates)
             put("multiProfileSupported", prefs.multiProfileSupported)
             put("dynamicColor", prefs.dynamicColor)
+            put("dynamicBackground", prefs.dynamicBackground)
+            put("lastNotifiedUpdateVersion", prefs.lastNotifiedUpdateVersion)
         }
         atomicWriteText(prefsFile, obj.toString(2))
     }
 
     private fun persistLocalLocked(accountId: String, map: JSONObject) {
         val file = File(File(accountsDir, accountId), "local.json")
-        atomicWriteText(file, map.toString(2))
+        val payload = map.toString()
+        if (asyncLocalPersist) {
+            persistExecutor.execute { atomicWriteText(file, payload) }
+        } else {
+            atomicWriteText(file, payload)
+        }
     }
 
     companion object {
@@ -474,7 +414,7 @@ class AccountStore(private val baseDir: File) {
             null
         }
 
-        private fun atomicWriteText(target: File, content: String) {
+        fun atomicWriteText(target: File, content: String) {
             target.parentFile?.mkdirs()
             val tmp = File(target.parentFile, "${target.name}.tmp")
             tmp.writeText(content, Charsets.UTF_8)

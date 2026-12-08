@@ -178,6 +178,9 @@
   background: linear-gradient(90deg, var(--ok), var(--cyan));
   animation: km-ready-breathe 2.6s ease-in-out infinite;
 }
+:root.km-window-hidden .stat-col__val--ready::after {
+  animation-play-state: paused !important;
+}
 
 /* Pilot & Behavior Controls Row */
 .pilot-row {

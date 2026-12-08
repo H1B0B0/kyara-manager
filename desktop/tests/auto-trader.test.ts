@@ -94,11 +94,15 @@ describe('AutoTraderService', () => {
 
     // Swap (101 <-> 102) + 1 gift (103 -> Smurf with 1 Chakra counter-offer)
     expect(status.completedTotal).toBe(2);
+    expect(status.cardsTransferredTotal).toBe(3);
+    expect(status.valueExchangedTotal).toBe(540); // (300 + 120) swap + 120 gift
+    expect(status.rarityCounts).toEqual({ M: 2, L: 1 });
+    expect(status.recentHistory).toHaveLength(2);
     expect(status.quotaUsed48h).toBe(119); // 120 - 1 Chakra counter-offer
     expect(calls.some((c) => c.cmd.type === 'km:cmd:trade-create' && c.cmd.want.chakra === 1)).toBe(true);
     expect(calls.some((c) => c.cmd.type === 'km:cmd:trade-accept')).toBe(true);
 
-    // Reloading service from same baseDir preserves the 48h ledger
+    // Reloading service from same baseDir preserves the 48h ledger & persistent transfer history
     const reloaded = new AutoTraderService({
       baseDir: dir,
       getConfig: () => DEFAULT_CFG,
@@ -107,7 +111,10 @@ describe('AutoTraderService', () => {
       sendCommand: async () => ({ ok: true }),
       onStateChanged: () => {}
     });
-    expect(reloaded.getStatus().quotaUsed48h).toBe(119);
+    const stReloaded = reloaded.getStatus();
+    expect(stReloaded.quotaUsed48h).toBe(119);
+    expect(stReloaded.completedTotal).toBe(2);
+    expect(stReloaded.cardsTransferredTotal).toBe(3);
   });
 
   it('rolls back pending trade via trade-cancel if accept fails, and ignores dryRun accounts', async () => {

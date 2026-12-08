@@ -156,6 +156,7 @@ fun AppUpdatesCard(
                     progress = (progress / 100f).coerceIn(0f, 1f),
                     color = cs.primary,
                     trackColor = cs.outlineVariant.copy(alpha = 0.35f),
+                    animateWave = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(

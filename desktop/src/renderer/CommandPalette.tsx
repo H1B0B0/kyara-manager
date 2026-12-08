@@ -91,6 +91,7 @@ export interface BuildCommandItemsParams {
   onOpenAccountSettings: (id: string) => void;
   onRefreshAccount: (id: string) => void;
   onInspectCard: (card: InspectableCard) => void;
+  onOpenAdvent?: () => void;
 }
 
 /** Builds the contextual Desktop command list across tabs, accounts, quick actions, and rare drops. */
@@ -179,6 +180,18 @@ export function buildCommandItems(params: BuildCommandItemsParams): CommandItem[
       keywords: 'nouveau smurf compte',
       run: params.onAddAccount
     },
+    ...(params.onOpenAdvent && Date.now() < Date.UTC(2026, 11, 31, 23, 0, 0) && new Date().getUTCMonth() === 11
+      ? [{
+          id: 'act-advent',
+          group: 'Actions rapides' as PaletteGroup,
+          title: 'Ouvrir le Calendrier de l’Avent',
+          subtitle: 'Bonus et cadeaux quotidiens de Noël sur Kyara',
+          icon: 'card' as CommandItem['icon'],
+          rarity: 'L' as const,
+          keywords: 'noel avent calendrier cadeau',
+          run: params.onOpenAdvent
+        }]
+      : []),
     {
       id: 'act-update',
       group: 'Actions rapides',

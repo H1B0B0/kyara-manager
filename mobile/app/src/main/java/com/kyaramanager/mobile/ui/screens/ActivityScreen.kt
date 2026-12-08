@@ -9,16 +9,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -33,7 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.kyaramanager.mobile.MobileUiState
+import com.kyaramanager.mobile.core.JournalEntry
+import com.kyaramanager.mobile.core.MobileAutoTradeConfig
 import com.kyaramanager.mobile.core.PullEntry
 import com.kyaramanager.mobile.ui.components.FloatingCardPreviewOverlay
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
@@ -58,10 +63,17 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActivityScreen(state: MobileUiState) {
+fun ActivityScreen(
+    state: MobileUiState,
+    onSelectSection: (Int) -> Unit,
+    onUpdateAutoTradeConfig: ((MobileAutoTradeConfig) -> MobileAutoTradeConfig) -> Unit,
+    onRunAutoTrades: () -> Unit
+) {
     val cs = MaterialTheme.colorScheme
-    var sectionIndex by remember { mutableIntStateOf(0) } // 0 = Trophées, 1 = Journal
+    val sectionIndex = state.activitySection.coerceIn(0, 2) // 0 = Trophées, 1 = Échanges, 2 = Journal
     var rarityFilter by remember { mutableStateOf("ALL") }
+    var journalFilter by remember { mutableStateOf("ALL") }
+    var journalAccountId by remember { mutableStateOf("ALL") }
     var previewIndex by remember { mutableStateOf<Int?>(null) }
 
     val filteredPulls = remember(state.pulls, rarityFilter) {
@@ -69,25 +81,41 @@ fun ActivityScreen(state: MobileUiState) {
         else state.pulls.filter { it.rarity.equals(rarityFilter, ignoreCase = true) }
     }
 
+    val filteredJournal = remember(state.journal, journalFilter, journalAccountId) {
+        state.journal.filter { entry ->
+            val matchesAcc = journalAccountId == "ALL" || entry.accountId == journalAccountId
+            val matchesCat = when (journalFilter) {
+                "DROPS" -> matchesJournalKeywords(entry, "drop", "mythique", "légendaire", "avent", "noël", "cadeau")
+                "MARKET" -> matchesJournalKeywords(entry, "vente", "vendu", "achat", "marché", "recycl")
+                "ALERTS" -> matchesJournalKeywords(entry, "erreur", "429", "bloqué", "choix", "error", "warn", "expir")
+                else -> true
+            }
+            matchesAcc && matchesCat
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(cs.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Surface(color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(color = cs.surfaceContainer.copy(alpha = 0.78f), modifier = Modifier.fillMaxWidth()) {
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    listOf("Trophées (${state.pulls.size})", "Journal (${state.journal.size})").forEachIndexed { idx, title ->
+                    listOf(
+                        "Trophées (${state.pulls.size})",
+                        "Échanges (${state.autoTradeStatus.cardsTransferredTotal})",
+                        "Journal (${state.journal.size})"
+                    ).forEachIndexed { idx, title ->
                         SegmentedButton(
                             selected = sectionIndex == idx,
-                            onClick = { sectionIndex = idx },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2)
+                            onClick = { onSelectSection(idx) },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3)
                         ) {
-                            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                 }
@@ -119,7 +147,7 @@ fun ActivityScreen(state: MobileUiState) {
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 104.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
@@ -129,37 +157,124 @@ fun ActivityScreen(state: MobileUiState) {
                         }
                     }
                 }
+            } else if (sectionIndex == 1) {
+                TradesPanelContent(
+                    state = state,
+                    onUpdateAutoTradeConfig = onUpdateAutoTradeConfig,
+                    onRunAutoTrades = onRunAutoTrades
+                )
             } else {
-                if (state.journal.isEmpty()) {
-                    EmptyActivityMessage("Aucune action enregistrée dans le journal pour l'instant.")
-                } else {
-                    val fmt = remember { SimpleDateFormat("HH:mm", Locale.FRANCE) }
-                    LazyColumn(
-                        contentPadding = PaddingValues(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(state.journal, key = { it.id }) { entry ->
-                            Surface(
-                                color = cs.surfaceContainer,
-                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(11.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.Top
+                        listOf(
+                            "ALL" to "Tout",
+                            "DROPS" to "Drops & Avent",
+                            "MARKET" to "Marché",
+                            "ALERTS" to "Alertes"
+                        ).forEach { (code, label) ->
+                            FilterChip(
+                                selected = journalFilter == code,
+                                onClick = { journalFilter = code },
+                                label = { Text(label, fontSize = 11.5.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = cs.secondaryContainer,
+                                    selectedLabelColor = cs.onSecondaryContainer
+                                )
+                            )
+                        }
+                    }
+
+                    if (state.snapshots.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = journalAccountId == "ALL",
+                                onClick = { journalAccountId = "ALL" },
+                                label = { Text("Tous", fontSize = 11.sp) }
+                            )
+                            state.snapshots.forEach { snap ->
+                                FilterChip(
+                                    selected = journalAccountId == snap.account.id,
+                                    onClick = { journalAccountId = snap.account.id },
+                                    label = { Text(snap.account.name, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+
+                    if (filteredJournal.isEmpty()) {
+                        EmptyActivityMessage(
+                            if (state.journal.isEmpty()) "Aucune action enregistrée dans le journal pour l'instant."
+                            else "Aucun événement pour ce filtre."
+                        )
+                    } else {
+                        val fmt = remember { SimpleDateFormat("HH:mm", Locale.FRANCE) }
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 104.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(filteredJournal, key = { it.id }) { entry ->
+                                val (accentColor, badgeLabel) = classifyJournalVisual(entry)
+                                Surface(
+                                    color = cs.surfaceContainer,
+                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = if (entry.at > 0) fmt.format(Date(entry.at)) else "--:--",
-                                        color = cs.onSurfaceVariant,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp
-                                    )
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(entry.text, color = cs.onSurface, fontSize = 12.5.sp)
-                                        Text(entry.accountName, color = cs.onSurfaceVariant, fontSize = 10.5.sp)
+                                    Row(
+                                        modifier = Modifier.padding(11.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(accentColor)
+                                        )
+                                        Text(
+                                            text = if (entry.at > 0) fmt.format(Date(entry.at)) else "--:--",
+                                            color = cs.onSurfaceVariant,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.sp
+                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    color = accentColor.copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = badgeLabel,
+                                                        color = accentColor,
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                                Text(entry.accountName, color = cs.onSurfaceVariant, fontSize = 10.5.sp)
+                                            }
+                                            Text(entry.text, color = cs.onSurface, fontSize = 12.5.sp)
+                                            if (entry.detail.isNotBlank()) {
+                                                Text(entry.detail, color = cs.onSurfaceVariant, fontSize = 11.sp)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -269,3 +384,22 @@ private fun EmptyActivityMessage(text: String) {
         Text(text, color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 19.sp)
     }
 }
+
+private fun matchesJournalKeywords(entry: JournalEntry, vararg needles: String): Boolean {
+    val hay = "${entry.kind} ${entry.text} ${entry.detail}".lowercase(Locale.FRANCE)
+    return needles.any { hay.contains(it) }
+}
+
+private fun classifyJournalVisual(entry: JournalEntry): Pair<androidx.compose.ui.graphics.Color, String> =
+    when {
+        matchesJournalKeywords(entry, "erreur", "429", "bloqué", "choix", "error", "warn", "expir") ->
+            ObsidianColors.Warning to "Alerte"
+        matchesJournalKeywords(entry, "avent", "noël", "cadeau") ->
+            ObsidianColors.Emerald to "Avent"
+        matchesJournalKeywords(entry, "drop", "mythique", "légendaire") ->
+            ObsidianColors.Gold to "Drop"
+        matchesJournalKeywords(entry, "vente", "vendu", "achat", "marché", "recycl") ->
+            ObsidianColors.Rare to "Marché"
+        else ->
+            ObsidianColors.Vermilion to "Pilote"
+    }

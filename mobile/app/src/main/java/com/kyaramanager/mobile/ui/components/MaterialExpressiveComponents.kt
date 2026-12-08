@@ -1,5 +1,8 @@
 package com.kyaramanager.mobile.ui.components
 
+import android.content.Context
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -64,6 +68,20 @@ data class ExpressiveConnectedItem(
 )
 
 @Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val powerSave = runCatching {
+            (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+        }.getOrDefault(false)
+        val animScale = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        powerSave || animScale <= 0f
+    }
+}
+
+@Composable
 fun ExpressiveWavyProgressIndicator(
     progress: Float,
     color: Color = MaterialTheme.colorScheme.primary,
@@ -71,20 +89,27 @@ fun ExpressiveWavyProgressIndicator(
     modifier: Modifier = Modifier,
     wavelength: Dp = 20.dp,
     amplitude: Dp = 2.4.dp,
-    strokeWidth: Dp = 3.5.dp
+    strokeWidth: Dp = 3.5.dp,
+    animateWave: Boolean = false
 ) {
+    val reducedMotion = rememberReducedMotion()
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "wavyProgress"
     )
-    val transition = rememberInfiniteTransition(label = "wavyPhase")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(animation = tween(1200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-        label = "waveShift"
-    )
+    val phase = if (animateWave && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "wavyPhase")
+        val p by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(animation = tween(1200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+            label = "waveShift"
+        )
+        p
+    } else {
+        0f
+    }
 
     Canvas(modifier = modifier.height(10.dp)) {
         val w = size.width
@@ -150,13 +175,19 @@ fun ExpressiveWavyLoadingBar(
     trackColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "wavyIndeterminate")
-    val shift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(1150, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-        label = "indeterminateShift"
-    )
+    val reducedMotion = rememberReducedMotion()
+    val shift = if (!reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "wavyIndeterminate")
+        val s by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(animation = tween(1150, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+            label = "indeterminateShift"
+        )
+        s
+    } else {
+        0.5f
+    }
 
     Canvas(modifier = modifier.height(6.dp)) {
         val w = size.width
@@ -272,18 +303,23 @@ fun ExpressiveConnectedButtonRow(
         items.forEachIndexed { idx, item ->
             val interactionSource = remember { MutableInteractionSource() }
             val pressed by interactionSource.collectIsPressedAsState()
-            val innerCorner by animateDpAsState(
+            val corner by animateDpAsState(
                 targetValue = if (pressed) 18.dp else 6.dp,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                animationSpec = ExpressiveMotion.spatialDp,
                 label = "connInner"
             )
+            val weightAnim by animateFloatAsState(
+                targetValue = if (pressed) 1.16f else 1f,
+                animationSpec = ExpressiveMotion.spatialFloat,
+                label = "connWeight"
+            )
             val scale by animateFloatAsState(
-                targetValue = if (pressed) 0.96f else 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                targetValue = if (pressed) 0.98f else 1f,
+                animationSpec = ExpressiveMotion.spatialFloat,
                 label = "connScale"
             )
-            val startCorner = if (idx == 0) 24.dp else innerCorner
-            val endCorner = if (idx == items.lastIndex) 24.dp else innerCorner
+            val startCorner = if (idx == 0) 24.dp else corner
+            val endCorner = if (idx == items.lastIndex) 24.dp else corner
             FilledTonalButton(
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -299,7 +335,7 @@ fun ExpressiveConnectedButtonRow(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 interactionSource = interactionSource,
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(weightAnim)
                     .graphicsLayer { scaleX = scale; scaleY = scale }
             ) {
                 Icon(item.icon, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -166,6 +166,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
       <section className="panel collections-panel-main">
         {isMultiAccount && (
           <AutoTradeBar
+            accounts={accounts}
             config={autoTradeConfig}
             status={autoTradeStatus}
             onUpdateConfig={onUpdateAutoTrade}

@@ -57,6 +57,7 @@ declare global {
       buildMobileTransferQr: (opts?: { includeDiscord?: boolean }) => Promise<MobileTransferQrPayload>;
       onStateChanged: (cb: (payload: DesktopStatePayload) => void) => () => void;
       onUpdaterChanged: (cb: (status: UpdaterStatus) => void) => () => void;
+      onWindowVisibilityChanged: (cb: (visible: boolean) => void) => () => void;
     };
   }
 }
@@ -102,7 +103,15 @@ export const App: React.FC = () => {
         setUpdateModalOpen(true);
       }
     });
+    const syncHiddenClass = (visible: boolean) => {
+      document.documentElement.classList.toggle('km-window-hidden', !visible);
+    };
+    const onDocVis = () => syncHiddenClass(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', onDocVis);
+    const unsubVis = api.onWindowVisibilityChanged?.(syncHiddenClass) || (() => {});
     return () => {
+      document.removeEventListener('visibilitychange', onDocVis);
+      unsubVis();
       unsubState();
       unsubUpd();
     };
@@ -219,7 +228,13 @@ export const App: React.FC = () => {
         setSettingsDrawerAccountId(id);
       },
       onRefreshAccount: (id) => void window.kyaraDesktop.sendAccountCommand(id, { type: 'km:cmd:refresh' }),
-      onInspectCard: (card) => setInspectedCard(card)
+      onInspectCard: (card) => setInspectedCard(card),
+      onOpenAdvent: selected
+        ? () => {
+            openAccountLogin(selected.account.id);
+            void window.kyaraDesktop.navigateAccount(selected.account.id, 'https://kyara.games/avent');
+          }
+        : undefined
     });
   }, [data, rareGallery, soundEnabled, selected, toggleSound, openAccountLogin]);
 

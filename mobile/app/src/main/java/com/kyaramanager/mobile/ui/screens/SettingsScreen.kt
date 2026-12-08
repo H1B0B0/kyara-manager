@@ -76,17 +76,25 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(cs.background)
             .imePadding(),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            item {
-                SettingsSectionCard(title = "Apparence Material 3") {
+        item {
+            SettingsSectionCard(title = "Apparence Material 3 & Aurora") {
+                SettingSwitchRow(
+                    title = "Fond dynamique animé (Aurora)",
+                    subtitle = "Halos colorés fluides en arrière-plan (coupés automatiquement en mode Économie d'énergie).",
+                    checked = state.prefs.dynamicBackground,
+                    onCheckedChange = { v ->
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onUpdatePrefs { it.copy(dynamicBackground = v) }
+                    }
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SettingSwitchRow(
-                        title = "Couleurs dynamiques (Material You)",
-                        subtitle = "Adapte la palette au fond d'écran et au thème Nothing OS. Désactive pour le thème Obsidian classique.",
+                        title = "Couleurs du téléphone (Material You)",
+                        subtitle = "Remplace le thème Kyara Expressive par la palette de ton fond d'écran.",
                         checked = state.prefs.dynamicColor,
                         onCheckedChange = { v ->
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

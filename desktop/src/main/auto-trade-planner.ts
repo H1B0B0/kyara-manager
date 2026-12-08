@@ -57,6 +57,7 @@ export interface AutoTradePlanOptions {
   allowGifts?: boolean;
   rarities?: string[];
   pricesById?: Record<number, number>;
+  priorityAccountId?: string | null;
 }
 
 export interface AutoTradePlanResult {
@@ -84,6 +85,75 @@ export function computeRollingGiftUsage48h(
     total += Math.max(0, Number(entry.netGiftValue || 0));
   }
   return Math.round(total);
+}
+
+/** Returns timestamp when the oldest active 48h gift ledger entry expires, or null when ledger is empty. */
+export function computeNextQuotaFreeAt(ledger: GiftLedgerEntry[], now = Date.now()): number | null {
+  const cutoff = now - GIFT_WINDOW_MS;
+  let oldest: number | null = null;
+  for (const entry of ledger) {
+    if (!entry || entry.ts <= cutoff || entry.ts > now) continue;
+    if (Number(entry.netGiftValue || 0) <= 0) continue;
+    if (oldest === null || entry.ts < oldest) oldest = entry.ts;
+  }
+  return oldest === null ? null : oldest + GIFT_WINDOW_MS;
+}
+
+/**
+ * Computes per-account duplicate IDs (`qty >= 2`) that are still missing on at least one other synced account.
+ * Used by the cross-account shield so auto-sell/recycle never destroys cards another account needs.
+ */
+export function computeSisterNeededCardIds(
+  accounts: AccountSnapshot[],
+  allowedRarities?: string[],
+  catalog?: CatalogCard[]
+): Record<string, number[]> {
+  const synced = accounts.filter((a) => !a.needsLogin && a.account.mode !== 'manual' && Array.isArray(a.ownedIds) && a.ownedIds.length > 0);
+  const result: Record<string, number[]> = {};
+  for (const a of accounts) result[a.account.id] = [];
+  if (synced.length < 2) return result;
+
+  const allowedSet = allowedRarities && allowedRarities.length > 0
+    ? new Set(allowedRarities.map((r) => String(r).toUpperCase()))
+    : null;
+  const rarityById = new Map<number, string>();
+  if (catalog) {
+    for (const c of catalog) rarityById.set(c.id, String(c.rarity || 'C').toUpperCase());
+  }
+  const ownedByAcc = new Map<string, Set<number>>();
+  const spareIdsByAcc = new Map<string, number[]>();
+
+  for (const snap of synced) {
+    ownedByAcc.set(snap.account.id, new Set(snap.ownedIds!.map(Number).filter(Number.isFinite)));
+    const spares = new Set<number>();
+    if (snap.ownedCounts) {
+      for (const [k, v] of Object.entries(snap.ownedCounts)) {
+        const cid = Number(k);
+        if (Number.isFinite(cid) && cid > 0 && Number(v) > 1) spares.add(cid);
+      }
+    }
+    for (const d of snap.dashboard?.duplicates || []) {
+      const cid = Number(d?.characterId);
+      if (Number.isFinite(cid) && cid > 0 && Number(d?.spare || 0) > 0) spares.add(cid);
+      if (Number.isFinite(cid) && d?.rarity && !rarityById.has(cid)) rarityById.set(cid, String(d.rarity).toUpperCase());
+    }
+    spareIdsByAcc.set(snap.account.id, Array.from(spares));
+  }
+
+  for (const snap of synced) {
+    const others = synced.filter((o) => o.account.id !== snap.account.id);
+    const protectedIds: number[] = [];
+    for (const cid of spareIdsByAcc.get(snap.account.id) || []) {
+      const rar = rarityById.get(cid);
+      if (allowedSet && rar && !allowedSet.has(rar)) continue;
+      if (others.some((o) => !ownedByAcc.get(o.account.id)!.has(cid))) {
+        protectedIds.push(cid);
+      }
+    }
+    protectedIds.sort((a, b) => a - b);
+    result[snap.account.id] = protectedIds;
+  }
+  return result;
 }
 
 function estimateCardValue(card: CatalogCard, pricesById?: Record<number, number>): number {
@@ -162,11 +232,26 @@ export function planCrossAccountAutoTrades(
   });
 
   // 1. Equivalent 1-for-1 swaps (same rarity, mutually missing, 0 net gift quota)
+  const priorityAccId = typeof opts.priorityAccountId === 'string' && opts.priorityAccountId.trim()
+    ? opts.priorityAccountId.trim()
+    : null;
   const swaps: PlannedSwapTrade[] = [];
-  const seenPairs = new Set<string>();
-
+  const pairs: Array<[number, number]> = [];
   for (let i = 0; i < stateByAcc.length; i++) {
     for (let j = i + 1; j < stateByAcc.length; j++) {
+      pairs.push([i, j]);
+    }
+  }
+  if (priorityAccId) {
+    pairs.sort(([ia, ib], [ja, jb]) => {
+      const touchA = stateByAcc[ia].id === priorityAccId || stateByAcc[ib].id === priorityAccId ? 1 : 0;
+      const touchB = stateByAcc[ja].id === priorityAccId || stateByAcc[jb].id === priorityAccId ? 1 : 0;
+      return touchB - touchA;
+    });
+  }
+  const seenPairs = new Set<string>();
+
+  for (const [i, j] of pairs) {
       const a = stateByAcc[i];
       const b = stateByAcc[j];
       if (seenPairs.has(pairKey(a.id, b.id))) continue;
@@ -207,7 +292,6 @@ export function planCrossAccountAutoTrades(
           });
         }
       }
-    }
   }
 
   // 2. Targeted one-way gifts to complete collections (always >= 1 Chakra counter-offer, <= 3000/48h cap)
@@ -228,7 +312,8 @@ export function planCrossAccountAutoTrades(
 
         const estimatedValue = estimateCardValue(card, opts.pricesById);
         const netGiftValue = Math.max(0, estimatedValue - minCounter);
-        const priority = pctAfter * 10 + (RARITY_RANK[card.rarity] || 1) * 5;
+        const priorityBonus = priorityAccId && receiver.id === priorityAccId ? 5000 : 0;
+        const priority = priorityBonus + pctAfter * 10 + (RARITY_RANK[card.rarity] || 1) * 5;
 
         rawGiftCandidates.push({
           kind: 'gift',
