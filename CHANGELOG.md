@@ -4,6 +4,11 @@ Toutes les modifications notables de **Kyara Manager** sont documentées dans ce
 
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Extension 2.8.26 et Desktop 1.3.8
+
+- Retour aux fonds, aux couleurs, aux dégradés et aux effets du cockpit Kyara.
+- Animations discrètes sur les boutons et les jauges, avec respect du réglage de réduction des animations.
+
 ## Extension 2.8.25 et Desktop 1.3.7
 
 ### Ajouté

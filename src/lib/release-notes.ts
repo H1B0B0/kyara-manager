@@ -15,6 +15,14 @@ const marketChanges = [
 const releaseNotes: Record<ReleaseNotesPlatform, readonly ReleaseNote[]> = {
   desktop: [
     {
+      version: '1.3.8',
+      changes: [
+        'Les fonds, dégradés, couleurs et effets des thèmes Kyara retrouvent leur apparence initiale.',
+        'Les boutons et les jauges gardent des animations discrètes qui respectent la réduction des animations.',
+        'L’historique des versions reste accessible depuis le numéro de version.'
+      ]
+    },
+    {
       version: '1.3.7',
       changes: [
         'Le cockpit et les préférences adoptent les surfaces et commandes Material 3.',
@@ -33,6 +41,14 @@ const releaseNotes: Record<ReleaseNotesPlatform, readonly ReleaseNote[]> = {
     }
   ],
   extension: [
+    {
+      version: '2.8.26',
+      changes: [
+        'Le panneau Chrome retrouve ses fonds, ses couleurs et ses effets Kyara.',
+        'Les boutons et les jauges gardent des animations discrètes qui respectent la réduction des animations.',
+        'Les notes restent accessibles dans Système & Mises à jour.'
+      ]
+    },
     {
       version: '2.8.25',
       changes: [
