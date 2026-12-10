@@ -145,7 +145,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
       {/* 3-Column Bento Grid */}
       <div className="bento-grid">
         {/* Tile 1 — Boosters prêts */}
-        <div className="bento-tile">
+        <div className="bento-tile bento-tile--boosters">
           <div className="bento-tile__top">
             <div className="bento-icon-badge" aria-hidden="true">
               <Gift size={19} />

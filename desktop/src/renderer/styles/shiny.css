@@ -97,8 +97,14 @@
       #d96cf5 70%,
       #ff4632
     ) border-box;
+  color: #f5edf3;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 232, 184, 0.1);
 }
+
+/* Mythic art keeps a dark backing in both themes. */
+.pull-card--mythic .pull-card__sub { color: #d0c0cb; }
+.collection-card-tile--mythic .owner-chip { background: #38252f; color: #a4e7c7; }
+.collection-card-tile--mythic .owner-chip--other { color: #e0ccff; }
 
 .pull-card--mythic::after,
 .collection-card-tile--mythic::after {
