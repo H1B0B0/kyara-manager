@@ -1,7 +1,9 @@
 import { kyaraApi } from '../api';
+import { runtimeCache } from '../cache';
 import { appendJournal } from '../journal';
 import { isInterrupted, positiveInteger } from '../safety';
 import { state } from '../state';
+import { RARITY_PRICE_FLOORS } from '../../lib/analytics/constants';
 import { fulfilled, mapLimit } from '../../lib/concurrency';
 import type { BuyOrderOpportunity, Rarity } from '../../types/kyara';
 
@@ -13,6 +15,17 @@ interface BuyOrderCandidate {
   source: 'wishlist' | 'renaissance' | 'series';
   estimatedPrice?: number;
   maxBudget?: number;
+}
+
+function minimumBidPrice(rarity: Rarity = 'C'): number {
+  return RARITY_PRICE_FLOORS[rarity] ?? RARITY_PRICE_FLOORS.C;
+}
+
+function validateBidPrice(characterId: number, price: number): number {
+  const bidPrice = positiveInteger(price, 'Prix');
+  const floor = minimumBidPrice(runtimeCache.catalogById?.get(characterId)?.rarity);
+  if (bidPrice < floor) throw new Error(`Le prix minimum pour cette carte est de ${floor} ◆`);
+  return bidPrice;
 }
 
 function collectCandidates(dashboard: any, cap: number): BuyOrderCandidate[] {
@@ -90,7 +103,7 @@ export async function scanBuyOrderOpportunities(
   if (candidates.length === 0) return [];
 
   const discountPct = Number(options.discountPct ?? state.currentSettings.buyOrderDiscountPct ?? 25);
-  const results = await mapLimit(candidates, 5, async (cand): Promise<BuyOrderOpportunity> => {
+  const results = await mapLimit(candidates, 5, async (cand): Promise<BuyOrderOpportunity | null> => {
     const id = cand.characterId;
     const [orders, prices, listings] = await Promise.all([
       kyaraApi(`/market/buy-orders?characterId=${id}`, { auth: true }).catch(() => null),
@@ -111,21 +124,26 @@ export async function scanBuyOrderOpportunities(
       .filter((p: number) => Number.isFinite(p) && p > 0);
     const lowestFixed = fixedPrices.length > 0 ? Math.min(...fixedPrices) : null;
 
+    const rarity = runtimeCache.catalogById?.get(id)?.rarity ?? cand.rarity;
+    const floor = minimumBidPrice(rarity);
     const ref = median7d ?? lowestFixed ?? cand.estimatedPrice ?? 5;
-    const discounted = Math.max(2, Math.floor(ref * (1 - discountPct / 100)));
-    const marketCap = lowestFixed ? lowestFixed - 1 : ref;
-    const hardCap = cand.source === 'wishlist' && cand.maxBudget !== undefined ? Math.min(marketCap, cand.maxBudget) : marketCap;
+    const marketCap = lowestFixed !== null ? lowestFixed - 1 : ref;
+    const hardCap = Math.floor(Math.min(marketCap, cand.maxBudget ?? Infinity));
+    if (hardCap < floor) return null;
+
+    const discounted = Math.floor(ref * (1 - discountPct / 100));
     const rawBid = bestExistingBid ? Math.max(discounted, bestExistingBid + 1) : discounted;
-    const suggestedBid = Math.max(1, Math.min(rawBid, Math.floor(hardCap)));
+    const suggestedBid = Math.min(Math.max(floor, Math.ceil(rawBid)), hardCap);
+    if (!Number.isSafeInteger(suggestedBid)) return null;
     const savingsPct = ref > 0 ? Math.max(0, Math.round(((ref - suggestedBid) / ref) * 100)) : 0;
 
     return {
-      characterId: id, name: cand.name, series: cand.series, rarity: cand.rarity,
+      characterId: id, name: cand.name, series: cand.series, rarity,
       median7d, lowestFixed, bestExistingBid, suggestedBid, savingsPct, source: cand.source
     };
   });
 
-  return fulfilled(results).sort((a, b) => {
+  return fulfilled(results).filter((op) => op !== null).sort((a, b) => {
     const wishDiff = Number(b.source === 'wishlist') - Number(a.source === 'wishlist');
     return wishDiff || b.savingsPct - a.savingsPct;
   });
@@ -134,7 +152,7 @@ export async function scanBuyOrderOpportunities(
 export async function placeBuyOrder(characterId: number, price: number, name = ''): Promise<{ ok: boolean; error?: string }> {
   try {
     const charId = positiveInteger(characterId, 'Carte');
-    const bidPrice = positiveInteger(price, 'Prix');
+    const bidPrice = validateBidPrice(charId, price);
     const bootstrap = await kyaraApi('/me/bootstrap');
     const chakra = Number((bootstrap?.me || bootstrap)?.chakra ?? 0);
     const minReserve = Math.max(0, Number(state.currentSettings.autoBuyMinChakraReserve ?? 200));
@@ -186,7 +204,7 @@ export async function placeBatchBuyOrders(
     let bidPrice: number;
     try {
       charId = positiveInteger(order?.characterId, 'Carte');
-      bidPrice = positiveInteger(order?.price, 'Prix');
+      bidPrice = validateBidPrice(charId, order?.price);
     } catch { failedCount += 1; continue; }
     if (currentChakra - bidPrice < minReserve) {
       stoppedByReserve = true;

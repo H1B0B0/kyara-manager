@@ -15,7 +15,7 @@ vi.mock('../src/content/safety', async () => {
   return { ...actual, isInterrupted: () => mocks.interrupted };
 });
 
-describe('placeBatchBuyOrders', () => {
+describe('passive buy orders', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -26,9 +26,66 @@ describe('placeBatchBuyOrders', () => {
   async function setup(settings: Partial<typeof DEFAULT_SETTINGS> = {}) {
     const { state } = await import('../src/content/state');
     state.currentSettings = { ...DEFAULT_SETTINGS, ...settings };
-    const { placeBatchBuyOrders } = await import('../src/content/automation/buy-orders');
-    return { state, placeBatchBuyOrders };
+    const { runtimeCache } = await import('../src/content/cache');
+    const orders = await import('../src/content/automation/buy-orders');
+    return { runtimeCache, ...orders };
   }
+
+  it('uses the rarity floor when the discounted bid is too low', async () => {
+    mocks.api.mockImplementation(async (path: string) => {
+      if (path.startsWith('/market/prices/')) return { median7d: 100 };
+      return [];
+    });
+
+    const { scanBuyOrderOpportunities } = await setup();
+    const opportunities = await scanBuyOrderOpportunities({
+      wishlist: [
+        { characterId: 1, rarity: 'L', budgetChakra: 100 },
+        { characterId: 2, rarity: 'E', budgetChakra: 100 }
+      ]
+    }, { discountPct: 35 });
+
+    expect(opportunities).toEqual([
+      expect.objectContaining({ characterId: 2, suggestedBid: 65, savingsPct: 35 }),
+      expect.objectContaining({ characterId: 1, suggestedBid: 100, savingsPct: 0 })
+    ]);
+  });
+
+  it('omits orders when the market cap or wishlist budget is below the minimum', async () => {
+    mocks.api.mockImplementation(async (path: string) => {
+      if (path.startsWith('/market/prices/')) return { median7d: 100 };
+      if (path.startsWith('/market/listings?characterId=1&')) return { items: [{ status: 'active', price: 100 }] };
+      return [];
+    });
+
+    const { scanBuyOrderOpportunities } = await setup();
+    const opportunities = await scanBuyOrderOpportunities({
+      wishlist: [
+        { characterId: 1, rarity: 'L', budgetChakra: 100 },
+        { characterId: 2, rarity: 'L', budgetChakra: 99 }
+      ]
+    }, { discountPct: 35 });
+
+    expect(opportunities).toEqual([]);
+  });
+
+  it('rejects below-floor single and batch bids before posting them', async () => {
+    mocks.api.mockResolvedValue({ me: { chakra: 500 } });
+    const { runtimeCache, placeBuyOrder, placeBatchBuyOrders } = await setup({ dryRun: false });
+    runtimeCache.catalogById = new Map([[1, { id: 1, name: 'Legend', series: '', rarity: 'L' }]]);
+
+    const single = await placeBuyOrder(1, 65);
+    expect(single).toEqual({ ok: false, error: 'Le prix minimum pour cette carte est de 100 ◆' });
+    expect(mocks.api).not.toHaveBeenCalled();
+
+    const batch = await placeBatchBuyOrders([{ characterId: 1, price: 65 }, { characterId: 1, price: 100 }]);
+    expect(batch).toMatchObject({ placedCount: 1, failedCount: 1, totalLocked: 100, placedIds: [1] });
+    const writes = mocks.api.mock.calls.filter(([path]) => path === '/market/buy-orders');
+    expect(writes).toEqual([[
+      '/market/buy-orders',
+      expect.objectContaining({ method: 'POST', body: { characterId: 1, price: 100, qty: 1 } })
+    ]]);
+  });
 
   it('tracks placedIds and stops with stoppedByReserve when reserve would be breached', async () => {
     mocks.api.mockImplementation(async (path: string, opts?: any) => {
