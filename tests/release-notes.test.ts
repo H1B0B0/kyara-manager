@@ -1,7 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { getReleaseNotes, hasUnreadReleaseNotes } from '../src/lib/release-notes';
+import { getReleaseNotes, getReleaseNotesLabels, hasUnreadReleaseNotes } from '../src/lib/release-notes';
+
+import { resolveLanguage } from '../src/lib/i18n/language';
 
 describe('bundled release notes', () => {
+  it('resolves explicit and regional locales with French as the fallback', () => {
+    expect(resolveLanguage('en', 'es-MX')).toBe('en');
+    expect(resolveLanguage('auto', 'es-MX')).toBe('es');
+    expect(resolveLanguage('auto', 'de-DE')).toBe('fr');
+    expect(resolveLanguage(false)).toBe('fr');
+  });
+
+  it('provides French, English and Spanish copy for each release in both platforms', () => {
+    for (const [platform, version] of [['desktop', '1.3.8'], ['extension', '2.8.26']] as const) {
+      const french = getReleaseNotes(platform, version, 'fr');
+      expect(french).toHaveLength(3);
+      for (const language of ['en', 'es']) {
+        const translated = getReleaseNotes(platform, version, language);
+        expect(translated.map((note) => note.version)).toEqual(french.map((note) => note.version));
+        for (const [index, note] of translated.entries()) {
+          expect(note.changes).toHaveLength(french[index].changes.length);
+          expect(note.changes).not.toEqual(french[index].changes);
+        }
+        expect(hasUnreadReleaseNotes(translated, version)).toBe(false);
+      }
+      expect(getReleaseNotes(platform, version, 'de')).toEqual(french);
+    }
+    expect(getReleaseNotesLabels('es').installedStatus('2.8.26')).toBe('Versión v2.8.26 instalada');
+    expect(getReleaseNotesLabels('en').installedStatus()).toBe('Update installed');
+  });
+
+
   it('only shows notes at or before the installed version, newest first', () => {
     expect(getReleaseNotes('desktop', '1.3.6').map((note) => note.version)).toEqual(['1.3.6']);
     expect(getReleaseNotes('desktop', '1.3.7').map((note) => note.version)).toEqual(['1.3.7', '1.3.6']);

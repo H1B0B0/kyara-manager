@@ -2,25 +2,21 @@ import type { Language } from '../../types/settings';
 import { fr } from './fr';
 import { en } from './en';
 import { es } from './es';
+import { resolveLanguage, type SupportedLanguage } from './language';
 
-export const TRANSLATIONS: Record<'fr' | 'en' | 'es', Record<string, any>> = {
+export const TRANSLATIONS: Record<SupportedLanguage, Record<string, any>> = {
   fr,
   en,
   es
 };
 
-let currentLang: 'fr' | 'en' | 'es' = 'fr';
+let currentLang: SupportedLanguage = 'fr';
 
 export function setLanguage(lang: Language): void {
-  if (lang === 'auto') {
-    const nav = (typeof navigator !== 'undefined' && navigator.language ? navigator.language.slice(0, 2) : 'fr').toLowerCase();
-    currentLang = nav === 'en' ? 'en' : nav === 'es' ? 'es' : 'fr';
-  } else {
-    currentLang = lang;
-  }
+  currentLang = resolveLanguage(lang);
 }
 
-export function getLanguage(): 'fr' | 'en' | 'es' {
+export function getLanguage(): SupportedLanguage {
   return currentLang;
 }
 

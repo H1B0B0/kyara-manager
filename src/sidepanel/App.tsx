@@ -32,7 +32,8 @@ export const App: React.FC = () => {
   const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set([resolveInitialTab()]));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const drawer = new URLSearchParams(window.location.search).get('mode') === 'overlay';
-  const releaseNotes = useExtensionReleaseNotes();
+  const { settings, updateSettings } = useSettings();
+  const releaseNotes = useExtensionReleaseNotes(settings.language);
   const releaseNotesDialog = React.useRef<HTMLDialogElement>(null);
   const releaseNotesTrigger = React.useRef<Element | null>(null);
   const openReleaseNotes = releaseNotes.installedVersion ? () => {
@@ -43,7 +44,6 @@ export const App: React.FC = () => {
   } : undefined;
 
   const { dashboard, pinnedCards, loading, error, refresh, scanDeals, togglePin } = useDashboard();
-  const { settings, updateSettings } = useSettings();
   const { journal, buyHistory, clearJournal, clearBuyHistory } = useJournal();
   const { stats, resetRoi } = useCumulativeStats();
   const { wishlist, addWish, removeWish } = useWishlist();
@@ -121,6 +121,7 @@ export const App: React.FC = () => {
         <UpdateNotice
           onOpenReleaseNotes={openReleaseNotes}
           unreadReleaseNotesVersion={releaseNotes.unreadVersion}
+          releaseNotesLanguage={settings.language}
         />
         {!drawer && <DesktopPromoBanner />}
         {(error || dashboard?.error) && <div className="connection-notice" role="alert">
@@ -284,6 +285,7 @@ export const App: React.FC = () => {
           dialogRef={releaseNotesDialog}
           installedVersion={releaseNotes.installedVersion}
           notes={releaseNotes.notes}
+          language={settings.language}
           onClose={() => {
             if (releaseNotesTrigger.current && !releaseNotesTrigger.current.isConnected) {
               document.getElementById('km-tab-settings')?.focus();

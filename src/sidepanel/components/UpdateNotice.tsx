@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { UpdateState } from '../../types/updates';
+import { getReleaseNotesLabels } from '../../lib/release-notes';
 import { sendCommand } from '../hooks/useDashboard';
 
 export interface UpdateNoticeProps {
   alwaysShow?: boolean;
   onOpenReleaseNotes?: () => void;
   unreadReleaseNotesVersion?: string;
+  releaseNotesLanguage?: string;
 }
 
 export function getUpdateNoticePresentation(
@@ -41,7 +43,13 @@ function openChromeExtensionsPage(): void {
   }
 }
 
-export function UpdateNotice({ alwaysShow = false, onOpenReleaseNotes, unreadReleaseNotesVersion }: UpdateNoticeProps) {
+export function UpdateNotice({
+  alwaysShow = false,
+  onOpenReleaseNotes,
+  unreadReleaseNotesVersion,
+  releaseNotesLanguage
+}: UpdateNoticeProps) {
+  const notesLabels = getReleaseNotesLabels(releaseNotesLanguage);
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [checking, setChecking] = useState(false);
   const titleId = useId();
@@ -109,24 +117,24 @@ export function UpdateNotice({ alwaysShow = false, onOpenReleaseNotes, unreadRel
   if (presentation === 'passive') {
     const installedVersion = chrome.runtime?.getManifest?.()?.version || update?.currentVersion;
     return (
-      <div className="update-notice release-notes-notice">
+      <div className="update-notice release-notes-notice" lang={notesLabels.language}>
         {status === 'updated' && (
-          <span role="status">{installedVersion ? `Version v${installedVersion} installée` : 'Mise à jour installée'}</span>
+          <span role="status">{notesLabels.installedStatus(installedVersion)}</span>
         )}
         <div className="release-notes-notice__actions">
-          {hasUnreadNotes && (
+          {onOpenReleaseNotes && unreadReleaseNotesVersion && (
             <button type="button" className="btn btn--ghost btn--xs" aria-haspopup="dialog" onClick={onOpenReleaseNotes}>
-              Nouveautés de la v{unreadReleaseNotesVersion}
+              {notesLabels.whatsNew(unreadReleaseNotesVersion)}
             </button>
           )}
           {status === 'updated' && (
             <button
               type="button"
               className="btn btn--ghost btn--xs"
-              aria-label="Fermer la confirmation de mise à jour"
+              aria-label={notesLabels.closeUpdateConfirmation}
               onClick={handleDismiss}
             >
-              Fermer
+              {notesLabels.close}
             </button>
           )}
         </div>
@@ -358,8 +366,8 @@ export function UpdateNotice({ alwaysShow = false, onOpenReleaseNotes, unreadRel
 
       <div className="km-update-banner__actions">
         {onOpenReleaseNotes && (
-          <button type="button" className="btn btn--ghost btn--xs" aria-haspopup="dialog" onClick={onOpenReleaseNotes}>
-            Notes de mise à jour
+          <button type="button" className="btn btn--ghost btn--xs" aria-haspopup="dialog" lang={notesLabels.language} onClick={onOpenReleaseNotes}>
+            {notesLabels.title}
           </button>
         )}
         {status === 'available' && isCwsPending ? (

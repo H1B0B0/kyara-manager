@@ -451,6 +451,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
           onOpenReleaseNotes={onOpenReleaseNotes}
+          releaseNotesLanguage={settings.language}
         />
 
         {/* Actions */}

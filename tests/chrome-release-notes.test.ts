@@ -33,6 +33,31 @@ describe('Chrome release notes', () => {
     expect(html).not.toContain('role="dialog"');
   });
 
+  it('uses the selected language for the passive alert and the history dialog', () => {
+    mockChrome();
+    const installedVersion = '2.8.26';
+    const language = 'es';
+    const alert = renderToStaticMarkup(createElement(UpdateNotice, {
+      unreadReleaseNotesVersion: installedVersion,
+      releaseNotesLanguage: language,
+      onOpenReleaseNotes: () => {}
+    }));
+    expect(alert).toContain('Novedades de la v2.8.26');
+    expect(alert).not.toContain('role="dialog"');
+
+    const history = renderToStaticMarkup(createElement(ReleaseNotesHistory, {
+      installedVersion,
+      language,
+      notes: getReleaseNotes('extension', installedVersion, language),
+      dialogRef: createRef<HTMLDialogElement>(),
+      onClose: () => {}
+    }));
+    expect(history).toContain('Notas de actualización');
+    expect(history).toContain('Versión instalada · v2.8.26');
+    expect(history).toContain('El panel de Chrome recupera sus fondos');
+    expect(history).toContain('Cerrar');
+  });
+
   it('keeps the history entry and Chrome update check available after the notes have been read', () => {
     mockChrome();
     const html = renderToStaticMarkup(createElement(UpdateNotice, {
