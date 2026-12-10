@@ -1,0 +1,114 @@
+/* Control shapes shared by Chrome and Desktop, using Kyara's existing colours. */
+:is(.btn, .drawer-run) {
+  border-radius: 999px;
+}
+
+:is(.btn, .drawer-run):active:not(:disabled) {
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn, .drawer-run) {
+    transition-property: background-color, border-color, transform, scale, border-radius;
+    transition-duration: 160ms;
+  }
+}
+
+:is(.kpi-progress, .booster-progress-track, .ren-progress-track, .series-progress-track,
+    .bento-progress-track, .collection-bar, .pity-bar, .update-progress-track) {
+  --kyara-rail: rgba(255, 255, 255, 0.08);
+  --kyara-rail-gap: 4px;
+  --kyara-rail-stop: var(--acc);
+  --kyara-rail-dot: 3px;
+  display: flex;
+  gap: var(--kyara-rail-gap);
+  position: relative;
+  background: transparent;
+}
+
+:is(.bento-progress-track, .update-progress-track) {
+  --kyara-rail-dot: 4px;
+}
+
+.bento-progress-track { --kyara-rail: var(--d-ring-track); --kyara-rail-stop: var(--gold); }
+.collection-bar { --kyara-rail: var(--raise); --kyara-rail-stop: var(--ok); }
+.booster-progress-track { --kyara-rail-stop: var(--gold); }
+.series-progress-track { --kyara-rail-stop: var(--cyan); }
+.ren-progress-track { --kyara-rail-stop: var(--ren-color); }
+.update-progress-track { --kyara-rail: var(--bg2); border: 0; }
+
+.pity-bar {
+  --kyara-rail: var(--raise);
+  --kyara-rail-stop: #b57bff;
+  gap: 0;
+}
+
+.kpi-progress:has(.kpi-progress__bar--chakra) { --kyara-rail-stop: #f5c518; }
+.kpi-progress:has(.kpi-progress__bar--packs) { --kyara-rail-stop: #3fbf7f; }
+.kpi-progress:has(.kpi-progress__bar--listings) { --kyara-rail-stop: #4dd6ff; }
+.kpi-progress:has(.kpi-progress__bar--pity) { --kyara-rail-stop: #b072ff; }
+
+:is(.kpi-progress, .booster-progress-track, .ren-progress-track, .series-progress-track,
+    .bento-progress-track, .collection-bar, .pity-bar, .update-progress-track)::after {
+  content: '';
+  flex: 1 1 0;
+  min-inline-size: 0;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle closest-side, var(--kyara-rail-stop) 80%, transparent)
+    right 1px center / var(--kyara-rail-dot) var(--kyara-rail-dot) no-repeat,
+    var(--kyara-rail);
+}
+
+:is(.kpi-progress__bar, .booster-progress-bar, .ren-progress-fill, .series-progress-fill,
+    .bento-progress-fill, .collection-bar__primary, .collection-bar__bonus,
+    .pity-bar__fill, .update-progress-fill) {
+  flex: none;
+  border-radius: 999px;
+}
+
+:is(.kpi-progress__bar, .booster-progress-bar, .ren-progress-fill, .series-progress-fill,
+    .bento-progress-fill, .collection-bar__primary, .collection-bar__bonus,
+    .update-progress-fill):is([style="width: 0%;"], [style="width: 0%"]) {
+  display: none;
+}
+
+.pity-bar__fill {
+  inline-size: calc(100% * var(--pity-scale, 0));
+  margin-inline-end: min(var(--kyara-rail-gap), calc(100px * var(--pity-scale, 0)));
+  transform: none;
+  transition: inline-size 280ms var(--ease-out-quint);
+}
+
+.update-progress-track.is-indeterminate,
+.km-update-progress:indeterminate {
+  --kyara-indeterminate-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8'%3E%3Cpath d='M0 4 C4 4 2 1.5 6 1.5 S8 4 12 4 S14 6.5 18 6.5 S20 4 24 4' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.update-progress-track.is-indeterminate > .update-progress-fill {
+  position: absolute;
+  inset-inline-start: 0;
+  max-inline-size: 36%;
+  mask: var(--kyara-indeterminate-wave) 0 center / 24px 100% repeat-x;
+  animation: kyara-progress-travel 1.45s ease-in-out infinite;
+}
+
+@keyframes kyara-progress-travel {
+  from { inset-inline-start: -36%; }
+  to { inset-inline-start: 100%; }
+}
+
+.km-update-progress:indeterminate::-webkit-progress-value {
+  mask: var(--kyara-indeterminate-wave) 0 center / 24px 100% repeat-x;
+}
+
+.km-update-progress:indeterminate::-moz-progress-bar {
+  mask: var(--kyara-indeterminate-wave) 0 center / 24px 100% repeat-x;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pity-bar__fill { transition: none; }
+  .update-progress-track.is-indeterminate > .update-progress-fill { animation: none; }
+  .km-update-progress:indeterminate::-webkit-progress-value { animation: none; }
+  .km-update-progress:indeterminate::-moz-progress-bar { animation: none; }
+}

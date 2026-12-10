@@ -16,3 +16,5 @@
 @import './styles/fullscreen.css';
 @import './styles/drawer.css';
 @import './styles/release-notes.css';
+
+@import '../ui/material-controls.css';
