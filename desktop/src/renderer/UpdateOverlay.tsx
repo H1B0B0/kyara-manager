@@ -35,7 +35,6 @@ function getActiveStep(status: UpdaterStatus['status']): number {
       return 1;
     case 'verifying':
       return 2;
-    case 'waiting':
     case 'downloaded':
     case 'installing':
       return 3;
@@ -51,7 +50,7 @@ export const UpdateTopbarPill: React.FC<{
   const { status, availableVersion, progressPct, message, lastCheckedAt } = updater;
   const pct = Math.max(0, Math.min(100, progressPct ?? 0));
 
-  if (status === 'downloaded' || status === 'waiting') {
+  if (status === 'downloaded') {
     return (
       <button
         className="pill pill--ready upd-pill"
@@ -115,8 +114,6 @@ export const UpdateTopbarPill: React.FC<{
 
 export interface UpdateOverlayProps {
   updater: UpdaterStatus;
-  autoInstallUpdates: boolean;
-  onToggleAutoInstall: (next: boolean) => void;
   onInstallNow: () => void;
   onCheckAgain: () => void;
   onOpenRelease: () => void;
@@ -125,8 +122,6 @@ export interface UpdateOverlayProps {
 
 export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
   updater,
-  autoInstallUpdates,
-  onToggleAutoInstall,
   onInstallNow,
   onCheckAgain,
   onOpenRelease,
@@ -136,7 +131,7 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
     updater;
   const isInstalling = status === 'installing';
   const isBusyProgress = status === 'available' || status === 'downloading' || status === 'verifying';
-  const isReady = status === 'downloaded' || status === 'waiting';
+  const isReady = status === 'downloaded';
   const activeStep = getActiveStep(status);
   const barPct =
     status === 'verifying' || isReady || isInstalling
@@ -243,17 +238,6 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
             ? 'Application de la mise à jour… Kyara Manager Desktop va redémarrer automatiquement.'
             : message || 'Tout est à jour.'}
         </p>
-
-        {!isInstalling && (
-          <label className="update-auto-toggle">
-            <input
-              type="checkbox"
-              checked={autoInstallUpdates}
-              onChange={(e) => onToggleAutoInstall(e.target.checked)}
-            />
-            <span>Vérifier et installer automatiquement en arrière-plan dès qu’un cycle se termine</span>
-          </label>
-        )}
 
         <div className="update-actions">
           {isReady && (

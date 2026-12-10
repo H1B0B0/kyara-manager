@@ -227,7 +227,6 @@ export function installDevPreviewIfNeeded(): void {
     config: {
       preventSleep: true,
       minimizeToTray: true,
-      autoInstallUpdates: true,
       launchAtLogin: false,
       selectedAccountId: accounts[0]?.account.id || null,
       autoTrade: {

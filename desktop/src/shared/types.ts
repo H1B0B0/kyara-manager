@@ -97,7 +97,6 @@ export interface AutoTradeStatus {
 export interface DesktopConfig {
   preventSleep: boolean;
   minimizeToTray: boolean;
-  autoInstallUpdates: boolean;
   launchAtLogin?: boolean;
   selectedAccountId: string | null;
   discord?: DiscordConfig;
@@ -111,7 +110,6 @@ export interface UpdaterStatus {
     | 'available'
     | 'downloading'
     | 'verifying'
-    | 'waiting'
     | 'downloaded'
     | 'installing'
     | 'error';

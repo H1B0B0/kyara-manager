@@ -15,7 +15,6 @@ import type { UpdaterStatus } from '../shared/types';
 const { autoUpdater } = updaterPkg;
 const CHECK_INTERVAL_MS = 15 * 60 * 1000;
 const INITIAL_CHECK_DELAY_MS = 5 * 1000;
-const BUSY_RETRY_MS = 10 * 1000;
 const INSTALL_ANIM_DELAY_MS = 900;
 
 export interface MacUpdaterOps {
@@ -40,9 +39,8 @@ export interface UpdaterDeps {
   platform?: NodeJS.Platform;
   arch?: string;
   execPath?: string;
-  areAccountsBusy: () => Promise<boolean>;
-  shouldAutoInstall: () => boolean;
   onBeforeInstallQuit?: () => void;
+  onBeforeWindowsRestart?: (version: string) => void;
   quitApp?: () => void;
   onStatus: (status: UpdaterStatus) => void;
   initialDelayMs?: number;
@@ -55,7 +53,6 @@ export class DesktopUpdater {
   private status: UpdaterStatus;
   private initialTimer: NodeJS.Timeout | null = null;
   private timer: NodeJS.Timeout | null = null;
-  private installRetryTimer: NodeJS.Timeout | null = null;
   private checkPromise: Promise<UpdaterStatus> | null = null;
   private stagedMac: StagedMacUpdate | null = null;
   private installing = false;
@@ -84,7 +81,7 @@ export class DesktopUpdater {
     if (this.platform !== 'darwin' && !this.listenersReady) {
       this.listenersReady = true;
       autoUpdater.autoDownload = true;
-      autoUpdater.autoInstallOnAppQuit = true;
+      autoUpdater.autoInstallOnAppQuit = false;
 
       autoUpdater.on('checking-for-update', () => {
         this.setStatus({
@@ -133,11 +130,9 @@ export class DesktopUpdater {
           bytesPerSec: undefined,
           message: `Mise à jour v${info?.version || ''} prête à installer.`
         });
-        if (this.deps.shouldAutoInstall()) {
-          void this.tryInstallWhenIdle({ force: false });
-        }
       });
       autoUpdater.on('error', (err) => {
+        this.installing = false;
         this.setStatus({
           status: 'error',
           releaseUrl: DESKTOP_RELEASES_URL,
@@ -161,6 +156,8 @@ export class DesktopUpdater {
   }
 
   async checkNow(): Promise<UpdaterStatus> {
+    if (this.installing) return this.getStatus();
+
     if (!this.deps.isPackaged) {
       this.setStatus({
         status: 'idle',
@@ -223,9 +220,6 @@ export class DesktopUpdater {
           progressPct: 100,
           message: `Mise à jour v${manifest.version} prête à installer.`
         });
-        if (this.deps.shouldAutoInstall()) {
-          void this.tryInstallWhenIdle({ force: false });
-        }
         return this.getStatus();
       }
 
@@ -271,10 +265,6 @@ export class DesktopUpdater {
         releaseUrl: DESKTOP_RELEASES_URL,
         message: `Mise à jour v${manifest.version} prête à installer.`
       });
-
-      if (this.deps.shouldAutoInstall()) {
-        void this.tryInstallWhenIdle({ force: false });
-      }
     } catch (err: any) {
       this.setStatus({
         status: 'error',
@@ -286,87 +276,59 @@ export class DesktopUpdater {
     return this.getStatus();
   }
 
-  async tryInstallWhenIdle(opts?: { force?: boolean }): Promise<boolean> {
-    const force = Boolean(opts?.force);
+  async installNow(): Promise<boolean> {
     if (this.installing) return true;
-    if (this.installRetryTimer) {
-      clearTimeout(this.installRetryTimer);
-      this.installRetryTimer = null;
-    }
+    if (!this.deps.isPackaged || this.status.status !== 'downloaded') return false;
+    this.installing = true;
 
-    if (this.checkPromise && force && (this.status.status === 'available' || this.status.status === 'downloading' || this.status.status === 'verifying')) {
-      await this.checkPromise;
-    }
-
-    if (this.status.status !== 'downloaded' && this.status.status !== 'waiting') return false;
-
-    if (!force) {
-      const busy = await this.deps.areAccountsBusy().catch(() => true);
-      if (busy) {
-        this.setStatus({
-          status: 'waiting',
-          message: `Mise à jour v${this.status.availableVersion || ''} prête — attente fin d'opération…`
-        });
-        this.installRetryTimer = setTimeout(() => void this.tryInstallWhenIdle({ force: false }), BUSY_RETRY_MS);
-        return false;
+    try {
+      const stagedMac = this.stagedMac;
+      const macTarget = this.platform === 'darwin'
+        ? await this.macOps.validateTarget(this.macOps.resolveAppPath(this.deps.execPath ?? process.execPath))
+        : null;
+      if (macTarget !== null && (!macTarget.ok || !stagedMac)) {
+        throw new Error(macTarget.ok === false ? macTarget.reason : 'Mise à jour macOS introuvable.');
       }
-    }
-
-    if (!this.deps.isPackaged) return true;
-
-    if (this.platform === 'darwin') {
-      const appPath = this.macOps.resolveAppPath(this.deps.execPath ?? process.execPath);
-      const check = await this.macOps.validateTarget(appPath);
-      if (!check.ok || !this.stagedMac) {
-        const msg = check.ok === false ? check.reason : 'Mise à jour macOS introuvable.';
-        this.setStatus({
-          status: 'error',
-          releaseUrl: DESKTOP_RELEASES_URL,
-          message: msg
-        });
-        return false;
-      }
-
-      this.installing = true;
       this.setStatus({
         status: 'installing',
         progressPct: 100,
-        message: `Installation de v${this.stagedMac.version} et redémarrage…`
+        message: `Installation de v${this.status.availableVersion || ''} et redémarrage…`
       });
       const delay = this.deps.installDelayMs ?? INSTALL_ANIM_DELAY_MS;
       if (delay > 0) await new Promise((r) => setTimeout(r, delay));
 
-      await this.macOps.launchSwapAndRelaunch({
-        pid: process.pid,
-        targetAppPath: check.appPath,
-        stagedAppPath: this.stagedMac.stagedAppPath,
-        tempRoot: this.stagedMac.tempRoot
-      });
-      this.deps.onBeforeInstallQuit?.();
-      this.deps.quitApp?.();
+      if (macTarget?.ok && stagedMac) {
+        await this.macOps.launchSwapAndRelaunch({
+          pid: process.pid,
+          targetAppPath: macTarget.appPath,
+          stagedAppPath: stagedMac.stagedAppPath,
+          tempRoot: stagedMac.tempRoot
+        });
+        this.deps.onBeforeInstallQuit?.();
+        this.deps.quitApp?.();
+      } else {
+        this.deps.onBeforeInstallQuit?.();
+        if (this.platform === 'win32' && this.status.availableVersion) {
+          this.deps.onBeforeWindowsRestart?.(this.status.availableVersion);
+        }
+        autoUpdater.quitAndInstall(true, true);
+      }
       return true;
+    } catch (err: any) {
+      this.installing = false;
+      this.setStatus({
+        status: 'error',
+        releaseUrl: DESKTOP_RELEASES_URL,
+        message: err?.message || 'Impossible d’installer la mise à jour.'
+      });
+      return false;
     }
-
-    this.installing = true;
-    this.setStatus({
-      status: 'installing',
-      progressPct: 100,
-      message: `Installation de v${this.status.availableVersion || ''} et redémarrage…`
-    });
-    const delay = this.deps.installDelayMs ?? INSTALL_ANIM_DELAY_MS;
-    if (delay > 0) await new Promise((r) => setTimeout(r, delay));
-
-    this.deps.onBeforeInstallQuit?.();
-    autoUpdater.quitAndInstall(true, true);
-    return true;
   }
 
   dispose(): void {
     if (this.initialTimer) clearTimeout(this.initialTimer);
     if (this.timer) clearInterval(this.timer);
-    if (this.installRetryTimer) clearTimeout(this.installRetryTimer);
     this.initialTimer = null;
     this.timer = null;
-    this.installRetryTimer = null;
   }
 }

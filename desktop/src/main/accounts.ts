@@ -49,7 +49,6 @@ export function normalizeAutoTradeConfig(raw?: Partial<AutoTradeConfig> | null):
 const DEFAULT_CONFIG: DesktopConfig = {
   preventSleep: true,
   minimizeToTray: true,
-  autoInstallUpdates: true,
   launchAtLogin: false,
   selectedAccountId: null,
   discord: DEFAULT_DISCORD_CONFIG,
