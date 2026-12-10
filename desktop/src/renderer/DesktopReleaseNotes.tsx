@@ -1,0 +1,100 @@
+import { useId, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FileText, X } from 'lucide-react';
+import { getReleaseNotes, hasUnreadReleaseNotes } from '../../../src/lib/release-notes';
+import { useDialogA11y } from './useUiPolish';
+import './styles/release-notes.css';
+
+const SEEN_VERSION_KEY = 'km-desktop-release-notes-seen';
+
+function readSeenVersion(): string | null {
+  try {
+    return localStorage.getItem(SEEN_VERSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function DesktopReleaseNotes({ installedVersion }: { installedVersion: string }) {
+  const [isOpen, setOpen] = useState(false);
+  const [seenVersion, setSeenVersion] = useState(readSeenVersion);
+  const notes = getReleaseNotes('desktop', installedVersion);
+  const titleId = useId();
+  const close = () => setOpen(false);
+  const dialogRef = useDialogA11y(close, isOpen);
+  const unread = hasUnreadReleaseNotes(notes, seenVersion);
+  const title = unread ? 'Notes de mise à jour non lues' : 'Notes de mise à jour';
+
+  function openNotes() {
+    setOpen(true);
+    if (!unread) return;
+    const latestVersion = notes[0].version;
+    setSeenVersion(latestVersion);
+    try {
+      localStorage.setItem(SEEN_VERSION_KEY, latestVersion);
+    } catch {
+      // The indicator can still be cleared for the current session.
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn--sm btn--ghost desktop-release-notes-trigger"
+        title={title}
+        aria-label={`${title} — v${installedVersion}`}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        onClick={openNotes}
+      >
+        <FileText size={13} aria-hidden="true" />
+        <span className="topbar__version">v{installedVersion}</span>
+        {unread && <span className="desktop-release-notes-trigger__dot" aria-hidden="true" />}
+      </button>
+
+      {isOpen && createPortal(
+        <div className="modal-backdrop" onClick={close}>
+          <div
+            className="modal-card desktop-release-notes"
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="desktop-release-notes__head">
+              <h2 id={titleId}>Notes de mise à jour</h2>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                aria-label="Fermer les notes de mise à jour"
+                onClick={close}
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div
+              className="desktop-release-notes__history"
+              role="region"
+              aria-label="Historique des versions"
+              tabIndex={0}
+            >
+              {notes.map(({ version, changes }) => (
+                <section key={version} className="desktop-release-notes__entry">
+                  <h3>Version {version}</h3>
+                  <ul>
+                    {changes.map((change) => <li key={change}>{change}</li>)}
+                  </ul>
+                </section>
+              ))}
+              {notes.length === 0 && <p>Aucune note disponible pour la version {installedVersion}.</p>}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
