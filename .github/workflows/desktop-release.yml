@@ -155,7 +155,7 @@ jobs:
           | **macOS Apple Silicon (M1 / M2 / M3 / M4)** | Image disque \`.dmg\` | [**Télécharger pour Mac Apple Silicon (.dmg)**](${LATEST_URL}/Kyara-Manager-Desktop-${VERSION}-mac-arm64.dmg) |
           | **macOS Intel** | Image disque \`.dmg\` | [**Télécharger pour Mac Intel (.dmg)**](${LATEST_URL}/Kyara-Manager-Desktop-${VERSION}-mac-x64.dmg) |
 
-          > Une fois installée, l'application vérifie et installe automatiquement les nouvelles mises à jour.
+          > Les mises à jour sont téléchargées en arrière-plan. Choisissez **Installer et redémarrer** quand vous êtes prêt.
           > **À ignorer dans « Assets »** : les fichiers \`.zip\`, \`.blockmap\`, \`latest.yml\` et \`latest-mac.yml\` sont techniques (réservés à l'auto-updater).
           > Notes complètes de cette version : https://github.com/${{ github.repository }}/releases/tag/${TAG}
           EOF

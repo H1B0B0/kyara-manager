@@ -178,8 +178,7 @@
   position: fixed;
   inset: 0;
   z-index: 85;
-  background: rgba(3, 3, 6, 0.74);
-  backdrop-filter: blur(8px);
+  background: var(--md-scrim);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -189,9 +188,9 @@
 .cmd-palette {
   width: 560px;
   max-width: 100%;
-  background: var(--panel);
-  border: 1px solid var(--line2);
-  border-radius: var(--r-lg);
+  background: var(--md-surface-container-high);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--r-xl);
   box-shadow: var(--shadow-modal);
   overflow: hidden;
   display: flex;

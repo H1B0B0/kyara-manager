@@ -10,6 +10,7 @@ import { SharedMarketHub } from './shared-market-hub';
 import { DiscordDropNotifier } from './discord-webhook';
 import { AutoTraderService } from './auto-trader';
 import { DesktopUpdater } from './updater';
+import { isWindowsUpdateLaunch, rememberRequestedUpdateRestart, shouldShowDesktopOnLaunch } from './update-launch';
 import { parseExtensionMigrationJson } from './migration';
 import { buildMobileTransferQr } from './mobile-transfer';
 import type { AccountMode, AccountSnapshot, CatalogPayload, CockpitDrawerBounds, DesktopStatePayload, ViewportBounds } from '../shared/types';
@@ -72,7 +73,8 @@ async function boot(): Promise<void> {
   const { desktopRoot, extensionDir, preloadDir, rendererHtml } = resolvePaths();
   registerExtensionProtocol(extensionDir);
 
-  const store = new AccountStore(app.getPath('userData'), { asyncLocalPersist: true });
+  const userData = app.getPath('userData');
+  const store = new AccountStore(userData, { asyncLocalPersist: true });
   const bridge = new ChromeBridge(store);
   const sharedHub = new SharedMarketHub(store);
   const discordNotifier = new DiscordDropNotifier(store);
@@ -170,8 +172,6 @@ async function boot(): Promise<void> {
   const updater = new DesktopUpdater({
     currentVersion: app.getVersion(),
     isPackaged: app.isPackaged,
-    areAccountsBusy: () => bridge.areAccountsBusy(),
-    shouldAutoInstall: () => store.getConfig().autoInstallUpdates,
     onBeforeInstallQuit: () => {
       isQuitting = true;
       mainWindow?.removeAllListeners('close');
@@ -182,6 +182,7 @@ async function boot(): Promise<void> {
       powerTray.dispose();
       views.disposeAll();
     },
+    onBeforeWindowsRestart: (version) => rememberRequestedUpdateRestart(userData, version),
     quitApp: () => app.exit(0),
     onStatus: (status) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -347,9 +348,7 @@ async function boot(): Promise<void> {
   ipcMain.handle('km:desktop:get-catalog', (): CatalogPayload => readCachedCatalog());
   ipcMain.handle('km:desktop:run-auto-trades', () => autoTrader.runCycle({ manual: true }));
   ipcMain.handle('km:desktop:check-updates', () => updater.checkNow());
-  ipcMain.handle('km:desktop:install-update', (_e, p?: { force?: boolean }) =>
-    updater.tryInstallWhenIdle({ force: p?.force ?? true })
-  );
+  ipcMain.handle('km:desktop:install-update', () => updater.installNow());
   ipcMain.handle('km:desktop:open-external', (_e, url: string) => {
     if (typeof url === 'string' && url.startsWith('https://github.com/H1B0B0/kyara-manager')) {
       void shell.openExternal(url);
@@ -388,6 +387,7 @@ async function boot(): Promise<void> {
     ? path.join(desktopRoot, 'resources', 'icon.png')
     : path.join(extensionDir, 'icons', 'icon-128.png');
 
+  const showOnLaunch = !app.isPackaged || shouldShowDesktopOnLaunch(userData, app.getVersion(), process.platform, process.argv);
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -396,6 +396,8 @@ async function boot(): Promise<void> {
     title: 'Kyara Manager Desktop',
     backgroundColor: '#050507',
     icon: iconFile,
+    show: showOnLaunch,
+    paintWhenInitiallyHidden: showOnLaunch,
     webPreferences: {
       preload: path.join(preloadDir, 'shell-preload.cjs'),
       contextIsolation: true,
@@ -442,6 +444,7 @@ async function boot(): Promise<void> {
   };
 
   views.attachWindow(mainWindow);
+  views.setWindowVisible(mainWindow.isVisible());
   for (const acc of store.getAccounts()) {
     views.ensureAccountView(acc.id);
   }
@@ -462,19 +465,22 @@ async function boot(): Promise<void> {
     }
   });
 
-  await mainWindow.loadFile(rendererHtml);
-  bridge.startScheduler();
-  autoTrader.start();
-  updater.start();
-  pushStateNow();
-
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    if (app.isPackaged && isWindowsUpdateLaunch(process.platform, argv)) return;
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
       mainWindow.focus();
     }
   });
+
+  await mainWindow.loadFile(rendererHtml);
+  notifyWindowVisibility(mainWindow.isVisible());
+  bridge.startScheduler();
+  autoTrader.start();
+  updater.start();
+  pushStateNow();
+
   app.on('before-quit', () => {
     isQuitting = true;
     store.flushPendingWrites();

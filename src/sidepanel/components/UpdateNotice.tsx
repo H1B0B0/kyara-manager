@@ -4,6 +4,19 @@ import { sendCommand } from '../hooks/useDashboard';
 
 export interface UpdateNoticeProps {
   alwaysShow?: boolean;
+  onOpenReleaseNotes?: () => void;
+  unreadReleaseNotesVersion?: string;
+}
+
+export function getUpdateNoticePresentation(
+  status: UpdateState['status'],
+  alwaysShow: boolean,
+  isDismissed: boolean,
+  hasUnreadNotes: boolean
+): 'settings' | 'modal' | 'passive' | 'hidden' {
+  if (alwaysShow) return 'settings';
+  if (!isDismissed && ['available', 'waiting', 'installing', 'error'].includes(status)) return 'modal';
+  return status === 'updated' || hasUnreadNotes ? 'passive' : 'hidden';
 }
 
 function openExternalUrl(url?: string): void {
@@ -28,7 +41,7 @@ function openChromeExtensionsPage(): void {
   }
 }
 
-export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
+export function UpdateNotice({ alwaysShow = false, onOpenReleaseNotes, unreadReleaseNotesVersion }: UpdateNoticeProps) {
   const [update, setUpdate] = useState<UpdateState | null>(null);
   const [checking, setChecking] = useState(false);
   const titleId = useId();
@@ -56,19 +69,14 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
 
   const status = update?.status || 'idle';
   const busy = checking || status === 'checking' || status === 'waiting' || status === 'installing';
-  const isActionable =
-    status === 'available' ||
-    status === 'waiting' ||
-    status === 'installing' ||
-    status === 'updated' ||
-    status === 'error';
   const isDismissed =
     status === 'available' &&
     Boolean(update?.availableVersion) &&
     update?.dismissedVersion === update?.availableVersion;
-
-  const isModalVisible = !alwaysShow && isActionable && !isDismissed;
-  const canDismiss = status === 'available' || status === 'updated' || status === 'error';
+  const hasUnreadNotes = Boolean(onOpenReleaseNotes && unreadReleaseNotesVersion);
+  const presentation = getUpdateNoticePresentation(status, alwaysShow, isDismissed, hasUnreadNotes);
+  const isModalVisible = presentation === 'modal';
+  const canDismiss = status === 'available' || status === 'error';
 
   const handleDismiss = async () => {
     await sendCommand({ type: 'km:update-dismiss' });
@@ -96,8 +104,34 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isModalVisible, canDismiss, status]);
 
-  if (!alwaysShow && (!isActionable || isDismissed)) {
-    return null;
+  if (presentation === 'hidden') return null;
+
+  if (presentation === 'passive') {
+    const installedVersion = chrome.runtime?.getManifest?.()?.version || update?.currentVersion;
+    return (
+      <div className="update-notice release-notes-notice">
+        {status === 'updated' && (
+          <span role="status">{installedVersion ? `Version v${installedVersion} installée` : 'Mise à jour installée'}</span>
+        )}
+        <div className="release-notes-notice__actions">
+          {hasUnreadNotes && (
+            <button type="button" className="btn btn--ghost btn--xs" aria-haspopup="dialog" onClick={onOpenReleaseNotes}>
+              Nouveautés de la v{unreadReleaseNotesVersion}
+            </button>
+          )}
+          {status === 'updated' && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--xs"
+              aria-label="Fermer la confirmation de mise à jour"
+              onClick={handleDismiss}
+            >
+              Fermer
+            </button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   const versionBadge =
@@ -281,17 +315,12 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
                 Voir sur GitHub
               </button>
             )}
-            {status === 'updated' && (
-              <button type="button" className="btn btn--primary btn--sm" onClick={handleDismiss}>
-                Continuer
-              </button>
-            )}
             {status === 'error' && (
               <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={handleCheck}>
                 Réessayer
               </button>
             )}
-            {canDismiss && status !== 'updated' && (
+            {canDismiss && (
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
@@ -328,6 +357,11 @@ export function UpdateNotice({ alwaysShow = false }: UpdateNoticeProps) {
       )}
 
       <div className="km-update-banner__actions">
+        {onOpenReleaseNotes && (
+          <button type="button" className="btn btn--ghost btn--xs" aria-haspopup="dialog" onClick={onOpenReleaseNotes}>
+            Notes de mise à jour
+          </button>
+        )}
         {status === 'available' && isCwsPending ? (
           <>
             <button type="button" className="btn btn--primary btn--xs" disabled={busy} onClick={handleCheck}>

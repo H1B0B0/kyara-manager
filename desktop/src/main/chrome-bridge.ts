@@ -183,20 +183,6 @@ export class ChromeBridge {
     return { ok: true };
   }
 
-  async areAccountsBusy(): Promise<boolean> {
-    for (const acc of this.store.getAccounts()) {
-      if (this.isGamesRunActive(acc.id)) return true;
-      const wc = this.hooks.getTargetWebContents(acc.id, 'kyara');
-      if (wc && !wc.isDestroyed()) {
-        try {
-          const res = await this.sendToWebContents(acc.id, wc, { type: 'km:prepare-update' }, 2500);
-          if (res?.busy) return true;
-        } catch {}
-      }
-    }
-    return false;
-  }
-
   startScheduler(): void {
     if (this.schedulerTimer) return;
     this.schedulerTimer = setInterval(() => void this.tickScheduler(), 15_000);

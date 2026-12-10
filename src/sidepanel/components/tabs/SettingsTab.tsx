@@ -12,6 +12,7 @@ export interface SettingsTabProps {
   settings: KyaraSettings;
   onUpdateSettings: (partial: Partial<KyaraSettings>) => Promise<void>;
   onToast: (msg: string) => void;
+  onOpenReleaseNotes?: () => void;
 }
 
 export interface KyaraConfigBackup {
@@ -71,7 +72,7 @@ const BoltIcon: React.FC = () => (
   </svg>
 );
 
-export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSettings, onToast }) => {
+export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSettings, onToast, onOpenReleaseNotes }) => {
   const [form, setForm] = useState<KyaraSettings>(settings);
   const edits = useRef<Partial<KyaraSettings>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -449,6 +450,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           onChange={handleChange}
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
+          onOpenReleaseNotes={onOpenReleaseNotes}
         />
 
         {/* Actions */}

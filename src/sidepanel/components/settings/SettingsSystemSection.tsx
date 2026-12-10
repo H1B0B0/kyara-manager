@@ -8,6 +8,7 @@ export interface SettingsSystemSectionProps {
   onChange: <K extends keyof KyaraSettings>(key: K, value: KyaraSettings[K]) => void;
   onExportBackup: () => void;
   onImportBackup: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onOpenReleaseNotes?: () => void;
 }
 
 export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
@@ -15,7 +16,8 @@ export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
   fileInputRef,
   onChange,
   onExportBackup,
-  onImportBackup
+  onImportBackup,
+  onOpenReleaseNotes
 }) => (
   <>
     <div className="card card--compact">
@@ -93,7 +95,7 @@ export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
 
     <fieldset className="settings-group">
       <legend className="settings-group__legend">Système &amp; Mises à jour</legend>
-      <UpdateNotice alwaysShow />
+      <UpdateNotice alwaysShow onOpenReleaseNotes={onOpenReleaseNotes} />
     </fieldset>
   </>
 );

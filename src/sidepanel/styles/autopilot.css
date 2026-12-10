@@ -1,23 +1,21 @@
 /* ==========================================================================
-   Autopilot Tab Styles — Native Kyara Design System (Safe for 365px)
+   Autopilot controls and supporting surfaces
    ========================================================================== */
 .card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--shape-large);
   padding: 11px 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transition: border-color 0.15s ease;
 }
 .card:hover { border-color: var(--line2); }
 
 /* Hero Autopilot Card */
 .card--hero {
-  background: linear-gradient(145deg, #191724 0%, #121118 100%);
-  border: 1px solid rgba(255, 77, 46, 0.45);
-  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary-container) 38%, var(--surface-container));
+  border-color: transparent;
+  border-radius: var(--shape-extra-large);
   padding: 13px 14px;
-  box-shadow: 0 4px 22px rgba(0, 0, 0, 0.4), 0 0 16px rgba(255, 77, 46, 0.12), inset 0 1px 0 rgba(255, 77, 46, 0.2);
   display: flex;
   flex-direction: column;
   gap: 11px;
@@ -26,17 +24,13 @@
 .hero-identity { display: flex; align-items: center; gap: 9px; }
 .hero-status { display: flex; align-items: center; gap: 7px; }
 .status-beacon {
-  width: 8px; height: 8px; border-radius: 50%;
-  background: #ffb347; box-shadow: 0 0 8px rgba(255, 179, 71, 0.5); flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+  flex-shrink: 0;
 }
-.status-beacon.is-active {
-  background: #3fbf7f; box-shadow: 0 0 10px rgba(63, 191, 127, 0.85);
-  animation: beacon-pulse 2s infinite ease-in-out;
-}
-@keyframes beacon-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.6; transform: scale(1.2); }
-}
+.status-beacon.is-active { background: var(--ok); }
 .hero-status-text {
   font-family: var(--mono); font-size: 10px; font-weight: 700;
   letter-spacing: 0.08em; color: var(--fg2);
@@ -60,21 +54,6 @@
 .btn--hero-primary {
   flex: 1;
   min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 10px;
-  font-size: 11.5px;
-  font-weight: 700;
-  background: linear-gradient(135deg, #ff4d2e, #ff6a4d);
-  border: 1px solid #ff7a45;
-  color: #0e0d12;
-  font-weight: 800;
-  border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(255, 77, 46, 0.35);
-  cursor: pointer;
-  transition: all 0.18s ease;
   white-space: nowrap;
 }
 .btn--hero-primary span {
@@ -82,31 +61,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.btn--hero-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #ff6a4d, #ff8266);
-  box-shadow: 0 6px 18px rgba(255, 77, 46, 0.5); transform: translateY(-1px);
-}
 
 .btn--hero-secondary {
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 8px 10px;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--raise);
-  border: 1px solid var(--line2);
-  color: var(--fg);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.18s ease;
   white-space: nowrap;
-}
-.btn--hero-secondary:hover:not(:disabled) {
-  background: rgba(255, 77, 46, 0.1); border-color: rgba(255, 77, 46, 0.4);
-  color: #fff; transform: translateY(-1px);
 }
 
 /* Common Card Styles */
@@ -120,17 +78,18 @@
 .module-grid { display: flex; flex-direction: column; gap: 7px; }
 .module-row-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .module-card {
-  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface-container);
+  border: 1px solid color-mix(in srgb, var(--module-accent, var(--outline-variant)) 28%, var(--outline-variant));
+  border-radius: var(--shape-large);
   padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 .module-card:hover { border-color: var(--line2); background: var(--panel2); }
-.module-card--sell { border-left: 3px solid rgba(245, 197, 24, 0.75); }
-.module-card--recycle { border-left: 3px solid rgba(63, 191, 127, 0.75); }
-.module-card--boosters { border-left: 3px solid rgba(255, 77, 46, 0.75); }
-.module-card--market { border-left: 3px solid rgba(77, 214, 255, 0.75); }
-.module-card--games { border-left: 3px solid rgba(167, 139, 250, 0.78); }
+.module-card--sell { --module-accent: var(--gold); }
+.module-card--recycle { --module-accent: var(--ok); }
+.module-card--boosters { --module-accent: var(--primary); }
+.module-card--market { --module-accent: var(--cyan); }
+.module-card--games { --module-accent: var(--purple); }
 .module-card--compact { padding: 8px 10px; }
 .module-card__title { font-weight: 700; font-size: 12.5px; color: var(--fg); cursor: pointer; }
 .module-card__desc { margin: 2px 0 0; font-size: 11px; color: var(--mut); }
@@ -169,19 +128,24 @@
   white-space: nowrap;
 }
 .kyara-segmented {
-  display: flex; background: var(--bg2); border: 1px solid var(--line2);
-  border-radius: 8px; padding: 3px; gap: 3px; width: 100%;
+  display: flex;
+  border: 1px solid var(--outline);
+  border-radius: var(--shape-full);
+  width: 100%;
 }
 .kyara-segmented__pill {
   flex: 1; appearance: none; border: 1px solid transparent; background: transparent;
-  color: var(--mut); font-family: var(--body); font-size: 11px; font-weight: 500;
-  padding: 5px 3px; border-radius: 6px; cursor: pointer; text-align: center;
-  transition: all 0.15s ease; white-space: nowrap;
+  color: var(--fg2); font-family: var(--body); font-size: 11px; font-weight: 600;
+  min-height: 30px; padding: 5px 3px; cursor: pointer; text-align: center;
+  transition: background-color 0.15s ease; white-space: nowrap;
 }
-.kyara-segmented__pill:hover:not(.is-active) { color: var(--fg); background: rgba(255, 255, 255, 0.04); }
+.kyara-segmented__pill:first-child { border-start-start-radius: var(--shape-full); border-end-start-radius: var(--shape-full); }
+.kyara-segmented__pill:last-child { border-start-end-radius: var(--shape-full); border-end-end-radius: var(--shape-full); }
+.kyara-segmented__pill + .kyara-segmented__pill { border-inline-start-color: var(--outline); }
+.kyara-segmented__pill:hover:not(.is-active) { background: var(--state-hover); }
 .kyara-segmented__pill.is-active {
-  background: var(--acc-soft); border: 1px solid rgba(255, 77, 46, 0.45);
-  color: var(--fg); font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
 }
 .rhythm-hint { font-size: 10px; line-height: 1.35; color: var(--mut); padding: 2px 2px 0; }
 .mono-stat { font-family: var(--mono); font-size: 11px; color: var(--fg2); }

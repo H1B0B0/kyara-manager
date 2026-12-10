@@ -36,8 +36,7 @@ export const kyaraDesktopApi = {
   setCockpitDrawer: (drawer: CockpitDrawerBounds | null) =>
     ipcRenderer.invoke('km:desktop:set-cockpit-drawer', drawer),
   checkUpdates: (): Promise<UpdaterStatus> => ipcRenderer.invoke('km:desktop:check-updates'),
-  installUpdateNow: (opts?: { force?: boolean }): Promise<boolean> =>
-    ipcRenderer.invoke('km:desktop:install-update', opts),
+  installUpdateNow: (): Promise<boolean> => ipcRenderer.invoke('km:desktop:install-update'),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('km:desktop:open-external', url),
   testDiscordWebhook: (config?: Partial<DiscordConfig>): Promise<{ ok: boolean; message: string }> =>
     ipcRenderer.invoke('km:desktop:test-discord', config),

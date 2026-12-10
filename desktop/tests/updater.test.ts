@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rememberRequestedUpdateRestart, shouldShowDesktopOnLaunch } from '../src/main/update-launch';
 
 const mocks = vi.hoisted(() => {
   const listeners = new Map<string, Array<(...args: any[]) => void>>();
@@ -29,10 +30,15 @@ describe('DesktopUpdater', () => {
     vi.clearAllMocks();
   });
 
-  it('defers auto-install when busy, calls onBeforeInstallQuit before quitAndInstall, and force-installs on user click (win32)', async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('checks and downloads in the background without installing until an explicit Windows restart', async () => {
+    vi.useFakeTimers();
     const { DesktopUpdater } = await import('../src/main/updater');
-    let busy = true;
     const callOrder: string[] = [];
+    mocks.autoUpdater.autoInstallOnAppQuit = true;
     mocks.autoUpdater.quitAndInstall.mockImplementation(() => {
       callOrder.push('quitAndInstall');
     });
@@ -41,28 +47,34 @@ describe('DesktopUpdater', () => {
       currentVersion: '1.0.1',
       isPackaged: true,
       platform: 'win32',
-      initialDelayMs: 60_000,
+      initialDelayMs: 100,
       installDelayMs: 0,
-      areAccountsBusy: async () => busy,
-      shouldAutoInstall: () => true,
       onBeforeInstallQuit: () => callOrder.push('onBeforeInstallQuit'),
+      onBeforeWindowsRestart: (version) => callOrder.push(`requested:${version}`),
       onStatus: () => {}
     });
 
     updater.start();
+    expect(mocks.autoUpdater.autoDownload).toBe(true);
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+    expect(await updater.installNow()).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+
     const handlers = mocks.listeners.get('update-downloaded') || [];
     expect(handlers.length).toBeGreaterThan(0);
 
     handlers[0]({ version: '1.0.2' });
-    await new Promise((r) => setTimeout(r, 15));
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
 
-    expect(updater.getStatus().status).toBe('waiting');
+    expect(updater.getStatus()).toMatchObject({ status: 'downloaded', availableVersion: '1.0.2' });
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(3);
+    expect(callOrder).toEqual([]);
     expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
 
-    // User clicks "Installer maintenant" even though an account is still busy -> force: true bypasses wait
-    const installed = await updater.tryInstallWhenIdle({ force: true });
-    expect(installed).toBe(true);
-    expect(callOrder).toEqual(['onBeforeInstallQuit', 'quitAndInstall']);
+    expect(await updater.installNow()).toBe(true);
+    expect(await updater.installNow()).toBe(true);
+    expect(callOrder).toEqual(['onBeforeInstallQuit', 'requested:1.0.2', 'quitAndInstall']);
     expect(mocks.autoUpdater.quitAndInstall).toHaveBeenCalledWith(true, true);
     updater.dispose();
   });
@@ -86,8 +98,6 @@ describe('DesktopUpdater', () => {
       execPath: '/Applications/Kyara Manager Desktop.app/Contents/MacOS/Kyara Manager Desktop',
       initialDelayMs: 60_000,
       installDelayMs: 0,
-      areAccountsBusy: async () => false,
-      shouldAutoInstall: () => false,
       onBeforeInstallQuit: onBeforeQuit,
       quitApp,
       onStatus: (s) => events.push(`status:${s.status}`),
@@ -115,8 +125,11 @@ describe('DesktopUpdater', () => {
     expect(events).toContain('status:downloading');
     expect(events).toContain('status:verifying');
     expect(events).toContain('status:downloaded');
+    expect(launchSwap).not.toHaveBeenCalled();
+    expect(onBeforeQuit).not.toHaveBeenCalled();
+    expect(quitApp).not.toHaveBeenCalled();
 
-    const installed = await updater.tryInstallWhenIdle({ force: true });
+    const installed = await updater.installNow();
     expect(installed).toBe(true);
     expect(updater.getStatus().status).toBe('installing');
     expect(launchSwap).toHaveBeenCalledTimes(1);
@@ -126,5 +139,52 @@ describe('DesktopUpdater', () => {
 
     await fs.promises.rm(tmpApp, { recursive: true, force: true });
     updater.dispose();
+  });
+});
+
+describe('window visibility after Windows updates', () => {
+  const updatedArgs = ['kyara.exe', '--updated'];
+  let userData: string;
+
+  beforeEach(() => {
+    userData = fs.mkdtempSync(path.join(os.tmpdir(), 'km-restart-'));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(userData, { recursive: true, force: true });
+  });
+
+  it('starts in the tray after an unattended installer launch but opens from a normal shortcut', () => {
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', updatedArgs)).toBe(false);
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', ['kyara.exe'])).toBe(true);
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'darwin', updatedArgs)).toBe(true);
+  });
+
+  it('consumes an explicit restart only for an updated Windows launch and only once', () => {
+    rememberRequestedUpdateRestart(userData, '1.0.2');
+
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', ['kyara.exe'])).toBe(true);
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', updatedArgs)).toBe(true);
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', updatedArgs)).toBe(false);
+  });
+
+  it('ignores expired, mismatched and malformed markers or unavailable storage', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    rememberRequestedUpdateRestart(userData, '1.0.2');
+    now.mockReturnValue(1_600_000);
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', updatedArgs)).toBe(false);
+
+    rememberRequestedUpdateRestart(userData, '1.0.3');
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', updatedArgs)).toBe(false);
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.3', 'win32', updatedArgs)).toBe(false);
+
+    fs.writeFileSync(path.join(userData, 'update-restart.json'), '{');
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', updatedArgs)).toBe(false);
+    expect(fs.existsSync(path.join(userData, 'update-restart.json'))).toBe(false);
+
+    const missingDir = path.join(userData, 'missing');
+    expect(() => rememberRequestedUpdateRestart(missingDir, '1.0.2')).not.toThrow();
+    expect(shouldShowDesktopOnLaunch(missingDir, '1.0.2', 'win32', updatedArgs)).toBe(false);
   });
 });

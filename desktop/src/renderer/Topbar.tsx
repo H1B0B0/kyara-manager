@@ -20,6 +20,7 @@ import {
 import type { UpdaterStatus } from '../shared/types';
 import type { SilentTab } from './SilentDashboard';
 import { UpdateTopbarPill } from './UpdateOverlay';
+import { DesktopReleaseNotes } from './DesktopReleaseNotes';
 
 export type DesktopTheme = 'kyara' | 'alabaster';
 
@@ -118,7 +119,7 @@ export const Topbar: React.FC<TopbarProps> = ({
       <div className="topbar__brand">
         <img className="brand-badge" src={brandIcon} alt="" />
         <span className="topbar__title">Kyara Desktop</span>
-        <span className="topbar__version">v{appVersion}</span>
+        <DesktopReleaseNotes installedVersion={appVersion} />
       </div>
 
       {showTabs && (

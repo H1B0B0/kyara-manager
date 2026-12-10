@@ -49,7 +49,7 @@ declare global {
       setViewportBounds: (bounds: ViewportBounds | null) => Promise<void>;
       setCockpitDrawer: (drawer: CockpitDrawerBounds | null) => Promise<void>;
       checkUpdates: () => Promise<UpdaterStatus>;
-      installUpdateNow: (opts?: { force?: boolean }) => Promise<boolean>;
+      installUpdateNow: () => Promise<boolean>;
       openExternal: (url: string) => Promise<void>;
       testDiscordWebhook: (config?: Partial<DiscordConfig>) => Promise<{ ok: boolean; message: string }>;
       setMiniMode: (enabled: boolean) => Promise<boolean>;
@@ -73,7 +73,6 @@ export const App: React.FC = () => {
   const [showMobileTransferModal, setShowMobileTransferModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
-  const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [settingsDrawerAccountId, setSettingsDrawerAccountId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<SilentTab>('accounts');
   const [accountScope, setAccountScope] = useState<'all' | 'single'>('all');
@@ -102,25 +101,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     const api = window.kyaraDesktop;
     if (!api) return;
-    void api.getState().then((initial) => {
-      setData(initial);
-      const st = initial?.updater?.status;
-      if (st === 'downloading' || st === 'verifying' || st === 'downloaded' || st === 'waiting' || st === 'installing') {
-        setUpdateModalOpen(true);
-      }
-    });
+    void api.getState().then(setData);
     const unsubState = api.onStateChanged(setData);
     const unsubUpd = api.onUpdaterChanged((updater) => {
       setData((prev) => (prev ? { ...prev, updater } : prev));
-      if (updater.status === 'installing') {
-        setUpdateModalOpen(true);
-      } else if (
-        (updater.status === 'downloading' || updater.status === 'downloaded' || updater.status === 'waiting') &&
-        updater.availableVersion &&
-        updater.availableVersion !== dismissedVersion
-      ) {
-        setUpdateModalOpen(true);
-      }
     });
     const syncHiddenClass = (visible: boolean) => {
       document.documentElement.classList.toggle('km-window-hidden', !visible);
@@ -134,7 +118,7 @@ export const App: React.FC = () => {
       unsubState();
       unsubUpd();
     };
-  }, [dismissedVersion]);
+  }, []);
 
   const setBounds = useCallback((b: ViewportBounds | null) => {
     void window.kyaraDesktop?.setViewportBounds(b);
@@ -233,7 +217,6 @@ export const App: React.FC = () => {
       onOpenDiscord: () => setShowDiscordModal(true),
       onAddAccount: () => setShowAddModal(true),
       onCheckUpdates: () => {
-        setDismissedVersion(null);
         setUpdateModalOpen(true);
         void window.kyaraDesktop.checkUpdates();
       },
@@ -365,10 +348,7 @@ export const App: React.FC = () => {
         onOpenCommandPalette={() => setShowCommandPalette(true)}
         onOpenGuide={() => setShowGuideModal(true)}
         onOpenPreferences={() => setShowPrefsModal(true)}
-        onClickUpdater={() => {
-          setDismissedVersion(null);
-          setUpdateModalOpen(true);
-        }}
+        onClickUpdater={() => setUpdateModalOpen(true)}
       />
 
       <div className="workspace">
@@ -493,7 +473,6 @@ export const App: React.FC = () => {
           }}
           onCheckUpdates={() => {
             setShowPrefsModal(false);
-            setDismissedVersion(null);
             setUpdateModalOpen(true);
             void window.kyaraDesktop.checkUpdates();
           }}
@@ -518,15 +497,10 @@ export const App: React.FC = () => {
       {(updateModalOpen || updater.status === 'installing') && (
         <UpdateOverlay
           updater={updater}
-          autoInstallUpdates={data.config.autoInstallUpdates}
-          onToggleAutoInstall={(next) => void window.kyaraDesktop.updateConfig({ autoInstallUpdates: next })}
-          onInstallNow={() => void window.kyaraDesktop.installUpdateNow({ force: true })}
+          onInstallNow={() => void window.kyaraDesktop.installUpdateNow()}
           onCheckAgain={() => void window.kyaraDesktop.checkUpdates()}
           onOpenRelease={() => void window.kyaraDesktop.openExternal(updater.releaseUrl || RELEASES_FALLBACK_URL)}
-          onDismiss={() => {
-            if (updater.availableVersion) setDismissedVersion(updater.availableVersion);
-            setUpdateModalOpen(false);
-          }}
+          onDismiss={() => setUpdateModalOpen(false)}
         />
       )}
       <CardFoilModal
