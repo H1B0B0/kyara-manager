@@ -65,6 +65,11 @@ android {
         buildConfig = true
     }
 
+    lint {
+        // This AndroidX detector crashes with AGP 8.7.3. The app uses StateFlow, not MutableLiveData.
+        disable.add("NullSafeMutableLiveData")
+    }
+
     androidResources {
         noCompress += listOf("js", "css", "html", "json", "png")
     }
