@@ -255,9 +255,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
             <BoltIcon /> Rythme de vente
           </h3>
           <p className="form-hint">
-            Le marché n'a que 10 créneaux : plus une carte reste en vente, moins le stock s'écoule. Le mode adaptatif vend vite les
-            cartes bon marché (prix plancher, annonce relancée moins chère toutes les 30 min, recyclage si elle ne part pas) et laisse
-            les cartes chères attendre un meilleur prix.
+            Le mode adaptatif vend vite les cartes bon marché et laisse les cartes chères attendre un meilleur prix.
+            Le pilote ne retire que les annonces qu’il a créées.
           </p>
           <div className="form-group" style={{ marginTop: '8px' }}>
             <label className="form-label">Mode</label>
@@ -298,6 +297,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               </div>
             </div>
           )}
+          {(form.autoSellMode === 'adaptive' || form.autoSellMode === 'patient') && (
+            <div className="form-group" style={{ marginTop: '8px' }}>
+              <label htmlFor="km-set-patient-rotation" className="form-label">Délai avant rotation des ventes patientes (min)</label>
+              <input
+                id="km-set-patient-rotation"
+                type="number"
+                min={0}
+                max={2880}
+                value={form.autoSellPatientRotationMinutes}
+                onChange={(e) => handleChange('autoSellPatientRotationMinutes', Number(e.target.value))}
+                className="input input--num"
+              />
+              <p className="form-hint">Rotation uniquement si tous les créneaux sont pris et qu’un doublon attend. 0 laisse l’annonce expirer.</p>
+            </div>
+          )}
           <label className="check-row" style={{ marginTop: '8px' }}>
             <input
               type="checkbox"
@@ -315,7 +329,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
             Mode Turbo Liquidité
           </h3>
           <p className="form-hint">
-            Désengorge les 10 créneaux face aux backlogs de cartes en recyclant immédiatement les cartes lentes ou à faible marge.
+            Libère des créneaux en recyclant des doublons à faible marge. Le seuil porte sur le montant net après les frais de vente.
           </p>
 
           <label className="check-row" style={{ marginTop: '8px' }}>
@@ -328,7 +342,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           </label>
 
           <div className="form-group" style={{ marginTop: '8px' }}>
-            <label className="form-label">Recyclage direct si gain net de vente ≤ (◆)</label>
+            <label className="form-label">Recyclage direct si montant net après frais ≤ (◆)</label>
             <input
               type="number"
               value={form.autoSellTurboMaxNetProfit}

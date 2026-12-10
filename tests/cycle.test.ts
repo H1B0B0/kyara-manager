@@ -65,6 +65,27 @@ describe('automation dispatch', () => {
     expect(actions.ledger).toHaveBeenCalledTimes(1);
     expect(actions.snapshot).toHaveBeenCalledTimes(2);
   });
+  it('settles custom-threshold recycling before auto-sell and passes the protected IDs on', async () => {
+    mockChrome({ settings: { autoRecycleMaxNetByRarity: { R: 5 } } });
+    const events: string[] = [];
+    actions.recycle.mockImplementationOnce(async (_dashboard, _ledger, protectedFromSale: Set<number>) => {
+      events.push('recycle:start');
+      await Promise.resolve();
+      protectedFromSale.add(42);
+      events.push('recycle:end');
+      return { recycledCopies: 0 };
+    });
+    actions.sell.mockImplementationOnce(async (_dashboard, _ledger, options) => {
+      events.push('sell:start');
+      expect(options.protectedFromSale).toEqual(new Set([42]));
+      return { listedCount: 0, repriced: 0, recycledCopies: 0 };
+    });
+
+    const { runAutomationCycle } = await import('../src/content/automation/cycle');
+    expect((await runAutomationCycle({ manual: true })).ok).toBe(true);
+    expect(events).toEqual(['recycle:start', 'recycle:end', 'sell:start']);
+  });
+
   it('keeps running independent tasks when one of them fails', async () => {
     mockChrome({ settings: { wishlistAutoBuyEnabled: true } });
     actions.open.mockRejectedValue(new Error('boom'));

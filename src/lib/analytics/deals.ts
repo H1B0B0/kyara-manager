@@ -58,6 +58,7 @@ export function evaluateDeal(
     marketStats?.competingLowestFixed,
     marketStats?.secondLowestFixed
   );
+  const nextCompetitor = pickPositive(marketStats?.competingSecondLowestFixed);
   const refMedian = median7d ?? median30d ?? median24h ?? lastPrice ?? null;
   const rawSales = marketStats?.sales7d ?? listing.prices?.sales7d ?? listing.sales7d ?? char.sales7d;
   const sales7d = Number.isFinite(Number(rawSales)) && Number(rawSales) >= 0 ? Number(rawSales) : 0;
@@ -85,26 +86,29 @@ export function evaluateDeal(
     };
   }
 
-  // Conservative resale estimation: anchor on the lowest fresh market signal (never exceed today's
-  // median/last sale or live competition) and apply a bearish-trend 48h haircut when prices decline.
-  let anchorPrice = refMedian;
-  if (median24h && median24h < anchorPrice) anchorPrice = median24h;
-  if (lastPrice && lastPrice < anchorPrice) anchorPrice = lastPrice;
-  if (competingRaw && competingRaw > buyPrice && competingRaw - 1 < anchorPrice) {
-    anchorPrice = competingRaw - 1;
-  }
+  // With agreeing weekly and monthly medians, a low ask or one transaction alone
+  // does not establish a falling market. Recent sales or several lower offers can.
+  const stableHistory = median7d !== null && median30d !== null
+    && Math.abs(median7d - median30d) <= median30d * 0.05;
+  const lowerPrice = refMedian * 0.9;
+  const isLow = (price: number | null) => price !== null && price < lowerPrice;
+  const decliningMarket = (isLow(median24h) && (isLow(lastPrice) || isLow(competingRaw)))
+    || isLow(nextCompetitor);
+  const useStableHistory = stableHistory && !decliningMarket;
+  const competitionCap = competingRaw !== null && (!useStableHistory || !isLow(competingRaw))
+    ? Math.max(1, competingRaw - 1)
+    : refMedian;
+  const anchorPrice = useStableHistory
+    ? Math.min(refMedian, isLow(median24h) ? refMedian : (median24h ?? refMedian), competitionCap)
+    : Math.min(refMedian, median24h ?? refMedian, lastPrice ?? refMedian, competitionCap);
 
   const drop7vs30 = median7d && median30d && median7d < median30d ? (median30d - median7d) / median30d : 0;
   const dropRecentVs7 = median7d && anchorPrice < median7d ? (median7d - anchorPrice) / median7d : 0;
   const bearishHaircut = Math.min(0.15, Math.max(drop7vs30, dropRecentVs7) * 0.6);
-  const resaleMultiplier = Math.max(0.75, 0.93 - bearishHaircut);
+  const resaleMultiplier = useStableHistory ? 1 : Math.max(0.75, 0.93 - bearishHaircut);
 
-  let rawTarget = Math.floor(anchorPrice * resaleMultiplier);
-  if (competingRaw && competingRaw > buyPrice + 1) {
-    rawTarget = Math.min(rawTarget, competingRaw - 1);
-  }
   const discountPct = Math.round(((refMedian - buyPrice) / refMedian) * 100);
-  const targetResalePrice = Math.max(buyPrice + 1, rawTarget);
+  const targetResalePrice = Math.max(1, Math.floor(anchorPrice * resaleMultiplier));
   const netResale = computeNetProceeds(targetResalePrice);
   const flipProfit = netResale - buyPrice;
   const roiPct = Math.round((flipProfit / buyPrice) * 100);

@@ -38,6 +38,7 @@ export interface KyaraSettings {
   autoSellPremiumAbove: number;
   autoSellMinNetOverRecycle: number;
   autoSellDurationHours: number;
+  autoSellPatientRotationMinutes: number;
   autoSellMedianFloorPct: number;
   autoSellMaxListings: number;
   autoSellVelocityFirst: boolean;
@@ -114,6 +115,7 @@ export const DEFAULT_SETTINGS: KyaraSettings = {
   autoSellPremiumAbove: 60,
   autoSellMinNetOverRecycle: 2,
   autoSellDurationHours: 12,
+  autoSellPatientRotationMinutes: 90,
   autoSellMedianFloorPct: 70,
   autoSellMaxListings: 10,
   autoSellVelocityFirst: true,
@@ -173,6 +175,35 @@ export const DEFAULT_SETTINGS: KyaraSettings = {
   batchBuyDefaultMaxPrice: { C: 5, U: 6, R: 10, E: 35, L: 140, M: 600 }
 };
 
+export function getAutoRecycleNetThreshold(settings: Partial<KyaraSettings>, rarity: Rarity): number {
+  const selected = Array.isArray(settings.autoRecycleRarities)
+    ? settings.autoRecycleRarities
+    : DEFAULT_SETTINGS.autoRecycleRarities;
+  if (settings.autoRecycleEnabled === false || !AUTO_RECYCLE_THRESHOLD_RARITIES.includes(rarity) || !selected.includes(rarity)) return 0;
+  const threshold = Number(settings.autoRecycleMaxNetByRarity?.[rarity]);
+  return Number.isFinite(threshold) && threshold > 0 ? Math.round(threshold) : 0;
+}
+
+export function resolveAdaptiveSellThresholds(settings: Partial<KyaraSettings>) {
+  const cheap = Number(settings.autoSellCheapBelow ?? DEFAULT_SETTINGS.autoSellCheapBelow);
+  const premium = Number(settings.autoSellPremiumAbove ?? DEFAULT_SETTINGS.autoSellPremiumAbove);
+  const cheapBelow = Number.isFinite(cheap)
+    ? Math.max(2, Math.min(500, Math.round(cheap)))
+    : DEFAULT_SETTINGS.autoSellCheapBelow;
+  const premiumAbove = Math.max(
+    cheapBelow + 1,
+    Number.isFinite(premium) ? Math.min(5000, Math.round(premium)) : DEFAULT_SETTINGS.autoSellPremiumAbove
+  );
+  return { cheapBelow, premiumAbove };
+}
+
+export function resolvePatientRotationMinutes(settings: Partial<KyaraSettings>): number {
+  const minutes = Number(settings.autoSellPatientRotationMinutes ?? DEFAULT_SETTINGS.autoSellPatientRotationMinutes);
+  return Number.isFinite(minutes)
+    ? Math.max(0, Math.min(2880, Math.round(minutes)))
+    : DEFAULT_SETTINGS.autoSellPatientRotationMinutes;
+}
+
 // Public UI keys are canonical; legacy keys remain synchronized for compatibility.
 export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettings {
   const settings = { ...DEFAULT_SETTINGS, ...raw };
@@ -188,12 +219,10 @@ export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettin
   if (!['adaptive', 'fast', 'normal', 'patient'].includes(settings.autoSellMode)) {
     settings.autoSellMode = DEFAULT_SETTINGS.autoSellMode;
   }
-  const cheap = Number(settings.autoSellCheapBelow);
-  settings.autoSellCheapBelow = Number.isFinite(cheap) ? Math.max(2, Math.min(500, Math.round(cheap))) : DEFAULT_SETTINGS.autoSellCheapBelow;
-  const premium = Number(settings.autoSellPremiumAbove);
-  settings.autoSellPremiumAbove = Number.isFinite(premium)
-    ? Math.max(settings.autoSellCheapBelow + 1, Math.min(5000, Math.round(premium)))
-    : Math.max(settings.autoSellCheapBelow + 1, DEFAULT_SETTINGS.autoSellPremiumAbove);
+  const { cheapBelow, premiumAbove } = resolveAdaptiveSellThresholds(settings);
+  settings.autoSellCheapBelow = cheapBelow;
+  settings.autoSellPremiumAbove = premiumAbove;
+  settings.autoSellPatientRotationMinutes = resolvePatientRotationMinutes(settings);
   if (Array.isArray(settings.autoRecycleRarities)) {
     const list = settings.autoRecycleRarities;
     if (list.length === 2 && list.includes('C') && list.includes('U') && !list.includes('R')) {

@@ -8,19 +8,20 @@ import { triageDuplicatesLive } from './market-triage';
 /** Recycles `qty` reserved copies. The caller must have reserved them in the ledger first. */
 export async function recycleCopies(
   book: CardLedger,
-  card: { characterId: number; name: string; rarity: string; recycleValue: number },
+  card: { characterId: number; name: string; rarity: string; recycleValue: number; verdictReason?: string },
   qty: number,
   label = 'Recyclé'
 ): Promise<{ qty: number; gained: number } | null> {
+  const reason = card.verdictReason ? ` · ${card.verdictReason}` : '';
   if (state.currentSettings.dryRun) {
-    await appendJournal('recycle', `[SIMULATION] Recyclerait ${card.name} [${card.rarity}] ×${qty} (+${qty * card.recycleValue} ◆)`);
+    await appendJournal('recycle', `[SIMULATION] Recyclerait ${card.name} [${card.rarity}] ×${qty} (+${qty * card.recycleValue} ◆)${reason}`);
     return { qty, gained: qty * card.recycleValue };
   }
   try {
     const res = await kyaraApi(`/me/collection/${card.characterId}/recycle`, { method: 'POST', body: { qty } });
     const gained = Number(res?.gained ?? qty * card.recycleValue);
     await recordCumulativeMetric({ chakraFromRecycle: gained, cardsRecycled: qty });
-    await appendJournal('recycle', `${label} : ${card.name} [${card.rarity}] ×${qty} (+${gained} ◆)`);
+    await appendJournal('recycle', `${label} : ${card.name} [${card.rarity}] ×${qty} (+${gained} ◆)${reason}`);
     return { qty, gained };
   } catch (err: any) {
     book.release(card.characterId, qty, 'recycle');
@@ -31,7 +32,8 @@ export async function recycleCopies(
 
 export async function executeAutoRecycle(
   dashboard: any,
-  ledger?: CardLedger
+  ledger?: CardLedger,
+  protectedFromSale?: Set<number>
 ): Promise<{ recycledCards: number; recycledCopies: number; chakraGained: number }> {
   const total = { recycledCards: 0, recycledCopies: 0, chakraGained: 0 };
   const book = ledger ?? (await loadCardLedger());
@@ -41,6 +43,11 @@ export async function executeAutoRecycle(
       !d.pinned &&
       (d.canAutoRecycle || (d.verdict === 'RECYCLER' && state.currentSettings.autoRecycleRarities.includes(d.rarity)))
   );
+  if (protectedFromSale) {
+    for (const candidate of candidates) {
+      if (candidate.matchesAutoRecycleThreshold) protectedFromSale.add(candidate.characterId);
+    }
+  }
   if (!candidates.length) return total;
 
   // Writes are paced by the API layer; a few in flight hide the network latency between them.

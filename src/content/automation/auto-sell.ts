@@ -4,17 +4,20 @@ import { runtimeCache } from '../cache';
 import { appendJournal } from '../journal';
 import { evaluateDuplicate } from '../../lib/analytics/duplicates';
 import { DEFAULT_RECYCLE_VALUES } from '../../lib/analytics/constants';
+import { computeNetProceeds } from '../../lib/analytics/fees';
+import { estimateSaleProbability } from '../../lib/analytics/market-depth';
 import { createLimiter } from '../../lib/concurrency';
 import type { Rarity } from '../../types/kyara';
 import { isRarityAllowedForAutoSell, type SellMode } from '../../types/settings';
 import { isInterrupted, loadCardLedger, type CardLedger } from '../safety';
 import { fetchLiveStats } from './sell-live';
 import { recycleCopies } from './auto-recycle';
-import { HINT_TTL_MS, loadRepriceHints, retireStaleListings, saveRepriceHints } from './reprice';
+import { HINT_TTL_MS, loadRepriceHints, rememberManagedListing, retireStaleListings, saveRepriceHints } from './reprice';
 
 export interface SellOptions {
   /** Overrides the saved sell mode for this run only (e.g. the "sell everything fast" button). */
   mode?: SellMode;
+  protectedFromSale?: ReadonlySet<number>;
 }
 
 export interface SellResult {
@@ -90,7 +93,7 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
     ? sourceDuplicates.map((d: any) => evaluateDuplicateFromCache(Number(d.characterId), d, book, recycleMap, settings))
     : sourceDuplicates;
 
-  const stale = await retireStaleListings({ book, duplicates, hints, settings });
+  const stale = await retireStaleListings({ book, duplicates, hints, settings, protectedFromSale: options.protectedFromSale });
   result.repriced = stale.cancelled;
 
   // Ensure cards in stale.chars that are NOT in duplicates are added to duplicates
@@ -110,23 +113,22 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
 
   const recycleRarities: string[] = Array.isArray(settings.autoRecycleRarities) ? settings.autoRecycleRarities : ['C', 'U', 'R'];
   const eligible = (d: any) => {
-    const customThreshold = Number(settings.autoRecycleMaxNetByRarity?.[d.rarity as Rarity] ?? 0);
-    return (
-      !d.pinned &&
-      d.spare > 0 &&
-      isRarityAllowedForAutoSell((d.rarity || 'C') as Rarity, settings) &&
-      Boolean(
-        d.canAutoSell ||
-          (d.canAutoRecycle &&
-            settings.autoRecycleEnabled &&
-            recycleRarities.includes(d.rarity) &&
-            (d.sellProfile?.turbo || customThreshold > 0))
-      )
-    );
+    if (d.pinned) return false;
+    const hasSellableCopy = d.spare > 0 && isRarityAllowedForAutoSell((d.rarity || 'C') as Rarity, settings);
+    const canRecycle =
+      d.canAutoRecycle &&
+      settings.autoRecycleEnabled &&
+      recycleRarities.includes(d.rarity) &&
+      (d.matchesAutoRecycleThreshold || (hasSellableCopy && d.sellProfile?.turbo));
+    return Boolean((hasSellableCopy && d.canAutoSell) || canRecycle);
   };
   const listedChars = new Set<number>(book.listings.map((l: any) => Number(l.character?.id ?? l.characterId)));
   const rawPool = duplicates
-    .filter((d) => !listedChars.has(d.characterId) && (stale.chars.has(d.characterId) || eligible(d)))
+    .filter((d) =>
+      !listedChars.has(d.characterId) &&
+      !options.protectedFromSale?.has(Number(d.characterId)) &&
+      (stale.chars.has(d.characterId) || eligible(d))
+    )
     .sort((a, b) => sellPriority(b) - sellPriority(a));
 
   // Exclude candidates currently in eviction cooldown so evicted cards are not immediately re-listed.
@@ -157,7 +159,7 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
       const cand = pool[i];
       const stats = await live.get(i)!;
       const avail = book.get(cand.characterId);
-      if (avail.spare <= 0) continue;
+      if (avail.spare <= 0 && avail.recyclable <= 0) continue;
 
       const ev = evaluateDuplicate(
         { id: cand.characterId, name: cand.name, rarity: cand.rarity, series: cand.series },
@@ -169,30 +171,36 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
         avail.pinned
       );
       const canRecycle = settings.autoRecycleEnabled && recycleRarities.includes(cand.rarity);
-      const customThreshold = Number(settings.autoRecycleMaxNetByRarity?.[cand.rarity as Rarity] ?? 0);
 
-      if (ev.canAutoRecycle && canRecycle && (ev.sellProfile?.turbo || customThreshold > 0)) {
+      const canRecycleThroughTurbo = avail.spare > 0 && ev.sellProfile?.turbo;
+      if (ev.canAutoRecycle && canRecycle && (ev.matchesAutoRecycleThreshold || canRecycleThroughTurbo)) {
         const recQty = avail.recyclable ?? avail.spare;
         if (recQty <= 0 || !book.reserve(cand.characterId, recQty, 'recycle')) continue;
         const done = await recycleCopies(
           book,
-          cand,
+          ev,
           recQty,
-          customThreshold > 0 && !ev.sellProfile?.turbo ? 'Recyclage Seuil Net' : 'Recyclage Turbo'
+          ev.matchesAutoRecycleThreshold ? 'Recyclage Seuil Net' : 'Recyclage Turbo'
         );
         if (done) result.recycledCopies += done.qty;
         continue;
       }
-      if (!ev.canAutoSell) continue;
+      if (avail.spare <= 0 || !ev.canAutoSell) continue;
 
       let price = ev.prices.recommended;
       const hint = hints.get(cand.characterId);
       if (hint && Date.now() - hint.at < HINT_TTL_MS) {
-        if (hint.ceiling < ev.prices.minSafe && ev.sellProfile?.recycleStale && canRecycle) {
+        const withinRecycleCap = ev.autoRecycleNetCap == null || ev.fees.netProceeds <= ev.autoRecycleNetCap;
+        if (hint.ceiling < ev.prices.minSafe && ev.sellProfile?.recycleStale && canRecycle && withinRecycleCap) {
           // Stalled below the safety floor: free the slot by recycling instead of dumping.
           hints.delete(cand.characterId);
           if (book.reserve(cand.characterId, 1, 'recycle')) {
-            const done = await recycleCopies(book, cand, 1, 'Recyclé après stagnation');
+            const done = await recycleCopies(
+              book,
+              { ...ev, verdictReason: `Vente estimée à ${ev.prices.recommended} ◆ (${ev.fees.netProceeds} ◆ nets)` },
+              1,
+              'Recyclé après stagnation'
+            );
             if (done) result.recycledCopies += done.qty;
           }
           continue;
@@ -200,13 +208,14 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
         price = Math.min(price, Math.max(hint.ceiling, ev.prices.minSafe));
       }
       const durationHours = ev.sellProfile?.durationHours ?? 12;
+      const netProceeds = computeNetProceeds(price);
 
       if (settings.dryRun) {
         slots -= 1;
         result.listedCount += 1;
         await appendJournal(
           'sell',
-          `[SIMULATION] Mettrait en vente ${cand.name} [${cand.rarity}] à ${price} ◆ (${ev.sellTier}, net ${ev.fees.netProceeds} ◆)`
+          `[SIMULATION] Mettrait en vente ${cand.name} [${cand.rarity}] à ${price} ◆ (${ev.sellTier}, net ${netProceeds} ◆)`
         );
         continue;
       }
@@ -228,10 +237,17 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
           createdAt: created?.createdAt || new Date().toISOString()
         };
         book.listingCreated({ id: String(created?.id ?? `local-${cand.characterId}-${Date.now()}`), ...info });
-        if (created?.id) state.previousActiveListings.set(String(created.id), info);
+        if (created?.id) {
+          const listingId = String(created.id);
+          state.previousActiveListings.set(listingId, info);
+          await rememberManagedListing(listingId, durationHours).catch(() =>
+            appendJournal('warn', `Annonce de ${cand.name} créée · suivi automatique indisponible.`)
+          );
+        }
+        const saleProb = estimateSaleProbability(stats.sales7d, price, ev.referenceMedian, ev.lowestFixed);
         await appendJournal(
           'sell',
-          `Mise en vente ${ev.sellTier === 'fast' ? '⚡ rapide' : ev.sellTier === 'patient' ? 'patiente' : 'auto'} : ${cand.name} [${cand.rarity}] à ${price} ◆ (net +${ev.fees.netProceeds} ◆ · prob 24h ${ev.saleProb.p24h}%)`
+          `Mise en vente ${ev.sellTier === 'fast' ? '⚡ rapide' : ev.sellTier === 'patient' ? 'patiente' : 'auto'} : ${cand.name} [${cand.rarity}] à ${price} ◆ (net +${netProceeds} ◆ · prob 24h ${saleProb.p24h}%)`
         );
       } catch (err: any) {
         book.release(cand.characterId, 1, 'list');

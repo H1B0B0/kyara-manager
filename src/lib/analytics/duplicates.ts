@@ -1,5 +1,5 @@
 import { Rarity, DuplicateCard, DecisionPedagogy } from '../../types/kyara';
-import { KyaraSettings, DEFAULT_SETTINGS, PricingStrategy, isRarityAllowedForAutoSell } from '../../types/settings';
+import { KyaraSettings, DEFAULT_SETTINGS, PricingStrategy, getAutoRecycleNetThreshold, isRarityAllowedForAutoSell } from '../../types/settings';
 import { DEFAULT_RECYCLE_VALUES, RARITY_PRICE_FLOORS, RARITY_LABELS } from './constants';
 import { computeSpareCopies, computeRecyclableCopies, computeNetProceeds, computeListingFee, computeSaleTax } from './fees';
 import { LiveMarketDepth, computeLiveMarketDepth, estimateSaleProbability } from './market-depth';
@@ -96,38 +96,47 @@ export function evaluateDuplicate(
 
   const minSafePrice = Math.max(recycleValue + 1, rarityFloor, effectiveGuardFloor);
 
+  // Asking prices alone do not justify a premium beyond the existing max-price strategy.
+  const premiumCeiling = referenceMedian !== null ? Math.round(referenceMedian * 1.25) : null;
+  const overpricedBook = premiumCeiling !== null && lowestFixed !== null && lowestFixed > premiumCeiling;
+  const competitiveAsk = overpricedBook ? null : lowestFixed;
+
   let rawQuick = referenceMedian ?? rarityFloor;
   if (bestBuyOrder && referenceMedian && bestBuyOrder >= referenceMedian * 0.85) {
     rawQuick = bestBuyOrder;
-  } else if (lowestFixed !== null) {
-    rawQuick = Math.max(rarityFloor, lowestFixed - 1);
+  } else if (competitiveAsk !== null) {
+    rawQuick = Math.max(rarityFloor, competitiveAsk - 1);
   } else if (referenceMedian !== null) {
     rawQuick = Math.max(rarityFloor, Math.round(referenceMedian * 0.95));
   }
   const quickPrice = Math.max(minSafePrice, Math.round(rawQuick));
 
-  const medianSource = liveTop5 ?? liveMedian20;
+  const medianSource = overpricedBook ? null : liveTop5 ?? liveMedian20;
   const rawRecent20Median =
     medianSource !== null
       ? Math.max(rarityFloor, lowestFixed !== null ? Math.min(medianSource, lowestFixed - 1) : medianSource)
       : rawQuick;
   const recent20MedianPrice = Math.max(minSafePrice, Math.round(rawRecent20Median));
 
-  const avgSource = liveTop5 !== null && liveAvg20 !== null ? Math.min(liveAvg20, liveTop5) : (liveTop5 ?? liveAvg20);
+  const avgSource = overpricedBook ? null : (
+    liveTop5 !== null && liveAvg20 !== null ? Math.min(liveAvg20, liveTop5) : (liveTop5 ?? liveAvg20)
+  );
   const rawRecent20Avg =
     avgSource !== null
       ? Math.max(rarityFloor, lowestFixed !== null ? Math.min(Math.round(avgSource), lowestFixed - 1) : Math.round(avgSource))
       : rawQuick;
   const recent20AvgPrice = Math.max(minSafePrice, Math.round(rawRecent20Avg));
 
-  let rawFlash = lowestFixed !== null ? Math.max(rarityFloor, lowestFixed - 1) : bestBuyOrder || minSafePrice;
+  const rawFlash = competitiveAsk !== null
+    ? Math.max(rarityFloor, competitiveAsk - 1)
+    : bestBuyOrder || (overpricedBook ? rawQuick : minSafePrice);
   const flashPrice = Math.max(recycleValue + 1, rarityFloor, Math.round(rawFlash));
 
   const rawBalanced = referenceMedian ?? lowestFixed ?? rarityFloor;
   const balancedPrice = Math.max(minSafePrice, Math.round(rawBalanced));
 
   const rawMax = highestFixed
-    ? Math.min(highestFixed, referenceMedian ? Math.round(referenceMedian * 1.25) : highestFixed)
+    ? Math.min(highestFixed, premiumCeiling ?? highestFixed)
     : referenceMedian
       ? Math.round(referenceMedian * 1.15)
       : balancedPrice;
@@ -171,7 +180,10 @@ export function evaluateDuplicate(
 
   const velocityFirst = profile.velocityFirst;
   const turboEnabled = profile.turbo;
-  const turboMaxNet = Number(settings?.autoSellTurboMaxNetProfit ?? 4);
+  const configuredTurboCap = Number(settings.autoSellTurboMaxNetProfit ?? DEFAULT_SETTINGS.autoSellTurboMaxNetProfit);
+  const turboMaxNet = Number.isFinite(configuredTurboCap) && configuredTurboCap >= 0
+    ? configuredTurboCap
+    : DEFAULT_SETTINGS.autoSellTurboMaxNetProfit;
   const minVelocity12h = 20;
   const estimatedSales48h = sales7d !== null ? Math.round(((sales7d / 7) * 2) * 10) / 10 : null;
   const isSlowMover = sales7d !== null && (sales7d < 3 || saleProb.p12h < minVelocity12h);
@@ -183,43 +195,39 @@ export function evaluateDuplicate(
     ? settings.autoRecycleRarities
     : ['C', 'U', 'R'];
 
-  const customMaxNetRaw = settings?.autoRecycleMaxNetByRarity?.[rarity];
-  const customMaxNet =
-    customMaxNetRaw !== undefined &&
-    customMaxNetRaw !== null &&
-    Number.isFinite(Number(customMaxNetRaw)) &&
-    Number(customMaxNetRaw) > 0
-      ? Math.round(Number(customMaxNetRaw))
-      : 0;
+  const customMaxNet = getAutoRecycleNetThreshold(settings, rarity);
+  const matchesAutoRecycleThreshold =
+    !isPinned &&
+    customMaxNet > 0 &&
+    actualMarketNet !== null &&
+    actualMarketNet <= customMaxNet;
+
+  const recycleCap = customMaxNet > 0 ? customMaxNet : turboEnabled ? turboMaxNet : null;
+  const withinRecycleCap = recycleCap === null || netProceeds <= recycleCap;
+  let recycleSaleNet = netProceeds;
+  const recycleAtMarketNet = actualMarketNet !== null && actualMarketNet <= recycleValue &&
+    (recycleCap === null || actualMarketNet <= recycleCap);
 
   if (isPinned) {
     verdict = 'PROTÉGÉ';
     verdictReason = "Carte favorite protégée (exclue de l'auto-vente et de l'auto-recyclage)";
+  } else if (matchesAutoRecycleThreshold) {
+    verdict = 'RECYCLER';
+    recycleSaleNet = actualMarketNet;
+    verdictReason = `Seuil Auto-Recycle (${rarity}) : marché ${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net ≤ ${customMaxNet} ◆ · Recyclage immédiat (+${recycleValue} ◆)`;
   } else if (
-    actualMarketPrice !== null &&
-    actualMarketNet !== null &&
-    actualMarketNet <= recycleValue &&
+    recycleAtMarketNet &&
     rarity !== 'L' &&
     rarity !== 'M'
   ) {
     verdict = 'RECYCLER';
+    recycleSaleNet = actualMarketNet;
     verdictReason = `Vente (${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net après commission) ≤ recyclage sans frais (+${recycleValue} ◆) · Recyclage direct`;
-  } else if (
-    customMaxNet > 0 &&
-    allowedRecycleRarities.includes(rarity) &&
-    rarity !== 'L' &&
-    rarity !== 'M' &&
-    actualMarketPrice !== null &&
-    actualMarketNet !== null &&
-    actualMarketNet <= customMaxNet
-  ) {
-    verdict = 'RECYCLER';
-    verdictReason = `Seuil Auto-Recycle (${rarity}) : marché ${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net ≤ ${customMaxNet} ◆ · Recyclage immédiat (+${recycleValue} ◆)`;
   } else if (isSurging && settings?.speculateHoldSurging !== false) {
     verdict = 'CONSERVER';
     verdictReason = `📈 En forte hausse (+${trendPct}% sur 7j vs 30j) · Conservation conseillée`;
   } else if (referenceMedian === null && lowestFixed === null) {
-    if (allowedRecycleRarities.includes(rarity) && rarity !== 'E' && rarity !== 'L' && rarity !== 'M') {
+    if (withinRecycleCap && allowedRecycleRarities.includes(rarity) && rarity !== 'E' && rarity !== 'L' && rarity !== 'M') {
       verdict = 'RECYCLER';
       verdictReason = `Aucune demande marché (0 vente 30j) · Recyclage immédiat (+${recycleValue} ◆)`;
     } else {
@@ -229,12 +237,18 @@ export function evaluateDuplicate(
   } else if (rarity === 'L') {
     verdict = 'VENDRE';
     verdictReason = `Légendaire en surplus : mise en vente conseillée à ${recommendedPrice} ◆ (net ${netProceeds} ◆)`;
-  } else if (turboEnabled && (rarity === 'C' || rarity === 'U') && netGainOverRecycle <= turboMaxNet) {
+  } else if (!withinRecycleCap) {
+    verdictReason = `Vente estimée à ${recommendedPrice} ◆ (${netProceeds} ◆ nets), au-dessus du seuil de recyclage de ${recycleCap} ◆ nets`;
+    if ((actualMarketNet !== null && actualMarketNet <= recycleValue) || (velocityFirst && isSlowMover && netProceeds > 15)) {
+      verdict = 'CONSERVER';
+    }
+  } else if (
+    turboEnabled &&
+    netProceeds <= turboMaxNet &&
+    (rarity === 'C' || rarity === 'U' || isSlowMover)
+  ) {
     verdict = 'RECYCLER';
-    verdictReason = `⚡ Turbo Liquidité : gain modeste (+${netGainOverRecycle} ◆ net, ~${estimatedSales48h ?? 0} vte/48h) · Recyclage immédiat (+${recycleValue} ◆)`;
-  } else if (turboEnabled && isSlowMover && (rarity === 'C' || rarity === 'U' || netProceeds <= 15)) {
-    verdict = 'RECYCLER';
-    verdictReason = `⚡ Turbo Liquidité : vente trop lente (~${estimatedSales48h ?? 0} vte/48h) · Recyclage ${recycleValue} ◆ conseillé`;
+    verdictReason = `⚡ Turbo Liquidité : vente estimée à ${recommendedPrice} ◆ (${netProceeds} ◆ nets) · Seuil de recyclage ${Math.min(turboMaxNet, recycleCap ?? turboMaxNet)} ◆ nets`;
   } else if (isCrash && strategy === 'flash' && netGainOverRecycle >= minNetDiff) {
     verdict = 'VENDRE';
     verdictReason = `⚡ Vente Flash Krach (-${crashDiscountPct}% vs 7j) : placé à ${recommendedPrice} ◆ · Net ${netProceeds} ◆ (+${netGainOverRecycle} ◆ vs recyclage)`;
@@ -348,6 +362,7 @@ export function evaluateDuplicate(
     pinned: isPinned,
     canAutoSell,
     canAutoRecycle,
+    matchesAutoRecycleThreshold,
     sellTier: profile.tier,
     sellProfile: profile,
     score,
@@ -364,11 +379,13 @@ export function evaluateDuplicate(
       median: referenceMedian || recommendedPrice,
       minSafe: minSafePrice
     },
+    autoRecycleNetCap: recycleCap,
     fees: {
       sellerTax: saleTax,
       depositFee: listingFee,
       netProceeds,
-      netGainOverRecycle
+      netGainOverRecycle,
+      recycleSaleNet
     },
     saleProb,
     pedagogy

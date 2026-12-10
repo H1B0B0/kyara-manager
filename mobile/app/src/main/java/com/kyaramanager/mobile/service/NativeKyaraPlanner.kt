@@ -17,7 +17,8 @@ data class NativeRecycleCandidate(
     val characterId: Int,
     val name: String,
     val rarity: String,
-    val qty: Int
+    val qty: Int,
+    val verdictReason: String
 )
 
 /**
@@ -142,6 +143,10 @@ object NativeKyaraPlanner {
         }
 
         val keepCopies = max(1, settings.optInt("autoRecycleKeepCopies", 1))
+        val thresholds = settings.optJSONObject("autoRecycleMaxNetByRarity")
+        val turboEnabled = settings.optBoolean("autoSellTurboLiquidity", false)
+        val turboCap = settings.optDouble("autoSellTurboMaxNetProfit", 4.0)
+            .takeIf { it.isFinite() && it >= 0 } ?: 4.0
         val out = mutableListOf<NativeRecycleCandidate>()
         for (i in 0 until collection.length()) {
             val entry = collection.optJSONObject(i) ?: continue
@@ -159,8 +164,19 @@ object NativeKyaraPlanner {
                 (cached.optString("verdict") == "RECYCLER" && rarity in allowedRarities)
             if (!verdictOk) continue
 
+            val customCap = thresholds?.optDouble(rarity)?.takeIf {
+                it.isFinite() && it > 0 && rarity in allowedRarities && rarity != "L" && rarity != "M"
+            }
+            val usesTurbo = turboEnabled && cached.optJSONObject("sellProfile")?.optBoolean("turbo", true) != false
+            val netCap = customCap ?: turboCap.takeIf { usesTurbo }
+            if (netCap != null) {
+                val fees = cached.optJSONObject("fees")
+                val saleNet = fees?.optDouble("recycleSaleNet", fees.optDouble("netProceeds")) ?: Double.NaN
+                if (!saleNet.isFinite() || saleNet < 0 || saleNet > netCap) continue
+            }
+
             val name = cached.optString("name").ifBlank { "Carte #$cid" }
-            out.add(NativeRecycleCandidate(cid, name, rarity, freeCopies))
+            out.add(NativeRecycleCandidate(cid, name, rarity, freeCopies, cached.optString("verdictReason")))
         }
         return out
     }

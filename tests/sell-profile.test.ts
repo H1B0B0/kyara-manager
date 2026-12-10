@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, normalizeSettings } from '../src/types/settings';
+import { DEFAULT_SETTINGS, normalizeSettings, resolveAdaptiveSellThresholds } from '../src/types/settings';
 import { nextRepriceCeiling, resolveSellProfile, resolveSellTier } from '../src/lib/analytics/sell-profile';
 import { DEFAULT_RECYCLE_VALUES } from '../src/lib/analytics/constants';
 import { evaluateDuplicate } from '../src/lib/analytics/duplicates';
@@ -10,6 +10,18 @@ describe('sell profiles', () => {
     expect(resolveSellTier(DEFAULT_SETTINGS, 30)).toBe('normal');
     expect(resolveSellTier(DEFAULT_SETTINGS, 120)).toBe('patient');
     expect(resolveSellTier(DEFAULT_SETTINGS, null)).toBe('normal');
+  });
+  it('uses the same custom cutoffs as the adaptive display', () => {
+    const settings = { autoSellCheapBelow: 8, autoSellPremiumAbove: 40 };
+    expect(resolveAdaptiveSellThresholds(settings)).toEqual({ cheapBelow: 8, premiumAbove: 40 });
+    expect([7, 8, 39, 40].map((price) => resolveSellTier(settings, price)))
+      .toEqual(['fast', 'normal', 'normal', 'patient']);
+  });
+  it('uses the configured duration and rotation delay for patient listings', () => {
+    expect(resolveSellProfile({ autoSellMode: 'patient', autoSellDurationHours: 48, autoSellPatientRotationMinutes: 120 }, 80))
+      .toMatchObject({ durationHours: 48, staleMinutes: 120 });
+    expect(resolveSellProfile({ autoSellMode: 'patient', autoSellDurationHours: 12, autoSellPatientRotationMinutes: 0 }, 80))
+      .toMatchObject({ durationHours: 12, staleMinutes: 0 });
   });
   it('a forced mode ignores the price', () => {
     for (const mode of ['fast', 'normal', 'patient'] as const) {

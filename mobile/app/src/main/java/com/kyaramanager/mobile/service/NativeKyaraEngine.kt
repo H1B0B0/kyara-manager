@@ -309,7 +309,8 @@ class NativeKyaraEngine(
             recycledTotal += cand.qty
             val ts = nowProvider()
             NativeKyaraPlanner.incrementCumulativeStats(store, accountId, ts, recycled = cand.qty, chakraFromRecycle = gained)
-            NativeKyaraPlanner.appendJournal(store, accountId, "recycle", "Recyclé : ${cand.name} [${cand.rarity}] x${cand.qty} (+$gained ◆)", ts)
+            val reason = cand.verdictReason.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+            NativeKyaraPlanner.appendJournal(store, accountId, "recycle", "Recyclé : ${cand.name} [${cand.rarity}] x${cand.qty} (+$gained ◆)$reason", ts)
         }
         return recycledTotal
     }

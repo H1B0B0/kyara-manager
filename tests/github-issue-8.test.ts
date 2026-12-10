@@ -219,6 +219,60 @@ describe('GitHub Issue #8 — Smart Auto-Recycle per-rarity net threshold', () =
     expect(mocks.api).toHaveBeenCalledWith('/me/collection/809/recycle', expect.objectContaining({ method: 'POST', body: { qty: 2 } }));
   });
 
+  it('keeps threshold matches out of auto-sell when recycling fails, without blocking other sales', async () => {
+    mocks.api.mockImplementation(async (path: string, options: any = {}) => {
+      if (path === '/me/collection/810/recycle') throw new Error('Try again later');
+      if (options.method === 'POST' && path === '/market/listings') return { id: 'listed-811' };
+      if (path.startsWith('/market/prices/')) {
+        const price = path.endsWith('/810') ? 7 : 20;
+        return { median7d: price, median30d: price, sales7d: 10 };
+      }
+      return [];
+    });
+
+    const { state } = await import('../src/content/state');
+    state.currentSettings = normalizeSettings({
+      autoRecycleEnabled: true,
+      autoRecycleMaxNetByRarity: { R: 5 },
+      autoSellMode: 'patient',
+      autoSellTurboLiquidity: false
+    });
+    const { buildCardLedger } = await import('../src/content/safety');
+    const { executeAutoRecycle } = await import('../src/content/automation/auto-recycle');
+    const { executeAutoSell } = await import('../src/content/automation/auto-sell');
+    const entries = [810, 811].map((characterId) => ({ characterId, qty: 3 }));
+    const duplicates = entries.map((entry) => evaluateDuplicate(
+      { id: entry.characterId, rarity: 'R' }, entry, { median7d: 20, sales7d: 10 },
+      DEFAULT_RECYCLE_VALUES, state.currentSettings,
+    ));
+    const dashboard = { duplicates };
+    const ledger = buildCardLedger(entries, [], []);
+    const protectedFromSale = new Set<number>();
+
+    expect((await executeAutoRecycle(dashboard, ledger, protectedFromSale)).recycledCopies).toBe(0);
+    expect(protectedFromSale).toEqual(new Set([810]));
+    expect(ledger.get(810).recyclable).toBe(2);
+
+    await executeAutoSell(dashboard, ledger, { protectedFromSale });
+    const listings = mocks.api.mock.calls.filter(([path, options]) => path === '/market/listings' && options?.method === 'POST');
+    expect(listings.map(([, options]) => options.body.characterId)).toEqual([811]);
+    expect(mocks.api.mock.calls.filter(([path]) => path === '/market/prices/810')).toHaveLength(1);
+  });
+
+  it('keeps the threshold inactive when Smart Auto-Recycle is disabled', () => {
+    const settings = normalizeSettings({
+      autoRecycleEnabled: false,
+      autoRecycleMaxNetByRarity: { R: 5 },
+      autoSellMode: 'patient'
+    });
+    const card = evaluateDuplicate(
+      { id: 812, rarity: 'R' }, { characterId: 812, qty: 3 }, { median7d: 7, sales7d: 10 },
+      DEFAULT_RECYCLE_VALUES, settings,
+    );
+    expect(card.matchesAutoRecycleThreshold).toBe(false);
+    expect(card.canAutoSell).toBe(true);
+  });
+
   it('preserves autoRecycleMaxNetByRarity across JSON backup export/import', () => {
     const custom = normalizeSettings({ autoRecycleMaxNetByRarity: { C: 3, U: 3, R: 5 } });
     const backup = buildSettingsBackup(custom);

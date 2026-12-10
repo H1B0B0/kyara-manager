@@ -10,6 +10,7 @@ import type { Rarity } from '../../types/kyara';
 import { isRarityAllowedForAutoSell } from '../../types/settings';
 
 const HINTS_KEY = 'kmRepriceHints';
+const MANAGED_LISTINGS_KEY = 'kmManagedListings';
 export const HINT_TTL_MS = 24 * 3600 * 1000;
 
 /** After a listing stalls, the next listing of that card must start below this price. */
@@ -39,6 +40,25 @@ export async function clearRepriceHint(characterId: number): Promise<void> {
   if (hints.delete(Number(characterId))) await saveRepriceHints(hints);
 }
 
+async function loadManagedListings(now: number): Promise<Map<string, number>> {
+  const stored = await chrome.storage.local.get(MANAGED_LISTINGS_KEY);
+  const listings = new Map<string, number>();
+  for (const [id, expiresAt] of Object.entries(stored[MANAGED_LISTINGS_KEY] || {})) {
+    if (typeof expiresAt === 'number' && expiresAt > now) listings.set(id, expiresAt);
+  }
+  return listings;
+}
+
+/** Only a successful Auto-Sell response with a server listing ID authorizes repricing. */
+export async function rememberManagedListing(id: string, durationHours: number): Promise<void> {
+  await navigator.locks.request('kyara-manager-managed-listings', async () => {
+    const now = Date.now();
+    const listings = await loadManagedListings(now);
+    listings.set(id, now + durationHours * 3600000);
+    await chrome.storage.local.set({ [MANAGED_LISTINGS_KEY]: Object.fromEntries(listings) });
+  });
+}
+
 const listingCharacterId = (listing: any): number => Number(listing?.character?.id ?? listing?.characterId);
 
 function resolveListingProfile(
@@ -47,8 +67,7 @@ function resolveListingProfile(
   settings: RetireInput['settings']
 ): ReturnType<typeof resolveSellProfile> {
   const refPrice = dup?.referenceMedian ?? (Number(listing?.price) || null);
-  const resolved = resolveSellProfile(settings, refPrice);
-  return dup?.sellProfile?.tier === resolved.tier ? dup.sellProfile : resolved;
+  return resolveSellProfile(settings, refPrice);
 }
 
 function resolveListingFloor(
@@ -73,22 +92,42 @@ interface RetireInput {
   duplicates: any[];
   hints: Map<number, RepriceHint>;
   settings: typeof state.currentSettings;
+  protectedFromSale?: ReadonlySet<number>;
 }
 
 /**
- * Cancels listings that stalled longer than their price tier allows, or got undercut, in parallel,
- * and records a lower price ceiling (or eviction cooldown) so inventory moves efficiently.
+ * Rotates only listings created by Auto-Sell and records a price ceiling or eviction cooldown.
+ * Patient listings may yield a slot after their wait when another duplicate needs it.
  */
-export async function retireStaleListings({ book, duplicates, hints, settings }: RetireInput) {
+export async function retireStaleListings({ book, duplicates, hints, settings, protectedFromSale }: RetireInput) {
   const chars = new Set<number>();
   if (Number(settings.autoSellExpireHours ?? 12) <= 0 || !book.listings.length) return { cancelled: 0, chars };
 
   const now = Date.now();
+  const managedListings = await loadManagedListings(now);
+  if (!book.listings.some((listing) => managedListings.has(String(listing.id)))) return { cancelled: 0, chars };
+
   const { kmPinnedCards = [] } = await chrome.storage.local.get('kmPinnedCards');
   const pinned = new Set<number>((Array.isArray(kmPinnedCards) ? kmPinnedCards : []).map(Number));
   const recycleRarities: string[] = Array.isArray(settings.autoRecycleRarities) ? settings.autoRecycleRarities : ['C', 'U'];
   const dupById = new Map<number, any>(duplicates.map((d) => [Number(d.characterId), d]));
   const listedIds = new Set<number>(book.listings.map((l) => listingCharacterId(l)).filter(Boolean));
+
+  const maxSlots = Math.max(1, Math.min(10, Number(settings.autoSellMaxListings ?? 10)));
+  const waiting = duplicates.filter((d: any) => {
+    const id = Number(d.characterId);
+    return !listedIds.has(id) &&
+      !protectedFromSale?.has(id) &&
+      !pinned.has(id) &&
+      Boolean(d.canAutoSell) &&
+      Number(d.spare) > 0 &&
+      !((hints.get(id)?.evictedUntil || 0) > now);
+  });
+  const patientDemand = book.listings.length === maxSlots
+    ? new Set(waiting
+        .filter((d: any) => isRarityAllowedForAutoSell(d.rarity as Rarity, settings) && book.get(Number(d.characterId)).spare > 0)
+        .map((d: any) => Number(d.characterId))).size
+    : 0;
 
   const eligible: Array<{
     listing: any;
@@ -100,6 +139,7 @@ export async function retireStaleListings({ book, duplicates, hints, settings }:
   }> = [];
 
   for (const listing of book.listings) {
+    if (listing.status !== 'active' || !managedListings.has(String(listing.id))) continue;
     const characterId = listingCharacterId(listing);
     const rarity = listing.character?.rarity || listing.rarity || dupById.get(characterId)?.rarity;
     const createdMs = Date.parse(listing.createdAt || '');
@@ -109,7 +149,11 @@ export async function retireStaleListings({ book, duplicates, hints, settings }:
     const dup = dupById.get(characterId);
     const profile = resolveListingProfile(dup, listing, settings);
     const ageMinutes = (now - createdMs) / 60000;
-    if (ageMinutes < Math.min(15, profile.staleMinutes)) continue;
+    if (profile.tier === 'patient') {
+      if (patientDemand <= 0 || profile.staleMinutes === 0 || ageMinutes < profile.staleMinutes) continue;
+    } else if (ageMinutes < Math.min(15, profile.staleMinutes)) {
+      continue;
+    }
 
     eligible.push({ listing, characterId, rarity, dup, profile, ageMinutes });
   }
@@ -117,7 +161,8 @@ export async function retireStaleListings({ book, duplicates, hints, settings }:
   if (!eligible.length) return { cancelled: 0, chars };
 
   // Fetch live lowest fixed listing price in parallel only for eligible listings (1 GET each).
-  const liveLowestResults = await mapLimit(eligible, 5, async ({ characterId }) => {
+  const liveLowestResults = await mapLimit(eligible, 5, async ({ characterId, profile }) => {
+    if (profile.tier === 'patient') return null;
     const listings = await kyaraApi(
       `/market/listings?characterId=${characterId}&type=fixed&sort=price_asc&pageSize=20`,
       { auth: true }
@@ -132,13 +177,14 @@ export async function retireStaleListings({ book, duplicates, hints, settings }:
     profile: ReturnType<typeof resolveSellProfile>;
   }> = [];
 
-  eligible.forEach(({ listing, characterId, rarity, dup, profile, ageMinutes }, idx) => {
+  eligible.forEach(({ listing, rarity, dup, profile, ageMinutes }, idx) => {
+    if (profile.tier === 'patient') return;
     const res = liveLowestResults[idx];
     const liveLowest = res && res.status === 'fulfilled' ? res.value : null;
 
     // Check triggers:
     // a) Undercut detected: ageMinutes >= 15 AND liveLowest !== null && liveLowest < Number(listing.price)
-    // b) Stale timer reached: ageMinutes >= profile.staleMinutes (20m fast, 45m normal, 90m patient)
+    // b) Stale timer reached: ageMinutes >= profile.staleMinutes (20m fast, 45m normal)
     const isUndercut = ageMinutes >= 15 && liveLowest !== null && liveLowest < Number(listing.price);
     const isStale = ageMinutes >= profile.staleMinutes;
     if (!isUndercut && !isStale) return;
@@ -153,19 +199,7 @@ export async function retireStaleListings({ book, duplicates, hints, settings }:
         // Cancel it so auto-sell recycles it immediately
       } else if (ageMinutes >= profile.staleMinutes * 2) {
         // Stalled at floor for 2x stale window: free the slot if slots are full or other cards wait in inventory
-        const maxSlots = Math.max(1, Math.min(10, Number(settings.autoSellMaxListings ?? 10)));
-        const hasWaiting = duplicates.some((d: any) => {
-          const id = Number(d.characterId);
-          return (
-            id !== characterId &&
-            !listedIds.has(id) &&
-            !pinned.has(id) &&
-            Boolean(d.canAutoSell) &&
-            Number(d.spare) > 0 &&
-            !((hints.get(id)?.evictedUntil || 0) > now)
-          );
-        });
-        if (book.listings.length >= maxSlots || hasWaiting) {
+        if (book.listings.length >= maxSlots || waiting.length > 0) {
           isEvicted = true;
         } else {
           return;
@@ -178,6 +212,16 @@ export async function retireStaleListings({ book, duplicates, hints, settings }:
 
     staleItems.push({ listing, liveLowest, isEvicted, profile });
   });
+
+  const evictions = staleItems.filter((item) => item.isEvicted).length;
+  const patientSlotsNeeded = Math.max(0, patientDemand - evictions);
+  const patients = eligible
+    .filter(({ profile }) => profile.tier === 'patient')
+    .sort((a, b) => b.ageMinutes - a.ageMinutes)
+    .slice(0, patientSlotsNeeded);
+  for (const { listing, profile } of patients) {
+    staleItems.push({ listing, liveLowest: null, isEvicted: true, profile });
+  }
 
   if (!staleItems.length) return { cancelled: 0, chars };
   if (settings.dryRun) {
@@ -228,7 +272,10 @@ export async function retireStaleListings({ book, duplicates, hints, settings }:
 
   if (cancelled) {
     await saveRepriceHints(hints);
-    await appendJournal('info', `${cancelled} annonce(s) stagnante(s) retirée(s) : relancées moins chères après réévaluation.`);
+    await appendJournal(
+      'info',
+      `${cancelled} annonce(s) auto retirée(s) · ${chars.size} à réévaluer pour une remise en vente.`
+    );
   }
   if (failures.length) await appendJournal('warn', `Retrait impossible (${failures.length}) : ${failures[0]}`);
   return { cancelled, chars };

@@ -264,6 +264,15 @@ describe('v2.0.0 market triage & auto-recycle engine', () => {
   });
 
   describe('retireStaleListings v2.0.0 triggers', () => {
+    beforeEach(async () => {
+      await chrome.storage.local.set({
+        kmManagedListings: Object.fromEntries(
+          ['list-401', 'list-floor-1', 'list-floor-2', 'list-floor-keep', 'list-other-active']
+            .map((id) => [id, Date.now() + 3600000])
+        )
+      });
+    });
+
     it('cancels active listing when undercut on live market after 15 minutes', async () => {
       const { retireStaleListings, loadRepriceHints } = await import('../src/content/automation/reprice');
 

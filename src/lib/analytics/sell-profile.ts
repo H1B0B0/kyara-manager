@@ -1,4 +1,11 @@
-import type { KyaraSettings, PricingStrategy, SellMode, SellTier } from '../../types/settings';
+import {
+  resolveAdaptiveSellThresholds,
+  resolvePatientRotationMinutes,
+  type KyaraSettings,
+  type PricingStrategy,
+  type SellMode,
+  type SellTier
+} from '../../types/settings';
 
 /**
  * A sell profile bundles every knob that decides how aggressively a duplicate is sold.
@@ -17,9 +24,6 @@ export interface SellProfile {
   recycleStale: boolean;
 }
 
-export const DEFAULT_CHEAP_BELOW = 12;
-export const DEFAULT_PREMIUM_ABOVE = 60;
-
 function pickDuration(value: unknown, fallback: 12 | 24 | 48): 12 | 24 | 48 {
   const n = Number(value);
   return n === 12 || n === 24 || n === 48 ? n : fallback;
@@ -29,8 +33,7 @@ export function resolveSellTier(settings: Partial<KyaraSettings>, referencePrice
   const mode: SellMode = settings.autoSellMode ?? 'adaptive';
   if (mode === 'fast' || mode === 'normal' || mode === 'patient') return mode;
   if (!referencePrice || !Number.isFinite(referencePrice)) return 'normal';
-  const cheapBelow = Number(settings.autoSellCheapBelow ?? DEFAULT_CHEAP_BELOW);
-  const premiumAbove = Math.max(cheapBelow + 1, Number(settings.autoSellPremiumAbove ?? DEFAULT_PREMIUM_ABOVE));
+  const { cheapBelow, premiumAbove } = resolveAdaptiveSellThresholds(settings);
   if (referencePrice < cheapBelow) return 'fast';
   if (referencePrice >= premiumAbove) return 'patient';
   return 'normal';
@@ -62,9 +65,9 @@ export function resolveSellProfile(settings: Partial<KyaraSettings>, referencePr
       velocityFirst: false,
       turbo: false,
       medianFloorPct: Math.max(85, Number(settings.autoSellMedianFloorPct ?? 70)),
-      staleMinutes: 90,
+      staleMinutes: resolvePatientRotationMinutes(settings),
       repriceDiscountPct: 4,
-      durationHours: pickDuration(Math.max(24, userDuration), 24),
+      durationHours: userDuration,
       recycleStale: false
     };
   }

@@ -41,6 +41,16 @@ describe('content command safeguards', () => {
     expect(response).toMatchObject({ ok: true, recycledCount: 1, chakraGained: 2 });
     expect(mocks.api).toHaveBeenCalledWith('/me/collection/1/recycle', { method: 'POST', body: { qty: 1 } });
   });
+  it('does not bulk recycle cards the dashboard recommends selling', async () => {
+    const { message } = await start();
+    mocks.snapshot.mockResolvedValue({
+      duplicates: [{ characterId: 1, rarity: 'U', spare: 1, verdict: 'VENDRE', fees: { netProceeds: 3, netGainOverRecycle: 2 } }]
+    });
+    mocks.ledger.mockResolvedValue(fakeLedger(1));
+
+    expect(await message({ type: 'km:cmd:bulk-recycle' })).toMatchObject({ ok: true, recycledCount: 0 });
+    expect(mocks.api).not.toHaveBeenCalled();
+  });
   it('never writes or fabricates gains for bulk simulation', async () => {
     const { message } = await start(true);
     mocks.snapshot.mockResolvedValue({ duplicates: [{ characterId: 1, rarity: 'C', spare: 7, verdict: 'RECYCLER' }] });

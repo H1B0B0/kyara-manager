@@ -105,7 +105,11 @@ export function estimateSaleProbability(
   } else if (Number.isFinite(median) && median! > 0) {
     priceFactor = Math.max(0.25, Math.min(1.4, median! / price));
   }
-  const effectiveDaily = dailyRate * priceFactor;
+  // Observed volume is for trades across the market, not demand at any arbitrary ask.
+  const historicalPriceFactor = median !== null && Number.isFinite(median) && median > 0 && price > median
+    ? (median / price) ** 3
+    : 1;
+  const effectiveDaily = dailyRate * priceFactor * historicalPriceFactor;
   const prob = (days: number) =>
     Math.round(Math.min(99, Math.max(5, (1 - Math.exp(-effectiveDaily * days)) * 100)));
   const p12h = prob(0.5);
