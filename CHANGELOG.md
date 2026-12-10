@@ -4,6 +4,12 @@ Toutes les modifications notables de **Kyara Manager** sont documentées dans ce
 
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Android 1.2.3
+
+- Nouveau K corail sur l’icône Android et nouvel écran de démarrage.
+- L’arrêt des pilotes s’exécute en arrière-plan pour garder l’interface réactive.
+- Le recyclage automatique respecte le seuil de vente nette enregistré.
+
 ## Extension 2.8.26 et Desktop 1.3.8
 
 - Retour aux fonds, aux couleurs, aux dégradés et aux effets du cockpit Kyara.
