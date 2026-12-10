@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createElement, type ComponentProps } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { detectNewRareDrops } from '../src/renderer/DropToastHost';
 import { buildCommandItems, filterCommandItems } from '../src/renderer/CommandPalette';
+import { Topbar } from '../src/renderer/Topbar';
 
 function makeAcc(id: string, name: string, bestPulls: any[]) {
   return {
@@ -24,6 +27,35 @@ function makeAcc(id: string, name: string, bestPulls: any[]) {
 }
 
 describe('Desktop v1.3 UX helpers', () => {
+  it('keeps a visible Mini mode entry with a single account and no sidebar', () => {
+    const props: ComponentProps<typeof Topbar> = {
+      appVersion: '1.3.6',
+      accountsCount: 1,
+      activeCount: 1,
+      isOnboarding: false,
+      showTabs: true,
+      activeTab: 'accounts',
+      theme: 'kyara',
+      discordEnabled: false,
+      soundEnabled: false,
+      updater: { status: 'idle', currentVersion: '1.3.6' },
+      onTabChange: vi.fn(),
+      onToggleTheme: vi.fn(),
+      onAddAccount: vi.fn(),
+      onResumeAll: vi.fn(),
+      onPauseAll: vi.fn(),
+      onToggleMiniMode: vi.fn(),
+      onToggleSound: vi.fn(),
+      onOpenCommandPalette: vi.fn(),
+      onOpenGuide: vi.fn(),
+      onOpenPreferences: vi.fn(),
+      onClickUpdater: vi.fn()
+    };
+
+    expect(renderToStaticMarkup(createElement(Topbar, props))).toContain('aria-label="Mode Mini"');
+    expect(renderToStaticMarkup(createElement(Topbar, { ...props, isOnboarding: true }))).not.toContain('aria-label="Mode Mini"');
+  });
+
   it('detectNewRareDrops seeds initial drops without re-emitting, ignores C/U/R/E, and emits only genuinely new M/L drops', () => {
     const seen = new Set<string>();
     const initialAccounts = [

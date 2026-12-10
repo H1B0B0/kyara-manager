@@ -11,12 +11,12 @@ import type {
 } from '../shared/types';
 import { SilentDashboard, type SilentTab } from './SilentDashboard';
 import { HybridViewport } from './HybridViewport';
-import { extractAccountMetrics } from './dashboard-metrics';
+import { extractAccountMetrics, normalizeKyaraAssetUrl } from './dashboard-metrics';
 import { UpdateOverlay } from './UpdateOverlay';
 import { DiscordModal } from './DiscordModal';
 import { MobileTransferModal } from './MobileTransferModal';
 import { QuickGuideModal } from './QuickGuideModal';
-import { Topbar } from './Topbar';
+import { Topbar, type DesktopTheme } from './Topbar';
 import { AccountsSidebar } from './AccountsSidebar';
 import { PreferencesModal } from './PreferencesModal';
 import { AddAccountModal, DeleteAccountModal, RenameAccountModal } from './AccountModals';
@@ -76,9 +76,28 @@ export const App: React.FC = () => {
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [settingsDrawerAccountId, setSettingsDrawerAccountId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<SilentTab>('accounts');
+  const [accountScope, setAccountScope] = useState<'all' | 'single'>('all');
+  const [theme, setTheme] = useState<DesktopTheme>(() => {
+    try {
+      return localStorage.getItem('km-desktop-theme') === 'alabaster' ? 'alabaster' : 'kyara';
+    } catch {
+      return 'kyara';
+    }
+  });
   const [inspectedCard, setInspectedCard] = useState<InspectableCard | null>(null);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => isSoundEnabled());
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('km-desktop-theme', theme);
+    } catch {}
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'kyara' ? 'alabaster' : 'kyara'));
+  }, []);
 
   useEffect(() => {
     const api = window.kyaraDesktop;
@@ -135,7 +154,7 @@ export const App: React.FC = () => {
     for (const snap of accountsList) {
       const pulls = snap.bestPulls.length ? snap.bestPulls : snap.dashboard?.bestPulls || [];
       for (const p of pulls) {
-        if (p?.rarity !== 'M' && p?.rarity !== 'L') continue;
+        if (p?.rarity !== 'M' && p?.rarity !== 'L' && p?.rarity !== 'E' && p?.rarity !== 'R') continue;
         const name = String(p.name || 'Carte rare');
         const key = `${p.rarity}:${name}:${accountsList.length >= 2 ? snap.account.name : ''}`;
         if (seen.has(key)) continue;
@@ -143,7 +162,7 @@ export const App: React.FC = () => {
         list.push({
           name,
           rarity: p.rarity,
-          image: p.image || null,
+          image: normalizeKyaraAssetUrl(p.image),
           medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
           packName: p.packName || null,
           series: p.series || null,
@@ -152,8 +171,9 @@ export const App: React.FC = () => {
         });
       }
     }
+    const rarityOrder = { M: 0, L: 1, E: 2, R: 3 };
     return list
-      .sort((a, b) => (a.rarity === b.rarity ? b.pulledAt - a.pulledAt : a.rarity === 'M' ? -1 : 1))
+      .sort((a, b) => rarityOrder[a.rarity] - rarityOrder[b.rarity] || b.pulledAt - a.pulledAt)
       .slice(0, 40)
       .map(({ pulledAt: _ts, ...card }) => card);
   }, [data?.accounts]);
@@ -296,15 +316,47 @@ export const App: React.FC = () => {
     );
   }
 
+  const handleHeroOpenBoosters = () => {
+    const targets = accountScope === 'single' && selected ? [selected] : data.accounts;
+    for (const acc of targets) {
+      if (!acc.needsLogin && acc.dashboard?.authenticated) {
+        void window.kyaraDesktop.sendAccountCommand(acc.account.id, { type: 'km:cmd:open-recommended' });
+      }
+    }
+  };
+
+  const handleHeroSync = () => {
+    const targets = accountScope === 'single' && selected ? [selected] : data.accounts;
+    for (const acc of targets) {
+      if (!acc.needsLogin) {
+        void window.kyaraDesktop.sendAccountCommand(acc.account.id, { type: 'km:cmd:refresh' });
+      }
+    }
+  };
+
+  const showSilentTabs =
+    !isFirstTimeOnboarding && !(selected && selected.account.mode !== 'silent');
+
   return (
     <div className="desktop-shell">
       <Topbar
+        appVersion={data.appVersion}
         accountsCount={data.accounts.length}
         activeCount={activeCount}
         isOnboarding={isFirstTimeOnboarding}
+        showTabs={showSilentTabs}
+        activeTab={activeTab}
+        theme={theme}
         discordEnabled={Boolean(data.config.discord?.enabled)}
         soundEnabled={soundEnabled}
         updater={updater}
+        onTabChange={(tab) => {
+          if (selected && selected.account.mode !== 'silent') {
+            void window.kyaraDesktop.updateAccount(selected.account.id, { mode: 'silent' });
+          }
+          setActiveTab(tab);
+        }}
+        onToggleTheme={toggleTheme}
         onAddAccount={() => setShowAddModal(true)}
         onResumeAll={() => void window.kyaraDesktop.resumeAllAccounts()}
         onPauseAll={() => void window.kyaraDesktop.pauseAllAccounts()}
@@ -324,11 +376,18 @@ export const App: React.FC = () => {
           <AccountsSidebar
             accounts={data.accounts}
             selectedAccountId={selected?.account.id || null}
+            accountScope={accountScope}
+            activeCount={activeCount}
             onAddAccount={() => setShowAddModal(true)}
-            onSelectAccount={(id) => void window.kyaraDesktop.selectAccount(id)}
+            onSelectAllAccounts={() => setAccountScope('all')}
+            onSelectAccount={(id) => {
+              setAccountScope('single');
+              void window.kyaraDesktop.selectAccount(id);
+            }}
             onConnectAccount={openAccountLogin}
             onRenameAccount={setRenamingAcc}
             onRequestDeleteAccount={setDeletingAcc}
+            onToggleMiniMode={() => void window.kyaraDesktop.setMiniMode(true)}
           />
         )}
 
@@ -350,6 +409,7 @@ export const App: React.FC = () => {
               accounts={data.accounts}
               activeTab={activeTab}
               selectedAccountId={selected?.account.id || null}
+              accountScope={accountScope}
               settingsDrawerAccountId={settingsDrawerAccountId}
               modalOpen={anyModalOpen}
               sharedHub={data.sharedHub}
@@ -357,7 +417,10 @@ export const App: React.FC = () => {
               autoTradeStatus={data.autoTradeStatus}
               onTabChange={setActiveTab}
               onInspectCard={setInspectedCard}
-              onSelectAccount={(id) => void window.kyaraDesktop.selectAccount(id)}
+              onSelectAccount={(id) => {
+                setAccountScope('single');
+                void window.kyaraDesktop.selectAccount(id);
+              }}
               onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
               onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
               onSendCommand={(id, cmd) => void window.kyaraDesktop.sendAccountCommand(id, cmd)}
@@ -372,6 +435,8 @@ export const App: React.FC = () => {
                 })
               }
               onRunAutoTrades={() => void window.kyaraDesktop.runAutoTrades()}
+              onOpenReadyBoosters={handleHeroOpenBoosters}
+              onSyncScope={handleHeroSync}
             />
           )}
         </main>

@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
-import { Activity, BarChart3, Layers, LayoutDashboard } from 'lucide-react';
-import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogPayload, CockpitDrawerBounds, SharedHubStats } from '../shared/types';
+import type { AccountMode, AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogPayload, CockpitDrawerBounds, SharedHubStats } from '../shared/types';
 import { AccountCard } from './AccountCard';
 import { ConnectionGuide } from './ConnectionGuide';
 import { MultiAccountSummary } from './MultiAccountSummary';
@@ -11,16 +10,14 @@ import { EconomyPanel } from './EconomyPanel';
 import { TrophyShowcase } from './TrophyShowcase';
 import { NextRewardRadar } from './NextRewardRadar';
 import type { InspectableCard } from './CardFoilModal';
-import { useSlidingTabIndicator } from './useUiPolish';
-import type { AccountMode } from '../shared/types';
 
 export type SilentTab = 'accounts' | 'collections' | 'activity' | 'economy';
-const TAB_ORDER: SilentTab[] = ['accounts', 'collections', 'activity', 'economy'];
 
 interface Props {
   accounts: AccountSnapshot[];
   activeTab: SilentTab;
   selectedAccountId: string | null;
+  accountScope: 'all' | 'single';
   settingsDrawerAccountId: string | null;
   modalOpen: boolean;
   sharedHub?: SharedHubStats;
@@ -39,13 +36,16 @@ interface Props {
   onLoadCatalog: () => Promise<CatalogPayload>;
   onUpdateAutoTrade: (patch: Partial<AutoTradeConfig>) => void;
   onRunAutoTrades: () => void;
+  onOpenReadyBoosters: () => void;
+  onSyncScope: () => void;
 }
 
-/** Main Arrière-plan workspace with adaptive 1-account/multi-account tabs and docked CockpitDrawer. */
+/** Main Arrière-plan workspace with adaptive 1-account/multi-account views and docked CockpitDrawer. */
 export const SilentDashboard: React.FC<Props> = ({
   accounts,
   activeTab,
   selectedAccountId,
+  accountScope,
   settingsDrawerAccountId,
   modalOpen,
   sharedHub,
@@ -63,10 +63,10 @@ export const SilentDashboard: React.FC<Props> = ({
   onDrawerBounds,
   onLoadCatalog,
   onUpdateAutoTrade,
-  onRunAutoTrades
+  onRunAutoTrades,
+  onOpenReadyBoosters,
+  onSyncScope
 }) => {
-  const tabsNavRef = useSlidingTabIndicator(activeTab);
-
   const drawerAccount = useMemo(
     () => (settingsDrawerAccountId ? accounts.find((a) => a.account.id === settingsDrawerAccountId) || null : null),
     [accounts, settingsDrawerAccountId]
@@ -75,91 +75,9 @@ export const SilentDashboard: React.FC<Props> = ({
   const isMulti = accounts.length >= 2;
   const isFullHeightTab = activeTab === 'collections' || activeTab === 'activity' || activeTab === 'economy';
 
-  const handleTabsKeyDown = (e: React.KeyboardEvent) => {
-    const idx = TAB_ORDER.indexOf(activeTab);
-    let nextIdx = -1;
-    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TAB_ORDER.length;
-    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
-    else if (e.key === 'Home') nextIdx = 0;
-    else if (e.key === 'End') nextIdx = TAB_ORDER.length - 1;
-    if (nextIdx < 0) return;
-    e.preventDefault();
-    const target = TAB_ORDER[nextIdx];
-    onTabChange(target);
-    document.getElementById(`tab-${target}`)?.focus();
-  };
-
   return (
     <div className="silent-layout">
       <div className={`silent-scroll ${isFullHeightTab ? 'silent-scroll--fullheight' : ''}`}>
-        <div className="silent-tabs">
-          <div
-            ref={tabsNavRef}
-            className="silent-tabs__nav"
-            role="tablist"
-            aria-label="Sections principales"
-            onKeyDown={handleTabsKeyDown}
-          >
-            <button
-              id="tab-accounts"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'accounts'}
-              aria-controls="panel-accounts"
-              tabIndex={activeTab === 'accounts' ? 0 : -1}
-              className={`silent-tab ${activeTab === 'accounts' ? 'is-active' : ''}`}
-              onClick={() => onTabChange('accounts')}
-            >
-              <LayoutDashboard size={14} aria-hidden="true" />
-              <span>{isMulti ? `Mes comptes (${accounts.length})` : 'Mon compte'}</span>
-            </button>
-
-            <button
-              id="tab-collections"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'collections'}
-              aria-controls="panel-collections"
-              tabIndex={activeTab === 'collections' ? 0 : -1}
-              className={`silent-tab ${activeTab === 'collections' ? 'is-active' : ''}`}
-              onClick={() => onTabChange('collections')}
-            >
-              <Layers size={14} aria-hidden="true" />
-              <span>{isMulti ? 'Collections' : 'Ma collection'}</span>
-            </button>
-
-            <button
-              id="tab-activity"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'activity'}
-              aria-controls="panel-activity"
-              tabIndex={activeTab === 'activity' ? 0 : -1}
-              className={`silent-tab ${activeTab === 'activity' ? 'is-active' : ''}`}
-              onClick={() => onTabChange('activity')}
-            >
-              <Activity size={14} aria-hidden="true" />
-              <span>Drops &amp; Activité</span>
-            </button>
-
-            <button
-              id="tab-economy"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'economy'}
-              aria-controls="panel-economy"
-              tabIndex={activeTab === 'economy' ? 0 : -1}
-              className={`silent-tab ${activeTab === 'economy' ? 'is-active' : ''}`}
-              onClick={() => onTabChange('economy')}
-            >
-              <BarChart3 size={14} aria-hidden="true" />
-              <span>Économie</span>
-            </button>
-
-            <span className="silent-tabs__indicator" aria-hidden="true" />
-          </div>
-        </div>
-
         <div
           key={activeTab}
           role="tabpanel"
@@ -169,15 +87,24 @@ export const SilentDashboard: React.FC<Props> = ({
           style={
             isFullHeightTab
               ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }
-              : { display: 'flex', flexDirection: 'column', gap: 14 }
+              : { display: 'flex', flexDirection: 'column', gap: 20 }
           }
         >
           {activeTab === 'accounts' && (
             <>
               <ConnectionGuide accounts={accounts} onConnect={onConnectAccount} />
-              <MultiAccountSummary accounts={accounts} sharedHub={sharedHub} />
-              <TrophyShowcase
+              <MultiAccountSummary
                 accounts={accounts}
+                scopeAccountId={accountScope === 'single' ? selectedAccountId : null}
+                sharedHub={sharedHub}
+                autoTradeStatus={autoTradeStatus}
+                onOpenReadyBoosters={onOpenReadyBoosters}
+                onSyncScope={onSyncScope}
+                onRunAutoTrades={onRunAutoTrades}
+                onOpenSynergyDetails={() => onTabChange('collections')}
+              />
+              <TrophyShowcase
+                accounts={accountScope === 'single' ? accounts.filter((snap) => snap.account.id === selectedAccountId) : accounts}
                 onInspectCard={onInspectCard}
                 onOpenActivity={() => onTabChange('activity')}
               />

@@ -5,9 +5,10 @@ import { t } from '../../lib/i18n';
 export interface KpiGridProps {
   dashboard: DashboardState | null;
   maxListings: number;
+  drawer: boolean;
 }
 
-export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings }) => {
+export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer }) => {
   const me = dashboard?.me as any;
   const chakra = me?.chakra ?? 0;
   const chakraFmt = me?.chakra !== undefined ? new Intl.NumberFormat('fr-FR').format(me.chakra) : '0';
@@ -28,7 +29,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings }) => {
 
   const chakraPct = (chakra + chakraHeld) > 0 ? Math.min(100, Math.max(15, Math.round((chakra / (chakra + chakraHeld)) * 100))) : 100;
 
-  return (
+  const indicators = (
     <section className="kpi-bar" aria-label="Indicateurs clés">
       <div className="kpi-card kpi-card--chakra">
         <div className="kpi-card__head">
@@ -88,5 +89,22 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings }) => {
         </div>
       </div>
     </section>
+  );
+
+  if (!drawer) return indicators;
+
+  return (
+    <details className="ext-kpi-details">
+      <summary className="ext-kpi-hero" aria-label="Détails des indicateurs">
+        <div className="ext-kpi-hero__main">
+          <div className="ext-kpi-chakra" aria-label={`${t('kpiChakra')} ${me ? chakraFmt : '—'}`}>
+            <strong className="ext-kpi-chakra__val">{me ? chakraFmt : '—'}</strong>
+            <span className="ext-kpi-chakra__gem" aria-hidden="true">◆</span>
+          </div>
+          {me && <span className="ext-kpi-summary-pill">Pitié {pity} / 250 · {freePacks}/{freeMax} Boosters</span>}
+        </div>
+      </summary>
+      {indicators}
+    </details>
   );
 };

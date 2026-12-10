@@ -1,26 +1,29 @@
-/* Kyara Manager — Side Panel Stylesheet (Native Kyara.games Design System) */
+/* Kyara Manager — Side Panel 10/10 Kyara Nocturne Design System */
 :root {
   color-scheme: dark;
-  --bg: #0b0a0f;
-  --bg2: #100f16;
-  --panel: #13121a;
-  --panel2: #171620;
-  --raise: #1e1c28;
-  --line: #262430;
-  --line2: #322f3e;
-  --line3: #423e50;
-  --fg: #edeae4;
-  --fg2: #b7b2bd;
-  --fg3: #c9c5ce;
-  --mut: #9d98a5;
-  --dim: #5a5662;
-  --acc: #ff4d2e;
-  --acc2: #ff6a4d;
-  --acc-soft: rgba(255, 77, 46, 0.12);
+  --bg: #0d0c14;
+  --bg2: #090910;
+  --panel: rgba(19, 18, 28, 0.90);
+  --panel-solid: #13121c;
+  --panel2: #191826;
+  --raise: rgba(255, 255, 255, 0.055);
+  --line: rgba(244, 236, 232, 0.12);
+  --line2: rgba(244, 236, 232, 0.20);
+  --line3: rgba(244, 236, 232, 0.28);
+  --fg: #f5f3f0;
+  --fg2: #b5b0be;
+  --fg3: #dedae6;
+  --mut: #7d7888;
+  --dim: #5e5968;
+  --acc: #ff5b3d;
+  --acc-solid: #ff4d2e;
+  --acc2: #ff7a66;
+  --acc-soft: rgba(255, 77, 46, 0.15);
   --cyan: #4dd6ff;
   --gold: #f5c518;
-  --gold-soft: rgba(245, 197, 24, 0.12);
+  --gold-soft: rgba(245, 197, 24, 0.15);
   --ok: #3fbf7f;
+  --ok-soft: rgba(63, 191, 127, 0.14);
   --warn: #ffb347;
   --danger: #ff5c5c;
   --purple: #b072ff;
@@ -36,11 +39,12 @@
   --rarity-L: #f5c518;
   --rarity-M: #ff4d2e;
 
-  --disp: "Unbounded", system-ui, -apple-system, sans-serif;
-  --body: "Zen Kaku Gothic New", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --disp: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --body: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --scrollbar-thumb: #2e2b36;
+  --spring-snappy: cubic-bezier(0.22, 1.32, 0.36, 1);
+  --scrollbar-thumb: rgba(244, 236, 232, 0.16);
   --scrollbar-track: transparent;
 
   /* Responsive table column labels (modern-web-guidance: responsive-table) */

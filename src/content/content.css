@@ -415,10 +415,6 @@
 }
 
 /* In-page Kyara Push / Floating Right Drawer */
-html {
-  transition: width 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 html.km-drawer-pushed {
   width: calc(100vw - 422px) !important;
   max-width: calc(100vw - 422px) !important;
@@ -437,9 +433,15 @@ html.km-drawer-pushed #km-floating-hud.km-hud {
   background: transparent;
   display: block;
   box-sizing: border-box;
+  outline: none;
   opacity: 1;
   transition: display 0.22s ease-out, opacity 0.22s ease-out;
   transition-behavior: allow-discrete;
+}
+
+.km-overlay-backdrop:focus-visible .km-overlay-shell {
+  outline: 2px solid #ff7a5c;
+  outline-offset: 2px;
 }
 
 .km-overlay-backdrop[data-drawer-mode="float"] {
@@ -465,15 +467,15 @@ html.km-drawer-pushed #km-floating-hud.km-hud {
   top: 10px;
   right: 10px;
   bottom: 10px;
-  width: min(408px, calc(100vw - 20px));
+  width: min(398px, calc(100vw - 34px));
   height: calc(100vh - 20px);
   pointer-events: auto;
-  border-radius: 22px;
-  border: 1px solid rgba(255, 77, 46, 0.34);
-  background: #0d0c12;
+  border-radius: 24px;
+  border: 1px solid rgba(244, 236, 232, 0.20);
+  background: #0d0c14;
   box-shadow:
-    -14px 18px 48px rgba(0, 0, 0, 0.72),
-    0 0 0 1px rgba(255, 255, 255, 0.06);
+    -12px 8px 42px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
   overflow: visible;
   translate: 0 0;
   transition: translate 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease-out;
@@ -490,9 +492,9 @@ html.km-drawer-pushed #km-floating-hud.km-hud {
   width: 100%;
   height: 100%;
   border: 0;
-  border-radius: 21px;
+  border-radius: 23px;
   display: block;
-  background: #0c0b10;
+  background: #0d0c14;
 }
 
 .km-drawer-mode-btn {

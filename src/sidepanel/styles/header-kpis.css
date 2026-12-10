@@ -1,15 +1,15 @@
-/* Header & KPI Bar */
+/* 10/10 Sleek Open-Canvas Drawer Header & Telemetry */
 .app-header {
   position: sticky;
   top: 0;
   z-index: 40;
   container-type: scroll-state;
   container-name: app-header;
-  background: rgba(14, 13, 18, 0.96);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(13, 12, 20, 0.94);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
   border-bottom: 1px solid var(--line);
-  padding: 8px 12px 0;
+  padding: 12px 14px 10px;
   transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -19,20 +19,9 @@
 
 @container app-header scroll-state(stuck: top) {
   .app-header {
-    background: rgba(14, 13, 18, 0.98);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border-bottom: 1px solid rgba(255, 77, 46, 0.3);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
-  }
-}
-
-@supports not (container-type: scroll-state) {
-  .app-header {
-    background: rgba(14, 13, 18, 0.96);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--line);
+    background: rgba(13, 12, 20, 0.98);
+    border-bottom-color: var(--line2);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
   }
 }
 
@@ -41,28 +30,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 7px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
 }
 
 .brand__seal {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: rgba(255, 77, 46, 0.14);
-  border: 1px solid rgba(255, 77, 46, 0.45);
-  color: var(--acc);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  font-size: 15px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
 }
 
@@ -79,22 +58,21 @@
 .brand__title {
   margin: 0;
   font-family: var(--disp);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--fg);
   white-space: nowrap;
 }
 
 .brand__version {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--mut);
 }
 
 .brand__subtitle {
   margin: 1px 0 0;
-  font-family: var(--mono);
   font-size: 11px;
   color: var(--fg2);
   white-space: nowrap;
@@ -105,36 +83,63 @@
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-shrink: 0;
+}
+
+.status-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-live-pill.is-paused {
+  background: var(--raise);
+  color: var(--fg2);
 }
 
 .icon-btn {
   appearance: none;
-  border: 1px solid var(--line2);
-  background: var(--panel);
+  border: 1px solid var(--line);
+  background: var(--raise);
   color: var(--fg2);
   font-family: var(--body);
   font-size: 11px;
   font-weight: 600;
   padding: 5px 8px;
-  border-radius: 7px;
+  border-radius: 999px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: transform 0.2s var(--spring-snappy), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
+.icon-btn--circle,
 .icon-btn--square {
-  padding: 6px 7px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
   justify-content: center;
 }
 
-.icon-btn:hover {
-  background: var(--raise);
-  border-color: var(--line3);
+.icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: var(--line2);
   color: var(--fg);
+}
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 .icon-btn:focus-visible {
@@ -142,7 +147,90 @@
   outline-offset: 2px;
 }
 
-/* Account KPI Grid (2x2 with clear typography & progress) */
+/* Open-Canvas Chakra Balance + Gold Summary Pill (Replacing Heavy 2x2 Box Grid) */
+.ext-kpi-hero {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ext-kpi-hero__main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ext-kpi-chakra {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.ext-kpi-chakra__val {
+  font-family: var(--disp);
+  font-size: 29px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-kpi-chakra__gem {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.ext-kpi-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3.5px 10px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ext-kpi-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ext-kpi-micro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--raise);
+  color: var(--fg2);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-kpi-micro-chip--gold {
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.ext-kpi-micro-chip--acc {
+  background: var(--acc-soft);
+  color: var(--acc);
+  font-weight: 600;
+}
+
 .kpi-bar {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

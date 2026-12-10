@@ -1,14 +1,17 @@
 import React from 'react';
+import brandIcon from '../../../icons/icon-48.png';
 import type { DashboardState } from '../../types/kyara';
 import { t } from '../../lib/i18n';
 
 export interface HeaderProps {
   dashboard: DashboardState | null;
   loading: boolean;
+  autopilotEnabled: boolean;
+  drawer: boolean;
   onRefresh: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ dashboard, loading, onRefresh }) => {
+export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEnabled, drawer, onRefresh }) => {
   const me = dashboard?.me;
   const stats = dashboard?.collectionStats;
 
@@ -21,10 +24,6 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, onRefresh })
           pct: stats?.completionPct ?? 0
         })
       : t('accountStatusDefault');
-
-  const isOverlay =
-    window.location.search.includes('mode=overlay') ||
-    document.documentElement.classList.contains('km-mode-overlay');
 
   const openFullscreen = () => {
     const manifest = chrome.runtime?.getManifest?.();
@@ -43,18 +42,22 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, onRefresh })
     <div className="app-header__inner">
       <div className="brand-row">
         <div className="brand">
-          <span className="brand__seal" aria-hidden="true">キ</span>
+          <img className="brand__seal" src={brandIcon} alt="" />
           <div className="brand__text">
             <div className="brand__title-row">
-              <h1 className="brand__title">KYARA MANAGER</h1>
+              <h1 className="brand__title">Kyara Manager</h1>
               <span className="brand__version">v{chrome.runtime.getManifest().version}</span>
             </div>
-            <p className="brand__subtitle">{statusText}</p>
+            <p className="brand__subtitle" title={statusText}>{statusText}</p>
           </div>
         </div>
 
         <div className="header-actions">
-          {isOverlay ? (
+          {drawer && <span className={`status-live-pill${autopilotEnabled && dashboard?.authenticated ? '' : ' is-paused'}`}>
+            <span className="status-live-pill__dot" aria-hidden="true" />
+            {dashboard?.authenticated ? (autopilotEnabled ? 'Actif' : 'En pause') : 'Hors ligne'}
+          </span>}
+          {drawer ? (
             <button
               type="button"
               onClick={closeOverlay}
@@ -86,7 +89,7 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, onRefresh })
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="icon-btn"
+            className={`icon-btn${drawer ? ' icon-btn--drawer-sync' : ''}`}
             aria-label="Rafraîchir les données et cours (Sync)"
             title="Rafraîchir les données et cours (Sync)"
           >

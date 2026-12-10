@@ -492,6 +492,7 @@ export function initDevPreviewIfNeeded(): void {
   if (typeof globalThis.chrome !== 'undefined' && globalThis.chrome?.storage?.local) return;
   installChromeMock();
   if (typeof document === 'undefined') return;
+  if (new URLSearchParams(window.location.search).has('capture')) return;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountPreviewStudioBar);
   else mountPreviewStudioBar();
 }

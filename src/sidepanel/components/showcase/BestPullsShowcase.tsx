@@ -5,6 +5,9 @@ import { t } from '../../../lib/i18n';
 export interface BestPullsShowcaseProps {
   pulls: AutopilotPullRecord[];
   onClear: () => void;
+  compact?: boolean;
+  onExpand?: () => void;
+  detailsRef?: React.Ref<HTMLDivElement>;
 }
 
 const StarIcon: React.FC = () => (
@@ -20,10 +23,11 @@ const StarIcon: React.FC = () => (
   </svg>
 );
 
-export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onClear }) => {
+export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onClear, compact = false, onExpand, detailsRef }) => {
   const [filter, setFilter] = useState<'all' | 'M' | 'L' | 'E' | 'new'>('all');
 
-  const filteredPulls = pulls.filter((p) => {
+  const filteredPulls = compact ? pulls.filter((p) => ['M', 'L', 'E', 'R'].includes(p.rarity))
+    .sort((a, b) => b.pulledAt - a.pulledAt).slice(0, 8) : pulls.filter((p) => {
     if (filter === 'all') return true;
     if (filter === 'new') return Boolean(p.isNew);
     return p.rarity === filter;
@@ -38,7 +42,11 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
   }
 
   return (
-    <div className="card card--best-pulls">
+    <div ref={detailsRef} tabIndex={detailsRef ? -1 : undefined} className={`card card--best-pulls${compact ? ' card--best-pulls-compact' : ''}`}>
+      {compact ? <div className="drawer-pulls-heading">
+        <h3>Derniers drops rares</h3>
+        <button type="button" className="drawer-text-button" onClick={onExpand}>Voir tout</button>
+      </div> : <>
       <div className="card__header">
         <div className="best-pulls-title-wrap">
           <span className="kanji-box kanji-box--gold" aria-hidden="true">神</span>
@@ -93,6 +101,7 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
           </button>
         </div>
       )}
+      </>}
 
       {/* Grid of Full-Bleed Kyara TCG Character Cards */}
       {filteredPulls.length === 0 ? (
@@ -109,18 +118,16 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
               onClick={() => openWiki(pull.characterId)}
               title={`${pull.name} (${pull.series || 'Kyara'}) — Cliquer pour ouvrir sur Kyara`}
             >
-              {pull.image ? (
+              <div className="pull-card__img-placeholder" aria-hidden="true">{pull.rarity}</div>
+              {pull.image && (
                 <img
+                  key={pull.image}
                   src={pull.image}
                   alt={pull.name}
                   className="pull-card__img"
                   loading="lazy"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLElement).style.display = 'none';
-                  }}
+                  onError={(e) => { e.currentTarget.hidden = true; }}
                 />
-              ) : (
-                <div className="pull-card__img-placeholder">{pull.rarity}</div>
               )}
               <span className="pull-card__scrim-top" aria-hidden="true" />
               <span className="pull-card__scrim-bottom" aria-hidden="true" />
@@ -128,7 +135,7 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
               <span className="pull-card__top">
                 <strong className="pull-card__name">{pull.name}</strong>
                 <span className="pull-card__badges">
-                  {pull.isNew && <span className="pull-card__new-tag">{t('bestPullsNewBadge')}</span>}
+                  {!compact && pull.isNew && <span className="pull-card__new-tag">{t('bestPullsNewBadge')}</span>}
                   <span className={`pull-card__gem pull-card__gem--${pull.rarity}`} aria-label={pull.rarity}>
                     {pull.rarity}
                   </span>

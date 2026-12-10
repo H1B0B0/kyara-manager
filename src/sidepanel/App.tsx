@@ -29,6 +29,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>(resolveInitialTab);
   const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set([resolveInitialTab()]));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const drawer = new URLSearchParams(window.location.search).get('mode') === 'overlay';
 
   const { dashboard, pinnedCards, loading, error, refresh, scanDeals, togglePin } = useDashboard();
   const { settings, updateSettings } = useSettings();
@@ -85,12 +86,15 @@ export const App: React.FC = () => {
         <Header
           dashboard={dashboard}
           loading={loading}
+          autopilotEnabled={settings.masterEnabled}
+          drawer={drawer}
           onRefresh={() => refresh(true)}
         />
 
         <KpiGrid
           dashboard={dashboard}
           maxListings={settings.autoSellMaxListings || 10}
+          drawer={drawer}
         />
 
         <Navigation
@@ -104,7 +108,7 @@ export const App: React.FC = () => {
 
       <main className="app-main">
         <UpdateNotice />
-        <DesktopPromoBanner />
+        {!drawer && <DesktopPromoBanner />}
         {(error || dashboard?.error) && <div className="connection-notice" role="alert">
           <p>{error || dashboard?.error}</p>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -134,6 +138,8 @@ export const App: React.FC = () => {
               journal={journal}
               buyHistory={buyHistory}
               bestPulls={bestPulls}
+              drawer={drawer}
+              pinnedCount={pinnedCards.size}
               onUpdateSettings={(partial) => { void updateSettings(partial).catch((err) => showToast(err.message)); }}
               onResetRoi={resetRoi}
               onClearJournal={clearJournal}
@@ -255,6 +261,7 @@ export const App: React.FC = () => {
             />
           </div>
         )}
+        {drawer && <DesktopPromoBanner />}
       </main>
 
       <Toast message={toastMessage} />

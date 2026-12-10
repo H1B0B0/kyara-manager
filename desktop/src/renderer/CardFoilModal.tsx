@@ -155,10 +155,10 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
               onClick={() => setSheenBurst(true)}
               title="Cliquer pour déclencher le reflet"
             >
-              {card.image ? (
-                <img className="foil-stage__img" src={card.image} alt={card.name} draggable={false} />
-              ) : (
-                <div className="foil-stage__fallback">{card.rarity}</div>
+              <div className="foil-stage__fallback" aria-hidden="true">{card.rarity}</div>
+              {card.image && (
+                <img key={card.image} className="foil-stage__img" src={card.image} alt={card.name} draggable={false}
+                  onError={(event) => { event.currentTarget.hidden = true; }} />
               )}
               <div className="foil-stage__scrim-top" aria-hidden="true" />
               <div className="foil-stage__scrim-bottom" aria-hidden="true" />
@@ -209,7 +209,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
             {card.medianPrice ? (
               <b className="mono-num" style={{ color: 'var(--gold)' }}>{card.medianPrice.toLocaleString('fr-FR')} ◆</b>
             ) : null}
-            {card.packName && <span>{card.packName}</span>}
+            {card.packName && card.packName !== card.series && <span>{card.packName}</span>}
             {card.series && <span>{card.series}</span>}
             {card.accountName && <span className="owner-chip">{card.accountName}</span>}
           </div>

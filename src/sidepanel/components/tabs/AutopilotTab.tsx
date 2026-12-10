@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { DashboardState, AutopilotPullRecord, Rarity } from '../../../types/kyara';
 import { RARITIES } from '../../../lib/analytics/constants';
 import type { KyaraSettings, PricingStrategy, SellMode } from '../../../types/settings';
@@ -21,6 +21,8 @@ export interface AutopilotTabProps {
   journal: JournalItem[];
   buyHistory?: BuyHistoryItem[];
   bestPulls: AutopilotPullRecord[];
+  drawer?: boolean;
+  pinnedCount?: number;
   onUpdateSettings: (partial: Partial<KyaraSettings>) => void;
   onResetRoi: () => void;
   onClearJournal: () => void;
@@ -44,8 +46,14 @@ const rhythmModes: Array<{ key: SellMode; label: string }> = [
   { key: 'patient', label: 'Patient' }
 ];
 
+const drawerCadences = [
+  { label: 'Équilibré', seconds: 45 },
+  { label: 'Agressif', seconds: 30 },
+  { label: 'Éco', seconds: 90 }
+];
+
 export const AutopilotTab: React.FC<AutopilotTabProps> = ({
-  dashboard, settings, stats, journal, buyHistory = [], bestPulls,
+  dashboard, settings, stats, journal, buyHistory = [], bestPulls, drawer = false, pinnedCount = 0,
   onUpdateSettings, onResetRoi, onClearJournal, onClearBuyHistory, onClearBestPulls, onNavigateTab, onToast
 }) => {
   const [runningCycle, setRunningCycle] = useState(false);
@@ -146,9 +154,60 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
     ? `Radar actif (6s) · ${radarDeals} deal(s)`
     : `${marketModes.length ? marketModes.join(' · ') : 'Veille'} · ${dealsCount} offres`;
 
+  const [showDrawerDetails, setShowDrawerDetails] = useState(false);
+  const fullShowcaseRef = useRef<HTMLDivElement>(null);
+  const showFullShowcase = () => {
+    setShowDrawerDetails(true);
+    requestAnimationFrame(() => {
+      fullShowcaseRef.current?.focus({ preventScroll: true });
+      fullShowcaseRef.current?.scrollIntoView({ block: 'start' });
+    });
+  };
+  const drawerCadence = Math.max(20, Number(settings.loopIntervalSec) || 45);
+  const ready = Boolean(dashboard?.authenticated);
+
   return (
     <section className="tab-panel is-active">
-      <div className="autopilot-cockpit-grid">
+      {drawer && <div className="drawer-overview">
+        <section className="drawer-card drawer-card--pilot" aria-label="Pilote automatique">
+          <div className="drawer-card__row">
+            <label htmlFor="sw-master">
+              <strong>{settings.masterEnabled ? 'Pilote automatique actif' : 'Pilote automatique en pause'}</strong>
+              <small>Cycle toutes les {drawerCadence} s</small>
+            </label>
+            <input id="sw-master" type="checkbox" role="switch" className="switch switch--lg"
+              aria-label="Pilote automatique" checked={settings.masterEnabled}
+              onChange={(event) => onUpdateSettings({ masterEnabled: event.target.checked })} />
+          </div>
+          <div className="drawer-card__actions">
+            <div className="drawer-segmented" role="group" aria-label="Cadence du pilote">
+              {drawerCadences.map(({ label, seconds }) => <button type="button" key={seconds}
+                aria-pressed={drawerCadence === seconds} title={`Un cycle toutes les ${seconds} s`}
+                onClick={() => onUpdateSettings({ loopIntervalSec: seconds })}>{label}</button>)}
+            </div>
+            <button type="button" className="btn btn--primary drawer-run" disabled={runningCycle || !ready}
+              onClick={handleRunCycle}>{runningCycle ? 'Cycle en cours…' : '▶ Lancer cycle'}</button>
+          </div>
+        </section>
+        <section className="drawer-card drawer-switches" aria-label="Raccourcis d’automatisation">
+          <div className="drawer-card__row">
+            <label htmlFor="drawer-boosters"><strong>Boosters auto</strong><small>Packs gratuits et dorés</small></label>
+            <input id="drawer-boosters" type="checkbox" role="switch" className="switch switch--lg" checked={settings.autoBoosterEnabled}
+              onChange={(event) => onUpdateSettings({ autoBoosterEnabled: event.target.checked })} />
+          </div>
+          <div className="drawer-card__row">
+            <label htmlFor="drawer-sale"><strong>Vente doublons</strong><small>{pinnedCount > 0 ? `${pinnedCount} carte(s) protégée(s)` : 'Protection de la collection'}</small></label>
+            <input id="drawer-sale" type="checkbox" role="switch" className="switch switch--lg" checked={settings.autoSellEnabled}
+              onChange={(event) => onUpdateSettings({ autoSellEnabled: event.target.checked })} />
+          </div>
+        </section>
+        <BestPullsShowcase pulls={bestPulls} onClear={onClearBestPulls} compact onExpand={showFullShowcase} />
+        <div className="drawer-utilities">
+          <button type="button" aria-expanded={showDrawerDetails} aria-controls="drawer-pilot-details" className="btn btn--ghost btn--xs"
+            onClick={() => setShowDrawerDetails((isOpen) => !isOpen)}>{showDrawerDetails ? 'Masquer les détails' : 'Réglages du pilote et journal'}</button>
+        </div>
+      </div>}
+      <div id={drawer ? 'drawer-pilot-details' : undefined} hidden={drawer && !showDrawerDetails} className="autopilot-cockpit-grid">
         <div className="cockpit-col cockpit-col--main">
           {isPityNear && (
             <div className="pity-banner">
@@ -178,7 +237,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
                 </div>
               </div>
               <input
-                type="checkbox" role="switch" id="sw-master" className="switch switch--lg"
+                type="checkbox" role="switch" id={drawer ? 'sw-master-details' : 'sw-master'} className="switch switch--lg"
                 aria-label="Activer le Pilote Automatique Global" checked={settings.masterEnabled}
                 onChange={(e) => onUpdateSettings({ masterEnabled: e.target.checked })}
               />
@@ -427,7 +486,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
         <div className="cockpit-col cockpit-col--aside">
           <RoiDashboardCard stats={stats} onResetRoi={onResetRoi} />
 
-          <BestPullsShowcase pulls={bestPulls} onClear={onClearBestPulls} />
+          <BestPullsShowcase pulls={bestPulls} onClear={onClearBestPulls} detailsRef={drawer ? fullShowcaseRef : undefined} />
           <AutopilotJournal journal={journal} buyHistory={buyHistory} onClear={onClearJournal} onClearBuys={onClearBuyHistory} />
         </div>
       </div>

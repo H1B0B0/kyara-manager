@@ -22,28 +22,26 @@ const TrophyCardButton: React.FC<{
   isMulti: boolean;
   onInspectCard: (card: InspectableCard) => void;
 }> = ({ item, index, isMulti, onInspectCard }) => {
-  const isMythic = item.rarity === 'M';
+  const rarityClass = item.rarity === 'M' ? 'pull-card--mythic'
+    : item.rarity === 'L' ? 'pull-card--legendary km-foil-card--legendary' : '';
   const tilt = useFoilTilt<HTMLButtonElement>({ maxDeg: 7 });
 
   return (
     <button
       ref={tilt.ref}
       type="button"
-      className={`trophy-card km-stagger-item km-foil-card ${isMythic ? 'trophy-card--M pull-card--mythic' : 'trophy-card--L pull-card--legendary km-foil-card--legendary'}`}
+      className={`trophy-card trophy-card--${item.rarity} km-stagger-item km-foil-card ${rarityClass}`}
       style={{
         '--stagger-i': index,
-        ...(isMythic ? { '--shiny-delay': `${(index % 6) * 1.05}s` } : {})
+        '--shiny-delay': `${(index % 4) * 1.05}s`
       } as React.CSSProperties}
       onPointerMove={tilt.onPointerMove}
       onPointerLeave={tilt.onPointerLeave}
       onClick={() => onInspectCard(item)}
       title={`Inspecter ${item.name}`}
     >
-      {item.image ? (
-        <img className="trophy-card__art" src={item.image} alt={item.name} loading="lazy" />
-      ) : (
-        <div className="trophy-card__placeholder">{item.rarity}</div>
-      )}
+      <div className="trophy-card__placeholder" aria-hidden="true">◇</div>
+      {item.image && <img key={item.image} className="trophy-card__art" src={item.image} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />}
       <span className="trophy-card__scrim-top" aria-hidden="true" />
       <span className="trophy-card__scrim-bottom" aria-hidden="true" />
 
@@ -67,7 +65,7 @@ const TrophyCardButton: React.FC<{
   );
 };
 
-/** Stage-lit vault strip showcasing the latest Mythic & Legendary pulls across accounts in Kyara 3:4 full-bleed format. */
+/** Shows up to four rare pulls for the selected account or the combined view. */
 export const TrophyShowcase: React.FC<TrophyShowcaseProps> = ({ accounts, onInspectCard, onOpenActivity }) => {
   const isMulti = accounts.length >= 2;
 
@@ -76,7 +74,7 @@ export const TrophyShowcase: React.FC<TrophyShowcaseProps> = ({ accounts, onInsp
     for (const snap of accounts) {
       const pulls = snap.bestPulls.length ? snap.bestPulls : snap.dashboard?.bestPulls || [];
       for (const p of pulls) {
-        if (p?.rarity !== 'M' && p?.rarity !== 'L') continue;
+        if (p?.rarity !== 'M' && p?.rarity !== 'L' && p?.rarity !== 'E' && p?.rarity !== 'R') continue;
         merged.push({
           key: `${snap.account.id}-${p.characterId}-${p.pulledAt}`,
           name: String(p.name || 'Carte rare'),
@@ -85,27 +83,31 @@ export const TrophyShowcase: React.FC<TrophyShowcaseProps> = ({ accounts, onInsp
           medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
           packName: p.packName || null,
           series: p.series || null,
-          accountName: snap.account.name,
+          accountName: isMulti ? snap.account.name : null,
           pulledAt: Number(p.pulledAt || 0)
         });
       }
     }
-    return merged
-      .sort((a, b) => (a.rarity === b.rarity ? b.pulledAt - a.pulledAt : a.rarity === 'M' ? -1 : 1))
-      .slice(0, 6);
-  }, [accounts]);
+    const rarityOrder = { M: 0, L: 1, E: 2, R: 3 };
+    const sorted = merged.sort((a, b) => rarityOrder[a.rarity] - rarityOrder[b.rarity] || b.pulledAt - a.pulledAt);
+    const featured = sorted.filter((card, index) => sorted.findIndex((other) => other.rarity === card.rarity) === index);
+    return [...featured, ...sorted.filter((card) => !featured.includes(card))].slice(0, 4);
+  }, [accounts, isMulti]);
 
   if (trophies.length === 0) return null;
 
   return (
     <section className="trophy-showcase" aria-label="Vitrine des derniers gros drops">
       <div className="trophy-showcase__head">
-        <h2 className="trophy-showcase__title">
-          <Sparkles size={14} color="var(--gold)" aria-hidden="true" />
-          Vitrine des Trophées
-        </h2>
-        <button type="button" className="btn btn--sm btn--ghost" onClick={onOpenActivity}>
-          Voir tous les drops <ArrowRight size={12} aria-hidden="true" />
+        <div className="trophy-showcase__title-wrap">
+          <h2 className="trophy-showcase__title">
+            <Sparkles size={15} color="var(--gold)" aria-hidden="true" />
+            Vitrine Trophées Rares
+          </h2>
+          <span className="trophy-showcase__hint">Cliquer une carte pour voir l’aura</span>
+        </div>
+        <button type="button" className="bento-link-btn" onClick={onOpenActivity} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          Voir tous les drops <ArrowRight size={13} aria-hidden="true" />
         </button>
       </div>
       <div className="trophy-strip">

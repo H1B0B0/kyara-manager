@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import brandIcon from '../../../icons/icon-48.png';
 import { Maximize2, Pause, Play, Sparkles } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
 import { extractAccountMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
@@ -106,7 +107,7 @@ export const MiniCompanionView: React.FC<MiniCompanionViewProps> = ({
     <div className="mini-shell">
       <header className="mini-topbar">
         <span className="mini-topbar__brand">
-          <span className="mini-seal" aria-hidden="true">キ</span>
+          <img className="mini-seal" src={brandIcon} alt="" />
           <span>Kyara Mini</span>
         </span>
 
