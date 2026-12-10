@@ -218,30 +218,38 @@ class AccountStore(
     }
 
     fun storageSet(accountId: String, area: String, items: JSONObject): StorageChangesMap {
+        val changes = synchronized(lock) { setStorageItemsLocked(accountId, area, items) }
+        if (changes.isNotEmpty()) emitChanges(accountId, area, changes)
+        return changes
+    }
+
+    fun patchLocalSettings(accountId: String, patch: JSONObject) {
+        val changes = synchronized(lock) {
+            if (accounts.none { it.id == accountId }) return
+            val settings = cloneJsonValue(getAreaLocked(accountId, "local").optJSONObject("settings")) as? JSONObject
+                ?: JSONObject()
+            patch.keys().forEach { key -> settings.put(key, patch.get(key)) }
+            setStorageItemsLocked(accountId, "local", JSONObject().put("settings", settings))
+        }
+        if (changes.isNotEmpty()) emitChanges(accountId, "local", changes)
+    }
+
+    private fun setStorageItemsLocked(accountId: String, area: String, items: JSONObject): StorageChangesMap {
         val changes = linkedMapOf<String, Pair<Any?, Any?>>()
-        synchronized(lock) {
-            val map = getAreaLocked(accountId, area)
-            val keys = items.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val rawNew = items.opt(k)
-                if (rawNew == null || rawNew === JSONObject.NULL) continue
-                val oldVal = if (map.has(k)) map.opt(k) else null
-                val newVal = cloneJsonValue(rawNew)
-                val oldSerialized = oldVal?.toString()
-                val newSerialized = newVal?.toString()
-                if (oldSerialized != newSerialized) {
-                    map.put(k, newVal)
-                    changes[k] = Pair(cloneJsonValue(oldVal), cloneJsonValue(newVal))
-                }
-            }
-            if (changes.isNotEmpty() && area == "local") {
-                persistLocalLocked(accountId, map)
+        val map = getAreaLocked(accountId, area)
+        val keys = items.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val rawNew = items.opt(k)
+            if (rawNew == null || rawNew === JSONObject.NULL) continue
+            val oldVal = map.opt(k)
+            val newVal = cloneJsonValue(rawNew)
+            if (oldVal?.toString() != newVal?.toString()) {
+                map.put(k, newVal)
+                changes[k] = Pair(cloneJsonValue(oldVal), cloneJsonValue(newVal))
             }
         }
-        if (changes.isNotEmpty()) {
-            emitChanges(accountId, area, changes)
-        }
+        if (changes.isNotEmpty() && area == "local") persistLocalLocked(accountId, map)
         return changes
     }
 

@@ -34,15 +34,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class KyaraRuntime(private val appContext: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val pilotExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "kyara-pilot-settings").apply { isDaemon = true }
+    }
+    private val serviceSyncQueued = AtomicBoolean(false)
+    private var requestedServiceState: Boolean? = null
     private val refreshQueued = AtomicBoolean(false)
     private val pendingSettingsBump = AtomicBoolean(false)
     @Volatile private var cachedMultiProfileSupported: Boolean? = null
@@ -83,7 +90,7 @@ class KyaraRuntime(private val appContext: Context) {
                 pendingSettingsBump.set(true)
             }
             if (area == "local" && (changes.containsKey("settings") || changes.containsKey("kmDashboard"))) {
-                scope.launch { syncBackgroundServiceState() }
+                requestBackgroundServiceSync()
             }
             refreshState()
         }
@@ -175,23 +182,32 @@ class KyaraRuntime(private val appContext: Context) {
     fun shouldRunBackgroundService(): Boolean =
         store.getPrefs().backgroundServiceEnabled && hasAnyActiveAuthenticatedPilot()
 
+    private fun requestBackgroundServiceSync() {
+        if (!serviceSyncQueued.compareAndSet(false, true)) return
+        pilotExecutor.execute {
+            serviceSyncQueued.set(false)
+            syncBackgroundServiceState()
+        }
+    }
+
+    // Called on the pilot executor so that account changes and service requests stay ordered.
     private fun syncBackgroundServiceState() {
         runCatching {
             val shouldRun = shouldRunBackgroundService()
-            val isRunning = _uiState.value.serviceRunning
-            if (shouldRun && !isRunning) {
-                KyaraForegroundService.start(appContext)
-            } else if (!shouldRun && isRunning) {
+            if (shouldRun == (requestedServiceState ?: _uiState.value.serviceRunning)) return
+            if (shouldRun) {
+                requestedServiceState = true.takeIf { KyaraForegroundService.start(appContext) }
+            } else {
                 KyaraKeepAliveScheduler.cancelAll(appContext)
-                KyaraForegroundService.stop(appContext)
+                requestedServiceState = false.takeIf { KyaraForegroundService.stop(appContext) }
             }
         }
     }
 
     fun onAppForegroundChanged(inForeground: Boolean) {
         webViewPool.setAppForeground(inForeground)
+        requestBackgroundServiceSync()
         scope.launch {
-            syncBackgroundServiceState()
             if (inForeground && store.getPrefs().autoCheckUpdates) maybeAutoCheckUpdates()
         }
     }
@@ -199,10 +215,7 @@ class KyaraRuntime(private val appContext: Context) {
     fun setActiveTab(tab: MobileTab, activitySection: Int? = null) {
         val currentAcc = store.getPrefs().selectedAccountId
         webViewPool.setVisibleAccount(currentAcc, liveInteractive = tab == MobileTab.KYARA_LIVE)
-        _uiState.value = _uiState.value.copy(
-            activeTab = tab,
-            activitySection = activitySection ?: _uiState.value.activitySection
-        )
+        _uiState.update { it.copy(activeTab = tab, activitySection = activitySection ?: it.activitySection) }
     }
 
     fun setActivitySection(section: Int) {
@@ -231,7 +244,7 @@ class KyaraRuntime(private val appContext: Context) {
     fun updateAccountMode(accountId: String, mode: AccountMode) {
         store.updateAccount(accountId, mode = mode)
         if (mode == AccountMode.MANUAL) {
-            setAccountMasterEnabled(accountId, false)
+            setPilotsEnabled(listOf(accountId), false)
         } else {
             refreshState()
         }
@@ -252,31 +265,37 @@ class KyaraRuntime(private val appContext: Context) {
         setActiveTab(MobileTab.KYARA_LIVE)
     }
 
-    fun setAccountMasterEnabled(accountId: String, enabled: Boolean) {
-        val existing = store.storageGet(accountId, "local", "settings").optJSONObject("settings") ?: JSONObject()
-        val updated = JSONObject(existing.toString()).put("masterEnabled", enabled)
-        store.storageSet(accountId, "local", JSONObject().put("settings", updated))
-        if (enabled && hasAnyActiveAuthenticatedPilot()) {
-            if (!store.getPrefs().backgroundServiceEnabled) {
-                store.updatePrefs { it.copy(backgroundServiceEnabled = true) }
-            }
-            KyaraForegroundService.start(appContext)
-        } else if (!shouldRunBackgroundService()) {
-            KyaraKeepAliveScheduler.cancelAll(appContext)
-            if (_uiState.value.serviceRunning) KyaraForegroundService.stop(appContext)
+    fun setPilotsEnabled(accountIds: List<String>, enabled: Boolean) {
+        pilotExecutor.execute { applyPilotSettings(accountIds, enabled) }
+    }
+
+    fun stopAllPilotsFromNotification() {
+        pilotExecutor.execute {
+            store.updatePrefs { it.copy(backgroundServiceEnabled = false) }
+            applyPilotSettings(store.getAccounts().map { it.id }, false)
         }
+    }
+
+    fun togglePilotsFromNotification() {
+        pilotExecutor.execute {
+            val accounts = store.getAccounts()
+            val anyActive = accounts.any { readAccountSettings(it.id).optBoolean("masterEnabled", false) }
+            applyPilotSettings(if (anyActive) accounts.map { it.id } else accounts.take(1).map { it.id }, !anyActive)
+        }
+    }
+
+    private fun applyPilotSettings(accountIds: List<String>, enabled: Boolean) {
+        val patch = JSONObject().put("masterEnabled", enabled)
+        accountIds.forEach { store.patchLocalSettings(it, patch) }
+        enableBackgroundForActivePilot(enabled)
+        syncBackgroundServiceState()
         refreshState()
     }
 
-    fun pauseAllPilots() {
-        for (acc in store.getAccounts()) {
-            setAccountMasterEnabled(acc.id, false)
+    private fun enableBackgroundForActivePilot(enabled: Boolean) {
+        if (enabled && !store.getPrefs().backgroundServiceEnabled && hasAnyActiveAuthenticatedPilot()) {
+            store.updatePrefs { it.copy(backgroundServiceEnabled = true) }
         }
-    }
-
-    fun enablePrimaryPilot() {
-        val first = store.getAccounts().firstOrNull() ?: return
-        setAccountMasterEnabled(first.id, true)
     }
 
     fun syncAccount(accountId: String) {
@@ -288,21 +307,12 @@ class KyaraRuntime(private val appContext: Context) {
         store.storageGet(accountId, "local", "settings").optJSONObject("settings") ?: JSONObject()
 
     fun patchAccountSettings(accountId: String, patch: JSONObject) {
-        val current = JSONObject(readAccountSettings(accountId).toString())
-        val keys = patch.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            current.put(k, patch.get(k))
+        pilotExecutor.execute {
+            store.patchLocalSettings(accountId, patch)
+            enableBackgroundForActivePilot(patch.optBoolean("masterEnabled", false))
+            if (patch.has("masterEnabled")) syncBackgroundServiceState()
+            refreshState()
         }
-        store.storageSet(accountId, "local", JSONObject().put("settings", current))
-        pendingSettingsBump.set(true)
-        if (patch.has("masterEnabled")) {
-            if (current.optBoolean("masterEnabled", false) && hasAnyActiveAuthenticatedPilot() && !store.getPrefs().backgroundServiceEnabled) {
-                store.updatePrefs { it.copy(backgroundServiceEnabled = true) }
-            }
-            syncBackgroundServiceState()
-        }
-        refreshState()
     }
 
     fun runCockpitAction(accountId: String, commandType: String, label: String, onDone: (Boolean, String) -> Unit) {
@@ -334,13 +344,8 @@ class KyaraRuntime(private val appContext: Context) {
     }
 
     fun updatePrefs(transform: (MobilePrefs) -> MobilePrefs) {
-        val updated = store.updatePrefs(transform)
-        if (updated.backgroundServiceEnabled && hasAnyActiveAuthenticatedPilot() && !_uiState.value.serviceRunning) {
-            KyaraForegroundService.start(appContext)
-        } else if (!shouldRunBackgroundService()) {
-            KyaraKeepAliveScheduler.cancelAll(appContext)
-            if (_uiState.value.serviceRunning) KyaraForegroundService.stop(appContext)
-        }
+        store.updatePrefs(transform)
+        requestBackgroundServiceSync()
         refreshState()
     }
 
@@ -360,7 +365,7 @@ class KyaraRuntime(private val appContext: Context) {
 
     fun importExtensionJson(accountId: String, rawJson: String): ExtensionMigrationResult {
         val res = store.importExtensionMigration(accountId, rawJson)
-        syncBackgroundServiceState()
+        requestBackgroundServiceSync()
         refreshState()
         return res
     }
@@ -389,7 +394,7 @@ class KyaraRuntime(private val appContext: Context) {
                 val multiHint = if (res.accountsImported >= 2) " (Multi-comptes : batterie + sollicitée)" else ""
                 val banner = "Transfert réussi : ${res.accountsImported} compte(s), ${res.pinnedCount} favoris, ${res.wishlistCount} envies !$multiHint"
                 _uiState.value = _uiState.value.copy(statusBanner = banner)
-                syncBackgroundServiceState()
+                requestBackgroundServiceSync()
                 refreshState()
                 res
             }
@@ -434,7 +439,16 @@ class KyaraRuntime(private val appContext: Context) {
     }
 
     fun onServiceRunningChanged(running: Boolean) {
-        _uiState.value = _uiState.value.copy(serviceRunning = running)
+        _uiState.update { it.copy(serviceRunning = running) }
+        pilotExecutor.execute {
+            if (requestedServiceState == running) requestedServiceState = null
+        }
+    }
+
+    fun scheduleBackgroundServiceRecovery() {
+        pilotExecutor.execute {
+            if (shouldRunBackgroundService()) KyaraKeepAliveScheduler.scheduleServiceRestart(appContext, 3_000L)
+        }
     }
 
     fun refreshState() {
@@ -472,26 +486,27 @@ class KyaraRuntime(private val appContext: Context) {
         val multiProf = cachedMultiProfileSupported ?: runCatching { webViewPool.isMultiProfileSupported }.getOrDefault(false).also {
             cachedMultiProfileSupported = it
         }
-        val curState = _uiState.value
-        val nextRevision = if (pendingSettingsBump.compareAndSet(true, false)) {
-            curState.settingsRevision + 1
-        } else {
-            curState.settingsRevision
+        val revisionIncrement = if (pendingSettingsBump.getAndSet(false)) 1 else 0
+        val discordConfig = store.getDiscordConfig()
+        val autoTradeConfig = autoTradeStore.getConfig()
+        val autoTradeStatus = autoTrader.getStatus()
+        val ignoringBatteryOptimizations = KyaraNotificationHelper.isIgnoringBatteryOptimizations(appContext)
+        val hasNotificationPermission = KyaraNotificationHelper.hasNotificationPermission(appContext)
+        _uiState.update { current ->
+            current.copy(
+                selectedAccountId = prefs.selectedAccountId,
+                snapshots = snapshots,
+                pulls = pulls,
+                journal = journal,
+                discordConfig = discordConfig,
+                prefs = prefs,
+                autoTradeConfig = autoTradeConfig,
+                autoTradeStatus = autoTradeStatus,
+                ignoringBatteryOptimizations = ignoringBatteryOptimizations,
+                hasNotificationPermission = hasNotificationPermission,
+                multiProfileSupported = multiProf,
+                settingsRevision = current.settingsRevision + revisionIncrement
+            )
         }
-
-        _uiState.value = curState.copy(
-            selectedAccountId = prefs.selectedAccountId,
-            snapshots = snapshots,
-            pulls = pulls,
-            journal = journal,
-            discordConfig = store.getDiscordConfig(),
-            prefs = prefs,
-            autoTradeConfig = autoTradeStore.getConfig(),
-            autoTradeStatus = autoTrader.getStatus(),
-            ignoringBatteryOptimizations = KyaraNotificationHelper.isIgnoringBatteryOptimizations(appContext),
-            hasNotificationPermission = KyaraNotificationHelper.hasNotificationPermission(appContext),
-            multiProfileSupported = multiProf,
-            settingsRevision = nextRevision
-        )
     }
 }

@@ -101,6 +101,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.kyaramanager.mobile.KyaraApp
 import com.kyaramanager.mobile.KyaraRuntime
 import com.kyaramanager.mobile.MobileTab
+import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
 import com.kyaramanager.mobile.ui.components.AnimatedAuroraBackdrop
 import com.kyaramanager.mobile.ui.components.ExpressiveMotion
@@ -127,6 +128,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_KyaraManagerMobile)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -345,7 +347,7 @@ private fun KyaraMobileRoot(
                                 MobileTab.DASHBOARD -> DashboardScreen(
                                     state = state,
                                     onSelectAccount = { runtime.selectAccount(it) },
-                                    onToggleMaster = { id, on -> runtime.setAccountMasterEnabled(id, on) },
+                                    onToggleMaster = runtime::setPilotsEnabled,
                                     onCycleMode = { id, mode -> runtime.updateAccountMode(id, mode) },
                                     onSyncAccount = { runtime.syncAccount(it) },
                                     onOpenKyara = { id ->

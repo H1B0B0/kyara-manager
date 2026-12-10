@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <gradient android:type="radial" android:gradientRadius="170dp"
+                android:startColor="#291519" android:endColor="@color/obsidian_bg" />
+        </shape>
+    </item>
+    <item android:width="208dp" android:height="208dp" android:gravity="center"
+        android:bottom="52dp" android:drawable="@drawable/kyara_splash_mark" />
+    <item android:width="200dp" android:height="80dp" android:gravity="center"
+        android:top="106dp" android:drawable="@drawable/kyara_splash_branding" />
+</layer-list>

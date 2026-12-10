@@ -57,24 +57,20 @@ class KyaraForegroundService : Service() {
         when (intent?.action) {
             KyaraNotificationHelper.ACTION_STOP_SERVICE -> {
                 explicitStop = true
-                KyaraKeepAliveScheduler.cancelAll(applicationContext)
-                runtime.pauseAllPilots()
-                runtime.updatePrefs { it.copy(backgroundServiceEnabled = false) }
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                schedulerJob?.cancel()
+                runtime.stopAllPilotsFromNotification()
                 return START_NOT_STICKY
             }
             KyaraNotificationHelper.ACTION_SYNC_ALL -> {
                 runtime.syncAllAccounts()
             }
             KyaraNotificationHelper.ACTION_TOGGLE_PAUSE -> {
-                val anyActive = runtime.uiState.value.snapshots.any { it.stats.masterEnabled }
-                if (anyActive) runtime.pauseAllPilots() else runtime.enablePrimaryPilot()
+                runtime.togglePilotsFromNotification()
             }
             KyaraKeepAliveScheduler.ACTION_ALARM_TICK -> {
                 serviceScope.launch {
                     runTickWithShortWakeBurst()
-                    if (!explicitStop && runtime.shouldRunBackgroundService()) {
+                    if (isActive && !explicitStop && runtime.shouldRunBackgroundService()) {
                         KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, alarmCadenceMs())
                     }
                 }
@@ -104,8 +100,8 @@ class KyaraForegroundService : Service() {
         releaseWakeLock()
         serviceScope.cancel()
         runtime.onServiceRunningChanged(false)
-        if (!explicitStop && runtime.shouldRunBackgroundService() && !isBatterySaverActive()) {
-            KyaraKeepAliveScheduler.scheduleServiceRestart(applicationContext, 3_000L)
+        if (!explicitStop && !isBatterySaverActive()) {
+            runtime.scheduleBackgroundServiceRecovery()
         }
         super.onDestroy()
     }
@@ -153,7 +149,9 @@ class KyaraForegroundService : Service() {
                     break
                 }
                 runTickWithShortWakeBurst()
-                KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, alarmCadenceMs())
+                if (isActive && !explicitStop && runtime.shouldRunBackgroundService()) {
+                    KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, alarmCadenceMs())
+                }
                 delay(30_000L)
             }
         }
@@ -230,21 +228,20 @@ class KyaraForegroundService : Service() {
     }
 
     companion object {
-        fun start(context: Context) {
+        fun start(context: Context): Boolean {
             val intent = Intent(context, KyaraForegroundService::class.java)
-            runCatching {
+            return runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
+                    context.startForegroundService(intent) != null
                 } else {
-                    context.startService(intent)
+                    context.startService(intent) != null
                 }
-            }
+            }.getOrDefault(false)
         }
 
-        fun stop(context: Context) {
+        fun stop(context: Context): Boolean {
             val intent = Intent(context, KyaraForegroundService::class.java)
-                .setAction(KyaraNotificationHelper.ACTION_STOP_SERVICE)
-            runCatching { context.startService(intent) }
+            return runCatching { context.stopService(intent) }.getOrDefault(false)
         }
     }
 }

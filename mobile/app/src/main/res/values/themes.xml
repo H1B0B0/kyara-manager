@@ -7,5 +7,9 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
+    <style name="Theme.KyaraManagerMobile.Starting" parent="Theme.KyaraManagerMobile">
+        <item name="android:windowBackground">@drawable/kyara_launch_background</item>
+    </style>
+
     <color name="obsidian_bg">#0B0A0F</color>
 </resources>

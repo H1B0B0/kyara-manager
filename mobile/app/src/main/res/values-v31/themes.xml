@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.KyaraManagerMobile.Starting" parent="Theme.KyaraManagerMobile">
+        <item name="android:windowSplashScreenBackground">@color/obsidian_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kyara_splash_mark</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/kyara_splash_branding</item>
+    </style>
+</resources>

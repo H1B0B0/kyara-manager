@@ -182,24 +182,25 @@ class AccountWebViewPool(
 
     fun warmupActiveAuthenticatedAccounts() {
         if (isBatterySaverActive()) return
-        mainHandler.post {
-            if (isBatterySaverActive()) return@post
-            val candidates = store.getAccounts().filter { acc ->
-                if (acc.mode == AccountMode.MANUAL) return@filter false
-                val stats = store.readSummaryStats(acc.id)
-                stats.authenticated && stats.masterEnabled
-            }
-            candidates.forEachIndexed { idx, acc ->
-                val delayMs = idx * 10_000L
-                val task = {
-                    if (store.getAccount(acc.id) != null && !isBatterySaverActive()) {
-                        ensureMainViewLocked(acc.id, attachNow = true)
+        val candidates = store.getAccounts().filter { shouldWarmUp(it.id) }
+        candidates.forEachIndexed { index, account ->
+            mainHandler.postDelayed({
+                ioExecutor.execute {
+                    // A queued warmup must not wake another account after the pilot was paused.
+                    if (!isBatterySaverActive() && shouldWarmUp(account.id)) mainHandler.post {
+                        ensureMainViewLocked(account.id, attachNow = true)
                         syncVisibility()
                     }
                 }
-                if (delayMs == 0L) task() else mainHandler.postDelayed(task, delayMs)
-            }
+            }, index * 10_000L)
         }
+    }
+
+    private fun shouldWarmUp(accountId: String): Boolean {
+        val account = store.getAccount(accountId) ?: return false
+        if (account.mode == AccountMode.MANUAL) return false
+        val stats = store.readSummaryStats(accountId)
+        return stats.authenticated && stats.masterEnabled
     }
 
     fun getMeta(accountId: String): AccountViewMeta =

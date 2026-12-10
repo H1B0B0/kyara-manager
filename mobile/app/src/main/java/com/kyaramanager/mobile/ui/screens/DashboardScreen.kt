@@ -116,7 +116,7 @@ private val BentoRadius = 28.dp
 fun DashboardScreen(
     state: MobileUiState,
     onSelectAccount: (String) -> Unit,
-    onToggleMaster: (String, Boolean) -> Unit,
+    onToggleMaster: (List<String>, Boolean) -> Unit,
     onCycleMode: (String, AccountMode) -> Unit,
     onSyncAccount: (String) -> Unit,
     onOpenKyara: (String) -> Unit,
@@ -286,11 +286,9 @@ fun DashboardScreen(
                         totalAccounts = totalAccounts,
                         canDelete = !isAllScope && state.snapshots.size > 1,
                         onToggleMaster = { enabled ->
-                            if (isAllScope) {
-                                state.snapshots.forEach { onToggleMaster(it.account.id, enabled) }
-                            } else {
-                                onToggleMaster(targetSnap.account.id, enabled)
-                            }
+                            val accountIds = if (isAllScope) state.snapshots.map { it.account.id }
+                                else listOf(targetSnap.account.id)
+                            onToggleMaster(accountIds, enabled)
                         },
                         onCycleMode = {
                             val next = when (targetSnap.account.mode) {

@@ -75,6 +75,31 @@ class AccountStoreTest {
     }
 
     @Test
+    fun pausingTwoPilotsKeepsTheirSettingsAndDoesNotRebroadcastRepeatedStops() {
+        val store = AccountStore(tempFolder.newFolder("pilot-pause"))
+        val first = store.getAccounts().single()
+        val second = store.createAccount("Secondaire")
+        val accounts = listOf(first, second)
+        accounts.forEachIndexed { index, account ->
+            store.patchLocalSettings(account.id, JSONObject().put("masterEnabled", true).put("loopIntervalSec", 45 + index * 15))
+        }
+        val changedAccounts = mutableListOf<String>()
+        store.addStorageListener { accountId, _, changes ->
+            if (changes.containsKey("settings")) changedAccounts += accountId
+        }
+
+        val pause = JSONObject().put("masterEnabled", false)
+        repeat(2) { accounts.forEach { store.patchLocalSettings(it.id, pause) } }
+
+        assertEquals(accounts.map { it.id }, changedAccounts)
+        accounts.forEachIndexed { index, account ->
+            val settings = store.storageGet(account.id, "local", "settings").getJSONObject("settings")
+            assertFalse(settings.getBoolean("masterEnabled"))
+            assertEquals(45 + index * 15, settings.getInt("loopIntervalSec"))
+        }
+    }
+
+    @Test
     fun importsAndExportsExtensionMigrationJsonSafely() {
         val store = AccountStore(tempFolder.newFolder("store3"))
         val bad = store.importExtensionMigration("acc-1", "{bad")
