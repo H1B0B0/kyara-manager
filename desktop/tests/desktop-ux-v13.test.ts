@@ -52,8 +52,13 @@ describe('Desktop v1.3 UX helpers', () => {
       onClickUpdater: vi.fn()
     };
 
-    expect(renderToStaticMarkup(createElement(Topbar, props))).toContain('aria-label="Mode Mini"');
-    expect(renderToStaticMarkup(createElement(Topbar, { ...props, isOnboarding: true }))).not.toContain('aria-label="Mode Mini"');
+    vi.stubGlobal('navigator', { language: 'fr-FR' });
+    try {
+      expect(renderToStaticMarkup(createElement(Topbar, props))).toContain('aria-label="Mode Mini"');
+      expect(renderToStaticMarkup(createElement(Topbar, { ...props, isOnboarding: true }))).not.toContain('aria-label="Mode Mini"');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('detectNewRareDrops seeds initial drops without re-emitting, ignores C/U/R/E, and emits only genuinely new M/L drops', () => {

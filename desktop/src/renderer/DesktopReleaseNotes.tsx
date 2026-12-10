@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FileText, X } from 'lucide-react';
 import { getReleaseNotes, getReleaseNotesLabels, hasUnreadReleaseNotes } from '../../../src/lib/release-notes';
-import { resolveLanguage } from '../../../src/lib/i18n/language';
+import { useDesktopLocale } from './locale';
 import { useDialogA11y } from './useUiPolish';
 import './styles/release-notes.css';
 
@@ -19,7 +19,7 @@ function readSeenVersion(): string | null {
 export function DesktopReleaseNotes({ installedVersion }: { installedVersion: string }) {
   const [isOpen, setOpen] = useState(false);
   const [seenVersion, setSeenVersion] = useState(readSeenVersion);
-  const language = resolveLanguage('auto');
+  const { language } = useDesktopLocale();
   const notes = getReleaseNotes('desktop', installedVersion, language);
   const labels = getReleaseNotesLabels(language);
   const titleId = useId();

@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useMemo } from 'react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
@@ -24,6 +25,7 @@ const TrophyCardButton: React.FC<{
 }> = ({ item, index, isMulti, onInspectCard }) => {
   const rarityClass = item.rarity === 'M' ? 'pull-card--mythic'
     : item.rarity === 'L' ? 'pull-card--legendary km-foil-card--legendary' : '';
+  const { t, locale } = useDesktopLocale();
   const tilt = useFoilTilt<HTMLButtonElement>({ maxDeg: 7 });
 
   return (
@@ -38,7 +40,7 @@ const TrophyCardButton: React.FC<{
       onPointerMove={tilt.onPointerMove}
       onPointerLeave={tilt.onPointerLeave}
       onClick={() => onInspectCard(item)}
-      title={`Inspecter ${item.name}`}
+      title={t('content.trophies.inspect', { name: item.name })}
     >
       <div className="trophy-card__placeholder" aria-hidden="true">◇</div>
       {item.image && <img key={item.image} className="trophy-card__art" src={item.image} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />}
@@ -58,7 +60,7 @@ const TrophyCardButton: React.FC<{
           {isMulti && item.accountName ? ` · ${item.accountName}` : ''}
         </span>
         {item.medianPrice ? (
-          <span className="trophy-card__meta">~{Math.round(item.medianPrice).toLocaleString('fr-FR')} ◆</span>
+          <span className="trophy-card__meta">~{Math.round(item.medianPrice).toLocaleString(locale)} ◆</span>
         ) : null}
       </span>
     </button>
@@ -67,6 +69,7 @@ const TrophyCardButton: React.FC<{
 
 /** Shows up to four rare pulls for the selected account or the combined view. */
 export const TrophyShowcase: React.FC<TrophyShowcaseProps> = ({ accounts, onInspectCard, onOpenActivity }) => {
+  const { t } = useDesktopLocale();
   const isMulti = accounts.length >= 2;
 
   const trophies = useMemo<RarePullItem[]>(() => {
@@ -77,7 +80,7 @@ export const TrophyShowcase: React.FC<TrophyShowcaseProps> = ({ accounts, onInsp
         if (p?.rarity !== 'M' && p?.rarity !== 'L' && p?.rarity !== 'E' && p?.rarity !== 'R') continue;
         merged.push({
           key: `${snap.account.id}-${p.characterId}-${p.pulledAt}`,
-          name: String(p.name || 'Carte rare'),
+          name: String(p.name || t('content.trophies.fallback')),
           rarity: p.rarity,
           image: normalizeKyaraAssetUrl(p.image),
           medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
@@ -92,22 +95,22 @@ export const TrophyShowcase: React.FC<TrophyShowcaseProps> = ({ accounts, onInsp
     const sorted = merged.sort((a, b) => rarityOrder[a.rarity] - rarityOrder[b.rarity] || b.pulledAt - a.pulledAt);
     const featured = sorted.filter((card, index) => sorted.findIndex((other) => other.rarity === card.rarity) === index);
     return [...featured, ...sorted.filter((card) => !featured.includes(card))].slice(0, 4);
-  }, [accounts, isMulti]);
+  }, [accounts, isMulti, t]);
 
   if (trophies.length === 0) return null;
 
   return (
-    <section className="trophy-showcase" aria-label="Vitrine des derniers gros drops">
+    <section className="trophy-showcase" aria-label={t('content.trophies.label')}>
       <div className="trophy-showcase__head">
         <div className="trophy-showcase__title-wrap">
           <h2 className="trophy-showcase__title">
             <Sparkles size={15} color="var(--gold)" aria-hidden="true" />
-            Vitrine Trophées Rares
+            {t('content.trophies.title')}
           </h2>
-          <span className="trophy-showcase__hint">Cliquer une carte pour voir l’aura</span>
+          <span className="trophy-showcase__hint">{t('content.trophies.hint')}</span>
         </div>
         <button type="button" className="bento-link-btn" onClick={onOpenActivity} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          Voir tous les drops <ArrowRight size={13} aria-hidden="true" />
+          {t('content.trophies.all')} <ArrowRight size={13} aria-hidden="true" />
         </button>
       </div>
       <div className="trophy-strip">

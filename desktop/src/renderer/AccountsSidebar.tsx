@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useMemo } from 'react';
 import { Pencil, PictureInPicture2, Plus, Trash2 } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
@@ -30,12 +31,6 @@ function pickAvatarGradient(label: string): string {
   return AVATAR_GRADIENTS[sum % AVATAR_GRADIENTS.length];
 }
 
-const MODE_LABELS: Record<string, string> = {
-  silent: 'Silencieux',
-  hybrid: 'Hybride',
-  manual: 'Manuel'
-};
-
 /** 10/10 Spacious left accounts rail with aggregate overview toggle, avatars, and bottom quick actions. */
 export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
   accounts,
@@ -50,6 +45,7 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
   onRequestDeleteAccount,
   onToggleMiniMode
 }) => {
+  const { t, locale } = useDesktopLocale();
   const totals = useMemo(() => aggregateMetrics(accounts), [accounts]);
   if (accounts.length < 2) return null;
 
@@ -58,9 +54,9 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
   const canShowOverview = accounts.find(({ account }) => account.id === selectedAccountId)?.account.mode === 'silent';
 
   return (
-    <aside className="rail" aria-label="Liste des comptes">
+    <aside className="rail" aria-label={t('sidebar.list')}>
       <div className="rail__list">
-        <div className="rail__caption">Comptes connectés</div>
+        <div className="rail__caption">{t('sidebar.connected')}</div>
 
         {canShowOverview && <div className={`acc-item ${accountScope === 'all' ? 'is-selected' : ''}`}>
           <button
@@ -89,9 +85,9 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
               })}
             </span>
             <span className="acc-item__text">
-              <span className="acc-item__name">Tous les comptes</span>
+              <span className="acc-item__name">{t('sidebar.all')}</span>
               <span className="acc-item__sub mono-num">
-                {totals.totalChakra.toLocaleString('fr-FR')} ◆ · {activeCount}/{accounts.length} actifs
+                {totals.totalChakra.toLocaleString(locale)} ◆ · {t('sidebar.activeCount', { active: activeCount, total: accounts.length })}
               </span>
             </span>
           </button>
@@ -104,10 +100,10 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
           const avatarUrl = m.avatar;
           const initial = (account.name || 'K').trim().charAt(0).toUpperCase();
           const chakraStr = snap.needsLogin
-            ? 'Connexion requise'
+            ? t('sidebar.login')
             : m.synced
-              ? `${m.chakra.toLocaleString('fr-FR')} ◆ · ${m.freePacks}/${m.freePacksMax}`
-              : 'Synchro…';
+              ? `${m.chakra.toLocaleString(locale)} ◆ · ${m.freePacks}/${m.freePacksMax}`
+              : t('sidebar.sync');
 
           return (
             <div key={account.id} className={`acc-item ${isSel ? 'is-selected' : ''}`}>
@@ -115,7 +111,7 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
                 type="button"
                 className="acc-item__select"
                 aria-current={isSel ? 'true' : undefined}
-                title={snap.needsLogin ? 'Cliquer pour ouvrir la connexion Kyara' : undefined}
+                title={snap.needsLogin ? t('sidebar.openLogin') : undefined}
                 onClick={() => {
                   if (snap.needsLogin) onConnectAccount(account.id);
                   else onSelectAccount(account.id);
@@ -149,14 +145,14 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
                         : ''
                   }`}
                 >
-                  {MODE_LABELS[account.mode] || account.mode}
+                  {t(`sidebar.${account.mode}`)}
                 </span>
                 <div className="acc-item__actions">
                   <button
                     type="button"
                     className="btn btn--sm btn--subtle"
-                    aria-label={`Renommer ${account.name}`}
-                    title={`Renommer ${account.name}`}
+                    aria-label={t('sidebar.rename', { name: account.name })}
+                    title={t('sidebar.rename', { name: account.name })}
                     onClick={() => onRenameAccount({ id: account.id, name: account.name })}
                   >
                     <Pencil size={11} aria-hidden="true" />
@@ -164,8 +160,8 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
                   <button
                     type="button"
                     className="btn btn--sm btn--danger"
-                    aria-label={`Supprimer ${account.name}`}
-                    title={`Supprimer ${account.name}`}
+                    aria-label={t('sidebar.remove', { name: account.name })}
+                    title={t('sidebar.remove', { name: account.name })}
                     onClick={() => onRequestDeleteAccount({ id: account.id, name: account.name })}
                   >
                     <Trash2 size={11} aria-hidden="true" />
@@ -179,15 +175,15 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
 
       <div className="rail__footer">
         <button type="button" className="btn btn--block" onClick={onAddAccount}>
-          <Plus size={13} aria-hidden="true" /> Ajouter compte
+          <Plus size={13} aria-hidden="true" /> {t('sidebar.add')}
         </button>
         <button
           type="button"
           className="btn btn--block btn--subtle"
           onClick={onToggleMiniMode}
-          title="Basculer en widget compact toujours visible"
+          title={t('sidebar.miniHint')}
         >
-          <PictureInPicture2 size={13} aria-hidden="true" /> Mode Mini ({isMac ? '⌘M' : 'Ctrl M'})
+          <PictureInPicture2 size={13} aria-hidden="true" /> {t('sidebar.mini', { shortcut: isMac ? '⌘M' : 'Ctrl M' })}
         </button>
       </div>
     </aside>

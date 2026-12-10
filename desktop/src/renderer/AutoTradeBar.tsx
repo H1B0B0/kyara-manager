@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useState } from 'react';
 import { ArrowLeftRight, History, Play, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus } from '../shared/types';
@@ -12,13 +13,13 @@ interface AutoTradeBarProps {
 
 const ALL_RARITIES = ['C', 'U', 'R', 'E', 'L', 'M'] as const;
 
-function formatTime(ts?: number | null): string {
+function formatTime(locale: string, ts?: number | null): string {
   if (!ts || !Number.isFinite(ts)) return '';
-  return new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }
 
-function formatDateTime(ts: number): string {
-  return new Date(ts).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function formatDateTime(locale: string, ts: number): string {
+  return new Date(ts).toLocaleString(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 /** Transparent native strip inside Collections allowing 1-click ON/OFF automated cross-account trades & full transfer ledger. */
@@ -29,6 +30,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
   onUpdateConfig,
   onRunNow
 }) => {
+  const { t, locale } = useDesktopLocale();
   const [showOpts, setShowOpts] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -48,8 +50,14 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
   const cards24h = status?.cardsTransferred24h ?? 0;
   const valueTotal = status?.valueExchangedTotal ?? 0;
   const protectedCount = status?.protectedDuplicateCount ?? 0;
-  const nextFreeLabel = formatTime(status?.nextQuotaFreeAt);
+  const nextFreeLabel = formatTime(locale, status?.nextQuotaFreeAt);
   const history = status?.recentHistory ?? [];
+  const statusMessage = status?.lastMessageCode
+    ? t(`content.trades.status.${status.lastMessageCode}`, {
+        count: (status.lastMessageCount ?? 0).toLocaleString(locale),
+        detail: status.lastMessageDetail || t('content.trades.status.unknown')
+      })
+    : status?.lastMessage;
   const raritySummary = Object.entries(status?.rarityCounts || {}).filter(([, count]) => count > 0);
 
   const toggleRarity = (r: string) => {
@@ -60,7 +68,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
   };
 
   return (
-    <div className="autotrade-strip" aria-label="Échanges automatiques inter-comptes">
+    <div className="autotrade-strip" aria-label={t('content.trades.label')}>
       <div className="autotrade-strip__top">
         <div className="autotrade-strip__left">
           <button
@@ -73,18 +81,18 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
             <span className="master-switch__track" aria-hidden="true">
               <span className="master-switch__thumb" />
             </span>
-            <span>Échanges auto : {enabled ? 'Actif' : 'Désactivé'}</span>
+            <span>{t('content.trades.title')} {enabled ? t('content.trades.active') : t('content.trades.disabled')}</span>
           </button>
 
           <span className="autotrade-meta mono-num">
             <ArrowLeftRight size={12} aria-hidden="true" />
-            {swapsCount} 1-pour-1 · {giftsCount} don(s) (1 ◆)
+            {t('content.trades.counts', { swaps: swapsCount.toLocaleString(locale), gifts: giftsCount.toLocaleString(locale) })}
           </span>
 
-          <div className="autotrade-quota" title="Limite de dons Kyara sur 48h glissantes (max 3 000 ◆)">
+          <div className="autotrade-quota" title={t('content.trades.quotaHint')}>
             <span className="mono-num">
-              Quota 48h : {used48h.toLocaleString('fr-FR')} / {safeLimit.toLocaleString('fr-FR')} ◆
-              {nextFreeLabel ? ` (libération ${nextFreeLabel})` : ''}
+              {t('content.trades.quota')} {used48h.toLocaleString(locale)} / {safeLimit.toLocaleString(locale)} ◆
+              {nextFreeLabel ? t('content.trades.nextQuota', { time: nextFreeLabel }) : ''}
             </span>
             <div className="autotrade-quota__bar">
               <div className="autotrade-quota__fill" style={{ width: `${quotaPct}%` }} />
@@ -99,7 +107,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
             aria-expanded={showHistory}
             onClick={() => setShowHistory((v) => !v)}
           >
-            <History size={12} aria-hidden="true" /> Historique ({history.length})
+            <History size={12} aria-hidden="true" /> {t('content.trades.history', { count: history.length.toLocaleString(locale) })}
           </button>
           <button
             type="button"
@@ -107,7 +115,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
             aria-expanded={showOpts}
             onClick={() => setShowOpts((v) => !v)}
           >
-            <SlidersHorizontal size={12} aria-hidden="true" /> Options
+            <SlidersHorizontal size={12} aria-hidden="true" /> {t('content.trades.options')}
           </button>
           <button
             type="button"
@@ -115,36 +123,36 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
             disabled={running}
             onClick={onRunNow}
           >
-            <Play size={11} aria-hidden="true" /> {running ? 'En cours…' : 'Exécuter'}
+            <Play size={11} aria-hidden="true" /> {running ? t('content.trades.running') : t('content.trades.run')}
           </button>
         </div>
       </div>
 
       <div className="autotrade-kpi-row">
         <span className="autotrade-kpi mono-num">
-          <b>{cardsTransferred}</b> carte(s) transférée(s)
-          {cards24h > 0 && <small> · +{cards24h} / 24h</small>}
+          <b>{cardsTransferred.toLocaleString(locale)}</b> {t('content.trades.transferred')}
+          {cards24h > 0 && <small> · +{cards24h.toLocaleString(locale)} / 24h</small>}
         </span>
         <span className="autotrade-kpi mono-num">
-          Valeur : <b style={{ color: 'var(--gold)' }}>{valueTotal.toLocaleString('fr-FR')} ◆</b>
+          {t('content.trades.value')} <b style={{ color: 'var(--gold)' }}>{valueTotal.toLocaleString(locale)} ◆</b>
         </span>
-        <span className="autotrade-kpi mono-num" title="Doublons réservés contre la vente et le recyclage tant qu'un autre compte n'a pas la carte">
+        <span className="autotrade-kpi mono-num" title={t('content.trades.shieldHint')}>
           <ShieldCheck size={12} color={protectSister ? 'var(--ok)' : 'var(--dim)'} aria-hidden="true" />
-          Bouclier : <b>{protectSister ? `${protectedCount} protégée(s)` : 'OFF'}</b>
+          {t('content.trades.shield')} <b>{protectSister ? t('content.trades.protected', { count: protectedCount.toLocaleString(locale) }) : t('content.trades.off')}</b>
         </span>
         {raritySummary.length > 0 && (
           <span className="autotrade-kpi mono-num">
-            {raritySummary.map(([r, count]) => `${count}${r}`).join(' · ')}
+            {raritySummary.map(([r, count]) => `${count.toLocaleString(locale)}${r}`).join(' · ')}
           </span>
         )}
       </div>
 
-      {status?.lastMessage && (
+      {statusMessage && (
         <div className="autotrade-status-line">
-          <span>{status.lastMessage}</span>
-          {(status.deferredByQuota ?? 0) > 0 && (
+          <span>{statusMessage}</span>
+          {(status?.deferredByQuota ?? 0) > 0 && (
             <span style={{ color: 'var(--warn)' }}>
-              {status.deferredByQuota} en attente (plafond 48h)
+              {t('content.trades.deferred', { count: status?.deferredByQuota?.toLocaleString(locale) ?? 0 })}
             </span>
           )}
         </div>
@@ -154,7 +162,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
         <div className="autotrade-history">
           {history.length === 0 ? (
             <div style={{ fontSize: 11.5, color: 'var(--mut)', padding: '4px 0' }}>
-              Aucun transfert enregistré pour l’instant.
+              {t('content.trades.noHistory')}
             </div>
           ) : (
             history.slice(0, 30).map((item) => (
@@ -173,13 +181,13 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
                   {item.fromAccountName} {item.kind === 'swap' ? '⇄' : '→'} {item.toAccountName}
                 </span>
                 <span className="pill" style={{ fontSize: 10 }}>
-                  {item.kind === 'swap' ? '1-pour-1' : `Don ${item.counterChakra} ◆`}
+                  {item.kind === 'swap' ? t('content.trades.swap') : t('content.trades.gift', { count: item.counterChakra.toLocaleString(locale) })}
                 </span>
                 <span className="mono-num" style={{ color: 'var(--gold)', fontSize: 11 }}>
-                  {item.estimatedValue} ◆
+                  {item.estimatedValue.toLocaleString(locale)} ◆
                 </span>
                 <span className="mono-num" style={{ color: 'var(--mut)', fontSize: 10.5 }}>
-                  {formatDateTime(item.ts)}
+                  {formatDateTime(locale, item.ts)}
                 </span>
               </div>
             ))
@@ -195,7 +203,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
               checked={allowGifts}
               onChange={(e) => onUpdateConfig({ allowGifts: e.target.checked })}
             />
-            <span>Autoriser les dons ciblés (contre-offre 1 ◆)</span>
+            <span>{t('content.trades.allowGifts')}</span>
           </label>
 
           <label className="autotrade-check">
@@ -204,21 +212,21 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
               checked={protectSister}
               onChange={(e) => onUpdateConfig({ protectSisterDuplicates: e.target.checked })}
             />
-            <span>Bouclier doublons (anti-vente / anti-recyclage)</span>
+            <span>{t('content.trades.protect')}</span>
           </label>
 
           {accounts.length >= 2 && (
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--mut)' }}>
-              <span>Mode :</span>
+              <span>{t('content.trades.mode')}</span>
               <select
                 className="cockpit-drawer__select"
                 value={priorityAccountId}
                 onChange={(e) => onUpdateConfig({ priorityAccountId: e.target.value || null })}
               >
-                <option value="">Parallèle (équilibré)</option>
+                <option value="">{t('content.trades.balanced')}</option>
                 {accounts.map((a) => (
                   <option key={a.account.id} value={a.account.id}>
-                    Priorité : {a.account.name}
+                    {t('content.trades.priority', { name: a.account.name })}
                   </option>
                 ))}
               </select>
@@ -226,7 +234,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
           )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11, color: 'var(--mut)' }}>Raretés :</span>
+            <span style={{ fontSize: 11, color: 'var(--mut)' }}>{t('content.trades.rarities')}</span>
             <div className="segmented-control">
               {ALL_RARITIES.map((r) => (
                 <button
@@ -243,7 +251,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
           </div>
 
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--mut)' }}>
-            <span>Plafond 48h :</span>
+            <span>{t('content.trades.cap')}</span>
             <input
               type="number"
               min={100}

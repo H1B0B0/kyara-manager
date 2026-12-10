@@ -1,5 +1,12 @@
 import { app, Notification, powerSaveBlocker, Tray, Menu, nativeImage, type BrowserWindow, type MenuItemConstructorOptions } from 'electron';
 import type { AccountSnapshot } from '../shared/types';
+import type { SupportedLanguage } from '../../../src/lib/i18n/language';
+
+const trayLabels = {
+  fr: { show: 'Afficher Kyara Manager Desktop', mini: 'Mode Mini (toujours visible)', resume: 'Reprendre tous les comptes', pause: 'Mettre tous les comptes en pause', quit: 'Quitter complètement', signIn: 'Connexion requise', pity: 'Pitié', packs: 'packs' },
+  en: { show: 'Show Kyara Manager Desktop', mini: 'Mini mode (always on top)', resume: 'Resume all accounts', pause: 'Pause all accounts', quit: 'Quit Kyara Manager', signIn: 'Sign-in required', pity: 'Pity', packs: 'packs' },
+  es: { show: 'Mostrar Kyara Manager Desktop', mini: 'Modo Mini (siempre visible)', resume: 'Reanudar todas las cuentas', pause: 'Pausar todas las cuentas', quit: 'Salir de Kyara Manager', signIn: 'Inicio de sesión requerido', pity: 'Garantía', packs: 'sobres' }
+};
 
 export interface TraySetupOptions {
   iconPath: string;
@@ -15,6 +22,13 @@ export class PowerAndTrayManager {
   private preventSleep = true;
   private setupOpts: TraySetupOptions | null = null;
   private lastSignature = '';
+  private uiLanguage: SupportedLanguage = 'fr';
+
+  setUiLanguage(language: SupportedLanguage): void {
+    if (this.uiLanguage === language) return;
+    this.uiLanguage = language;
+    this.lastSignature = '';
+  }
 
   setPreventSleep(enabled: boolean): boolean {
     this.preventSleep = Boolean(enabled);
@@ -55,18 +69,19 @@ export class PowerAndTrayManager {
     onToggleMiniMode?: () => void
   ): Menu {
     const opts = this.setupOpts!;
+    const labels = trayLabels[this.uiLanguage];
     const template: MenuItemConstructorOptions[] = [
       ...summaryItems,
       ...(summaryItems.length > 0 ? [{ type: 'separator' as const }] : []),
-      { label: 'Afficher Kyara Manager Desktop', click: () => this.showMainWindow() },
+      { label: labels.show, click: () => this.showMainWindow() },
       ...(onToggleMiniMode
-        ? [{ label: 'Mode Mini (toujours visible)', type: 'checkbox' as const, checked: miniMode, click: () => onToggleMiniMode() }]
+        ? [{ label: labels.mini, type: 'checkbox' as const, checked: miniMode, click: () => onToggleMiniMode() }]
         : []),
       { type: 'separator' },
-      { label: 'Reprendre tous les comptes', click: () => opts.onResumeAll() },
-      { label: 'Mettre tous les comptes en pause', click: () => opts.onPauseAll() },
+      { label: labels.resume, click: () => opts.onResumeAll() },
+      { label: labels.pause, click: () => opts.onPauseAll() },
       { type: 'separator' },
-      { label: 'Quitter complètement', click: () => opts.onQuit() }
+      { label: labels.quit, click: () => opts.onQuit() }
     ];
     return Menu.buildFromTemplate(template);
   }
@@ -89,11 +104,12 @@ export class PowerAndTrayManager {
     opts: { miniMode: boolean; onToggleMiniMode: () => void }
   ): void {
     if (!this.tray || !this.setupOpts) return;
+    const labels = trayLabels[this.uiLanguage];
     const rows = accounts.map((s) => {
       const me = s.dashboard?.me;
       const synced = Boolean(s.dashboard?.authenticated && me && !s.isGuest);
       if (s.needsLogin || !synced) {
-        return { label: `○ ${s.account.name} — Connexion requise`, chakra: 0, packs: 0, packsMax: 0, maxPity: 0 };
+        return { label: `○ ${s.account.name} — ${labels.signIn}`, chakra: 0, packs: 0, packsMax: 0, maxPity: 0 };
       }
       const chakra = Number(me.chakra ?? 0);
       const packs = Number(me.freePacks ?? 0);
@@ -101,7 +117,7 @@ export class PowerAndTrayManager {
       const pity = Number(me.pity ?? 0);
       const dot = s.settings?.masterEnabled ? '●' : '⏸';
       return {
-        label: `${dot} ${s.account.name} — ${chakra.toLocaleString('fr-FR')} ◆ · ${packs}/${packsMax} packs · Pitié ${pity}/250`,
+        label: `${dot} ${s.account.name} — ${chakra.toLocaleString(this.uiLanguage)} ◆ · ${packs}/${packsMax} ${labels.packs} · ${labels.pity} ${pity}/250`,
         chakra,
         packs,
         packsMax,
@@ -118,7 +134,7 @@ export class PowerAndTrayManager {
     const totPacksMax = rows.reduce((a, r) => a + r.packsMax, 0);
     const maxPity = rows.reduce((a, r) => Math.max(a, r.maxPity), 0);
     const tip = rows.some((r) => r.packsMax > 0)
-      ? `Kyara Manager · ${totChakra.toLocaleString('fr-FR')} ◆ · ${totPacks}/${totPacksMax} packs · Pitié ${maxPity}/250`
+      ? `Kyara Manager · ${totChakra.toLocaleString(this.uiLanguage)} ◆ · ${totPacks}/${totPacksMax} ${labels.packs} · ${labels.pity} ${maxPity}/250`
       : 'Kyara Manager Desktop';
     this.tray.setToolTip(tip);
 

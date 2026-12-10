@@ -69,6 +69,9 @@ export class AutoTraderService {
   private running = false;
   private lastRunAt: number | null = null;
   private lastMessage = 'En attente d’activation';
+  private lastMessageInfo: Pick<AutoTradeStatus, 'lastMessageCode' | 'lastMessageCount' | 'lastMessageDetail'> = {
+    lastMessageCode: 'idle'
+  };
   private completedTotal = 0;
 
   constructor(private readonly deps: AutoTraderDeps) {
@@ -199,6 +202,7 @@ export class AutoTraderService {
       running: this.running,
       lastRunAt: this.lastRunAt,
       lastMessage: this.lastMessage,
+      ...this.lastMessageInfo,
       quotaUsed48h: computeRollingGiftUsage48h(this.ledger, undefined, now),
       quotaLimit48h: plan.quotaLimit48h,
       pendingSwaps: plan.swaps.length,
@@ -289,6 +293,7 @@ export class AutoTraderService {
     if (eligible.length < 2 || catalog.length === 0) {
       if (opts.manual) {
         this.lastMessage = 'Connecte au moins 2 comptes (hors mode Jeu libre / Simulation).';
+        this.lastMessageInfo = { lastMessageCode: 'needsAccounts' };
         this.deps.onStateChanged();
       }
       return this.getStatus();
@@ -385,15 +390,19 @@ export class AutoTraderService {
 
       if (doneCount > 0) {
         this.lastMessage = `${doneCount} échange(s) exécuté(s) avec succès.`;
+        this.lastMessageInfo = { lastMessageCode: 'completed', lastMessageCount: doneCount };
         for (const accId of touchedAccounts) {
           void this.deps.sendCommand(accId, { type: 'km:cmd:refresh' }).catch(() => {});
         }
       } else if (lastError) {
+        this.lastMessageInfo = { lastMessageCode: 'interrupted', lastMessageDetail: lastError };
         this.lastMessage = `Interrompu : ${lastError}`;
       } else if (plan.deferredByQuota.length > 0) {
+        this.lastMessageInfo = { lastMessageCode: 'deferred', lastMessageCount: plan.deferredByQuota.length };
         this.lastMessage = `${plan.deferredByQuota.length} don(s) en attente (plafond 48 h atteint).`;
       } else {
         this.lastMessage = 'Aucun doublon échangeable à transférer pour l’instant.';
+        this.lastMessageInfo = { lastMessageCode: 'noEligible' };
       }
       this.syncSisterShield(this.deps.getSnapshots(), this.deps.getCatalog(), cfg);
     } finally {

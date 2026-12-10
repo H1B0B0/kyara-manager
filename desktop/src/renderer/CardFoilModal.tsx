@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import { useDialogA11y } from './useUiPolish';
@@ -40,6 +41,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
   onSelectCard,
   onClose
 }) => {
+  const { t, locale } = useDesktopLocale();
   const modalRef = useDialogA11y(onClose, Boolean(card));
   const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 14, enabled: Boolean(card) });
   const [sheenBurst, setSheenBurst] = useState(false);
@@ -97,12 +99,12 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
           : 'foil-scene--rare';
   const rarityLabel =
     card.rarity === 'M'
-      ? 'MYTHIQUE'
+      ? t('content.foil.mythic')
       : card.rarity === 'L'
-        ? 'LÉGENDAIRE'
+        ? t('content.foil.legendary')
         : card.rarity === 'E'
-          ? 'ÉPIQUE'
-          : 'RARE';
+          ? t('content.foil.epic')
+          : t('content.foil.rare');
 
   return (
     <div className="foil-backdrop modal-backdrop" onClick={onClose}>
@@ -110,7 +112,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
         type="button"
         className="foil-close-float"
         onClick={onClose}
-        aria-label="Fermer l'aperçu de carte"
+        aria-label={t('content.foil.close')}
       >
         <X size={16} aria-hidden="true" />
       </button>
@@ -129,7 +131,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
               type="button"
               className="foil-nav-btn"
               onClick={() => stepCard(-1)}
-              aria-label="Carte précédente"
+              aria-label={t('content.foil.previous')}
             >
               <ChevronLeft size={18} aria-hidden="true" />
             </button>
@@ -153,7 +155,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
               onPointerMove={tilt.onPointerMove}
               onPointerLeave={tilt.onPointerLeave}
               onClick={() => setSheenBurst(true)}
-              title="Cliquer pour déclencher le reflet"
+              title={t('content.foil.reflect')}
             >
               <div className="foil-stage__fallback" aria-hidden="true">{card.rarity}</div>
               {card.image && (
@@ -169,7 +171,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
               <div className="foil-stage__hud-bottom">
                 <span className="foil-stage__hud-series">{card.series || card.packName || 'Kyara'}</span>
                 {card.medianPrice ? (
-                  <span className="foil-stage__hud-price mono-num">~{card.medianPrice.toLocaleString('fr-FR')} ◆</span>
+                  <span className="foil-stage__hud-price mono-num">~{card.medianPrice.toLocaleString(locale)} ◆</span>
                 ) : null}
               </div>
               <div className="foil-stage__holo" aria-hidden="true" />
@@ -183,7 +185,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
               type="button"
               className="foil-nav-btn"
               onClick={() => stepCard(1)}
-              aria-label="Carte suivante"
+              aria-label={t('content.foil.next')}
             >
               <ChevronRight size={18} aria-hidden="true" />
             </button>
@@ -207,7 +209,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
 
           <div className="foil-modal__meta">
             {card.medianPrice ? (
-              <b className="mono-num" style={{ color: 'var(--gold)' }}>{card.medianPrice.toLocaleString('fr-FR')} ◆</b>
+              <b className="mono-num" style={{ color: 'var(--gold)' }}>{card.medianPrice.toLocaleString(locale)} ◆</b>
             ) : null}
             {card.packName && card.packName !== card.series && <span>{card.packName}</span>}
             {card.series && <span>{card.series}</span>}
@@ -226,8 +228,8 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
 
           <span className="foil-modal__hint">
             {hasGallery
-              ? 'Clic pour brillance · ← / → naviguer · Échap fermer'
-              : 'Déplace le curseur ou clique sur la carte · Échap fermer'}
+              ? t('content.foil.galleryHint')
+              : t('content.foil.cardHint')}
           </span>
         </div>
       </div>

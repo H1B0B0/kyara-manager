@@ -1,3 +1,4 @@
+import { useDesktopLocale, type DesktopTranslation } from './locale';
 import React from 'react';
 import {
   AlertTriangle,
@@ -12,19 +13,32 @@ import {
 } from 'lucide-react';
 import type { UpdaterStatus } from '../shared/types';
 
-function formatBytes(bytes?: number): string {
-  if (!bytes || bytes <= 0) return '0 Mo';
-  const mb = bytes / (1024 * 1024);
-  return mb >= 1 ? `${mb.toFixed(1)} Mo` : `${Math.round(bytes / 1024)} Ko`;
+function formatTransferAmount(bytes: number | undefined, locale: string, speed = false): string {
+  const count = bytes && Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+  const isMb = count >= 1024 * 1024 || count === 0;
+  const value = count / (isMb ? 1024 * 1024 : 1024);
+  const unit = isMb ? 'megabyte' : 'kilobyte';
+  return new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: speed ? unit + '-per-second' : unit,
+    minimumFractionDigits: isMb && count > 0 ? 1 : 0,
+    maximumFractionDigits: isMb ? 1 : 0
+  }).format(value);
 }
 
-function formatSpeed(bps?: number): string {
-  if (!bps || bps <= 0) return '';
-  const mb = bps / (1024 * 1024);
-  return mb >= 1 ? `${mb.toFixed(1)} Mo/s` : `${Math.round(bps / 1024)} Ko/s`;
+function formatProgress(percent: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(percent / 100);
 }
 
-const STEPS = ['Détection', 'Téléchargement', 'Vérification', 'Installation'] as const;
+const STEPS = ['detect', 'download', 'check', 'install'] as const;
+
+export function getUpdateStatusMessage(updater: UpdaterStatus, t: DesktopTranslation): string {
+  if (updater.status === 'error') return updater.message || t('update.failed');
+  return t('update.status.' + updater.status, {
+    version: updater.availableVersion || updater.currentVersion,
+    percent: updater.progressPct ?? 0
+  });
+}
 
 function getActiveStep(status: UpdaterStatus['status']): number {
   switch (status) {
@@ -47,7 +61,9 @@ export const UpdateTopbarPill: React.FC<{
   updater: UpdaterStatus;
   onClick: () => void;
 }> = ({ updater, onClick }) => {
-  const { status, availableVersion, progressPct, message, lastCheckedAt } = updater;
+  const { t, locale } = useDesktopLocale();
+  const { status, availableVersion, progressPct, lastCheckedAt } = updater;
+  const message = getUpdateStatusMessage(updater, t);
   const pct = Math.max(0, Math.min(100, progressPct ?? 0));
 
   if (status === 'downloaded') {
@@ -55,10 +71,10 @@ export const UpdateTopbarPill: React.FC<{
       <button
         className="pill pill--ready upd-pill"
         onClick={onClick}
-        title={message || `Cliquez pour installer v${availableVersion || ''}`}
+        title={t('update.installHint', { version: availableVersion || '' })}
       >
         <Sparkles size={13} className="upd-pulse-icon" />
-        <span>MÀJ v{availableVersion} prête</span>
+        <span>{t('update.readyShort', { version: availableVersion || '' })}</span>
       </button>
     );
   }
@@ -66,7 +82,7 @@ export const UpdateTopbarPill: React.FC<{
     return (
       <button className="pill pill--acc upd-pill" onClick={onClick} title={message}>
         <Rocket size={13} className="upd-rocket-icon" />
-        <span>Redémarrage…</span>
+        <span>{t('update.restarting')}</span>
       </button>
     );
   }
@@ -79,7 +95,7 @@ export const UpdateTopbarPill: React.FC<{
         style={{ ['--upd-pct' as string]: `${pct}%` }}
       >
         <Download size={12} className="upd-bounce-icon" />
-        <span>{status === 'verifying' ? 'Vérif. SHA-512…' : `MÀJ ${pct}%`}</span>
+        <span>{status === 'verifying' ? t('update.verifyShort') : t('update.progressShort', { percent: formatProgress(pct, locale) })}</span>
       </button>
     );
   }
@@ -87,7 +103,7 @@ export const UpdateTopbarPill: React.FC<{
     return (
       <button className="pill upd-pill" onClick={onClick} title={message}>
         <RefreshCw size={12} className="upd-spin" />
-        <span>Vérif. MÀJ…</span>
+        <span>{t('update.checkingShort')}</span>
       </button>
     );
   }
@@ -95,19 +111,19 @@ export const UpdateTopbarPill: React.FC<{
     return (
       <button className="pill pill--err upd-pill" onClick={onClick} title={message}>
         <AlertTriangle size={12} />
-        <span>MÀJ erreur</span>
+        <span>{t('update.failedShort')}</span>
       </button>
     );
   }
 
   const lastLabel = lastCheckedAt
-    ? `Dernière vérif. : ${new Date(lastCheckedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
-    : 'Vérifier les mises à jour automatiques sur GitHub Releases';
+    ? t('update.lastCheck', { time: new Date(lastCheckedAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })
+    : t('update.checkHint');
 
   return (
     <button className="pill upd-pill" onClick={onClick} title={message ? `${message} (${lastLabel})` : lastLabel}>
       <RefreshCw size={12} />
-      <span>MÀJ Auto</span>
+      <span>{t('update.autoShort')}</span>
     </button>
   );
 };
@@ -127,7 +143,8 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
   onOpenRelease,
   onDismiss
 }) => {
-  const { status, currentVersion, availableVersion, progressPct, bytesPerSec, downloadedBytes, totalBytes, message } =
+  const { t, locale } = useDesktopLocale();
+  const { status, currentVersion, availableVersion, progressPct, bytesPerSec, downloadedBytes, totalBytes } =
     updater;
   const isInstalling = status === 'installing';
   const isBusyProgress = status === 'available' || status === 'downloading' || status === 'verifying';
@@ -143,18 +160,18 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
           : 0;
 
   const title = isInstalling
-    ? 'Installation et redémarrage…'
+    ? t('update.installing')
     : isReady
-      ? `Mise à jour v${availableVersion || ''} prête`
+      ? t('update.ready', { version: availableVersion || '' })
       : status === 'verifying'
-        ? 'Vérification SHA-512…'
+        ? t('update.verifying')
         : status === 'downloading' || status === 'available'
-          ? `Téléchargement de v${availableVersion || ''}`
+          ? t('update.downloadVersion', { version: availableVersion || '' })
           : status === 'error'
-            ? 'Échec de la mise à jour'
+            ? t('update.failed')
             : status === 'checking'
-              ? 'Recherche de mise à jour…'
-              : 'Application à jour';
+              ? t('update.checking')
+              : t('update.upToDate');
 
   const renderIcon = () => {
     if (isInstalling) return <Rocket size={28} className="upd-rocket-icon" />;
@@ -170,12 +187,12 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
       className="update-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Mise à jour Kyara Manager Desktop"
+      aria-label={t('update.dialog')}
       onClick={() => { if (!isInstalling) onDismiss(); }}
     >
       <div className={`update-card is-${status}`} onClick={(e) => e.stopPropagation()}>
         {!isInstalling && (
-          <button className="update-close" onClick={onDismiss} title="Réduire dans la barre du haut">
+          <button className="update-close" onClick={onDismiss} title={t('update.minimize')}>
             <X size={15} />
           </button>
         )}
@@ -195,7 +212,7 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
             </div>
           ) : (
             <div className="update-versions">
-              <span className="tag">Version actuelle v{currentVersion}</span>
+              <span className="tag">{t('update.currentVersion', { version: currentVersion })}</span>
             </div>
           )}
         </div>
@@ -208,7 +225,7 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
               return (
                 <div key={label} className={`update-step ${done ? 'is-done' : active ? 'is-active' : ''}`}>
                   <div className="update-step__dot">{done ? <Check size={10} /> : idx + 1}</div>
-                  <span>{label}</span>
+                  <span>{t('update.step.' + label)}</span>
                 </div>
               );
             })}
@@ -221,12 +238,12 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
               <div className="update-progress-fill" style={{ width: `${barPct}%` }} />
             </div>
             <div className="update-progress-meta">
-              <span>{status === 'verifying' ? 'Contrôle SHA-512…' : `${barPct}%`}</span>
+              <span>{status === 'verifying' ? t('update.progressCheck') : formatProgress(barPct, locale)}</span>
               <span>
                 {totalBytes
-                  ? `${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}${bytesPerSec ? ` · ${formatSpeed(bytesPerSec)}` : ''}`
+                  ? `${formatTransferAmount(downloadedBytes, locale)} / ${formatTransferAmount(totalBytes, locale)}${bytesPerSec ? ` · ${formatTransferAmount(bytesPerSec, locale, true)}` : ''}`
                   : isInstalling
-                    ? 'Relance automatique…'
+                    ? t('update.autoRestart')
                     : ''}
               </span>
             </div>
@@ -235,40 +252,40 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
 
         <p className="update-message">
           {isInstalling
-            ? 'Application de la mise à jour… Kyara Manager Desktop va redémarrer automatiquement.'
-            : message || 'Tout est à jour.'}
+            ? t('update.installMessage')
+            : getUpdateStatusMessage(updater, t)}
         </p>
 
         <div className="update-actions">
           {isReady && (
             <>
-              <button className="btn" onClick={onDismiss}>Plus tard</button>
+              <button className="btn" onClick={onDismiss}>{t('update.later')}</button>
               <button className="btn btn--primary btn--glow" onClick={onInstallNow}>
-                <Rocket size={14} /> Installer et redémarrer maintenant
+                <Rocket size={14} /> {t('update.install')}
               </button>
             </>
           )}
           {isBusyProgress && (
-            <button className="btn btn--primary" onClick={onDismiss}>Continuer en arrière-plan</button>
+            <button className="btn btn--primary" onClick={onDismiss}>{t('update.background')}</button>
           )}
           {status === 'checking' && (
-            <button className="btn" onClick={onDismiss}>Masquer</button>
+            <button className="btn" onClick={onDismiss}>{t('update.hide')}</button>
           )}
           {status === 'error' && (
             <>
-              <button className="btn" onClick={onDismiss}>Fermer</button>
+              <button className="btn" onClick={onDismiss}>{t('common.close')}</button>
               <button className="btn" onClick={onOpenRelease}>
                 <ExternalLink size={13} /> GitHub Releases
               </button>
               <button className="btn btn--primary" onClick={onCheckAgain}>
-                <RefreshCw size={13} /> Réessayer
+                <RefreshCw size={13} /> {t('update.retry')}
               </button>
             </>
           )}
           {status === 'idle' && (
             <>
               <button className="btn" onClick={onCheckAgain}>
-                <RefreshCw size={13} /> Revérifier
+                <RefreshCw size={13} /> {t('update.checkAgain')}
               </button>
               <button className="btn btn--primary" onClick={onDismiss}>OK</button>
             </>

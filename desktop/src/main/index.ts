@@ -3,6 +3,7 @@ import path from 'node:path';
 import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron';
 import { pathToFileURL } from 'node:url';
 import { AccountStore } from './accounts';
+import { resolveLanguage } from '../../../src/lib/i18n/language';
 import { AccountViewsManager } from './account-views';
 import { ChromeBridge } from './chrome-bridge';
 import { PowerAndTrayManager } from './power-and-tray';
@@ -95,6 +96,13 @@ async function boot(): Promise<void> {
     (url) => void shell.openExternal(url),
     () => schedulePushState()
   );
+
+  const applyUiLanguage = (preference: unknown) => {
+    const language = resolveLanguage(preference ?? 'auto', app.getLocale());
+    views.setUiLanguage(language);
+    powerTray.setUiLanguage(language);
+  };
+  applyUiLanguage(store.getConfig().uiLanguage);
 
   const buildSnapshot = (accountId: string): AccountSnapshot | null => {
     const acc = store.getAccount(accountId);
@@ -315,6 +323,7 @@ async function boot(): Promise<void> {
   });
   ipcMain.handle('km:desktop:update-config', (_e, p) => {
     const cfg = store.updateConfig(p?.patch || {});
+    applyUiLanguage(cfg.uiLanguage);
     powerTray.setPreventSleep(cfg.preventSleep);
     powerTray.setLaunchAtLogin(Boolean(cfg.launchAtLogin));
     pushStateNow();

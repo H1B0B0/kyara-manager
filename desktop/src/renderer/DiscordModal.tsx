@@ -1,3 +1,4 @@
+import { useDesktopLocale, type DesktopTranslation } from './locale';
 import React, { useMemo, useState } from 'react';
 import { MessageSquareHeart, Send, RotateCcw, Sparkles, X, Check } from 'lucide-react';
 import type { DiscordConfig } from '../shared/types';
@@ -24,22 +25,22 @@ const DEFAULT_CFG: DiscordConfig = {
 
 const SAMPLE_CARD_IMAGE = 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png';
 
-function renderPreviewText(draft: DiscordConfig): string {
-  const pseudo = draft.displayName.trim() || 'Etienne';
+function renderPreviewText(draft: DiscordConfig, t: DesktopTranslation): string {
+  const pseudo = draft.displayName.trim() || t('discord.exampleName');
   const tokens: Record<string, string> = {
     '{pseudo}': pseudo,
-    '{account}': 'Compte 1',
+    '{account}': t('common.accountDefault'),
     '{card}': 'Satoru Gojo',
-    '{rarity}': 'Mythique',
+    '{rarity}': t('discord.mythic'),
     '{rarityCode}': 'M',
     '{series}': 'Jujutsu Kaisen',
     '{price}': '950 ◆',
-    '{pack}': 'Pack Éveil',
+    '{pack}': t('discord.sampleBooster'),
     '{pity}': '241/250',
-    '{newBadge}': '🆕 NOUVELLE !',
+    '{newBadge}': t('discord.newBadge'),
     '{mention}': draft.mentionUserId ? `@${pseudo}` : pseudo
   };
-  let out = draft.template || DEFAULT_TEMPLATE;
+  let out = draft.template || t('discord.defaultTemplate');
   for (const [k, v] of Object.entries(tokens)) out = out.split(k).join(v);
   return out;
 }
@@ -50,11 +51,12 @@ export const DiscordModal: React.FC<{
   onTest: (cfg: DiscordConfig) => Promise<{ ok: boolean; message: string }>;
   onClose: () => void;
 }> = ({ initial, onSave, onTest, onClose }) => {
-  const [draft, setDraft] = useState<DiscordConfig>({ ...DEFAULT_CFG, ...(initial || {}) });
+  const { t } = useDesktopLocale();
+  const [draft, setDraft] = useState<DiscordConfig>({ ...DEFAULT_CFG, ...initial, template: initial?.template || t('discord.defaultTemplate') });
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const previewText = useMemo(() => renderPreviewText(draft), [draft]);
+  const previewText = useMemo(() => renderPreviewText(draft, t), [draft, t]);
 
   const toggleRarity = (r: string) => {
     setDraft((prev) => {
@@ -77,7 +79,7 @@ export const DiscordModal: React.FC<{
       const res = await onTest(draft);
       setTestResult(res);
     } catch (err: any) {
-      setTestResult({ ok: false, message: err?.message || 'Erreur lors du test.' });
+      setTestResult({ ok: false, message: err?.message || t('discord.testError') });
     } finally {
       setTesting(false);
     }
@@ -85,12 +87,12 @@ export const DiscordModal: React.FC<{
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card discord-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card discord-modal" role="dialog" aria-modal="true" aria-labelledby="desktop-discord-title" onClick={(e) => e.stopPropagation()}>
         <div className="panel__head">
-          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <MessageSquareHeart size={18} color="#818cf8" /> Partage Automatique Discord (#drop)
+          <h3 id="desktop-discord-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <MessageSquareHeart size={18} color="#818cf8" /> {t('discord.title')}
           </h3>
-          <button className="btn btn--sm" onClick={onClose} title="Fermer">
+          <button className="btn btn--sm" onClick={onClose} title={t('common.close')}>
             <X size={13} />
           </button>
         </div>
@@ -101,7 +103,7 @@ export const DiscordModal: React.FC<{
             checked={draft.enabled}
             onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
           />
-          <span><b>Activer l’envoi automatique sur Discord</b> dès qu’une carte correspondante tombe</span>
+          <span><b>{t('discord.enable')}</b>{' '}{t('discord.matchingDrop')}</span>
         </label>
 
         <div className="discord-grid">
@@ -112,23 +114,24 @@ export const DiscordModal: React.FC<{
                 className={`btn btn--sm ${draft.mode === 'webhook' ? 'btn--primary' : ''}`}
                 onClick={() => setDraft({ ...draft, mode: 'webhook' })}
               >
-                Webhook Discord direct
+                {t('discord.webhook')}
               </button>
               <button
                 type="button"
                 className={`btn btn--sm ${draft.mode === 'relay' ? 'btn--primary' : ''}`}
                 onClick={() => setDraft({ ...draft, mode: 'relay' })}
               >
-                Salon communautaire #drop (Relais)
+                {t('discord.relay')}
               </button>
             </div>
 
             {draft.mode === 'webhook' ? (
               <div className="field-block">
-                <label className="field-lbl">URL du Webhook Discord</label>
+                <label className="field-lbl">{t('discord.webhookUrl')}</label>
                 <input
                   className="input"
                   placeholder="https://discord.com/api/webhooks/..."
+                  aria-label={t('discord.webhookUrl')}
                   value={draft.webhookUrl}
                   onChange={(e) => setDraft({ ...draft, webhookUrl: e.target.value })}
                 />
@@ -136,20 +139,22 @@ export const DiscordModal: React.FC<{
             ) : (
               <>
                 <div className="field-block">
-                  <label className="field-lbl">URL du Relais communautaire #drop</label>
+                  <label className="field-lbl">{t('discord.relayUrl')}</label>
                   <input
                     className="input"
                     placeholder="https://kyara-drops-relay.workers.dev/drop"
-                    value={draft.relayUrl}
+                    aria-label={t('discord.relayUrl')}
+                  value={draft.relayUrl}
                     onChange={(e) => setDraft({ ...draft, relayUrl: e.target.value })}
                   />
                 </div>
                 <div className="field-block">
-                  <label className="field-lbl">Code communauté / clé membre (optionnel)</label>
+                  <label className="field-lbl">{t('discord.communityKey')}</label>
                   <input
                     className="input"
-                    placeholder="Laisser vide si accès ouvert"
-                    value={draft.relayMemberKey}
+                    placeholder={t('discord.openAccess')}
+                    aria-label={t('discord.communityKey')}
+                  value={draft.relayMemberKey}
                     onChange={(e) => setDraft({ ...draft, relayMemberKey: e.target.value })}
                   />
                 </div>
@@ -158,19 +163,21 @@ export const DiscordModal: React.FC<{
 
             <div className="discord-row-2">
               <div className="field-block">
-                <label className="field-lbl">Ton pseudo affiché</label>
+                <label className="field-lbl">{t('discord.displayName')}</label>
                 <input
                   className="input"
-                  placeholder="Ex. Etienne (défaut : pseudo Kyara)"
+                  placeholder={t('discord.displayExample')}
+                  aria-label={t('discord.displayName')}
                   value={draft.displayName}
                   onChange={(e) => setDraft({ ...draft, displayName: e.target.value })}
                 />
               </div>
               <div className="field-block">
-                <label className="field-lbl">ID Discord pour @mention (optionnel)</label>
+                <label className="field-lbl">{t('discord.mention')}</label>
                 <input
                   className="input"
-                  placeholder="Ex. 123456789012345678"
+                  placeholder={t('discord.mentionExample')}
+                  aria-label={t('discord.mention')}
                   value={draft.mentionUserId}
                   onChange={(e) => setDraft({ ...draft, mentionUserId: e.target.value.replace(/\D/g, '') })}
                 />
@@ -178,13 +185,13 @@ export const DiscordModal: React.FC<{
             </div>
 
             <div className="field-block">
-              <label className="field-lbl">Raretés publiées automatiquement</label>
+              <label className="field-lbl">{t('discord.rarities')}</label>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {[
-                  { id: 'M', label: '🔥 Mythique' },
-                  { id: 'L', label: '⭐ Légendaire' },
-                  { id: 'E', label: '💎 Épique' },
-                  { id: 'R', label: '💠 Rare' }
+                  { id: 'M', label: t('discord.mythicOption') },
+                  { id: 'L', label: t('discord.legendaryOption') },
+                  { id: 'E', label: t('discord.epicOption') },
+                  { id: 'R', label: t('discord.rareOption') }
                 ].map((r) => {
                   const on = draft.rarities.includes(r.id);
                   return (
@@ -208,7 +215,7 @@ export const DiscordModal: React.FC<{
                   checked={draft.onlyNewCards}
                   onChange={(e) => setDraft({ ...draft, onlyNewCards: e.target.checked })}
                 />
-                <span>Nouvelles cartes uniquement</span>
+                <span>{t('discord.newOnly')}</span>
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
                 <input
@@ -216,59 +223,60 @@ export const DiscordModal: React.FC<{
                   checked={draft.largeImage}
                   onChange={(e) => setDraft({ ...draft, largeImage: e.target.checked })}
                 />
-                <span>Grande image (sinon petite vignette à droite)</span>
+                <span>{t('discord.largeImage')}</span>
               </label>
             </div>
           </div>
 
           <div className="discord-col">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label className="field-lbl">Template du message personnalisable</label>
+              <label className="field-lbl">{t('discord.template')}</label>
               <button
                 type="button"
                 className="btn btn--sm"
-                onClick={() => setDraft({ ...draft, template: DEFAULT_TEMPLATE })}
-                title="Remettre le modèle par défaut"
+                onClick={() => setDraft({ ...draft, template: t('discord.defaultTemplate') })}
+                title={t('discord.reset')}
               >
-                <RotateCcw size={11} /> Par défaut
+                <RotateCcw size={11} /> {t('discord.default')}
               </button>
             </div>
             <textarea
               className="input discord-textarea"
               rows={3}
+              aria-label={t('discord.template')}
               value={draft.template}
               onChange={(e) => setDraft({ ...draft, template: e.target.value })}
             />
             <div className="var-chips">
               {VARS.map((v) => (
-                <button key={v} type="button" className="var-chip" onClick={() => appendVar(v)} title={`Insérer ${v}`}>
+                <button key={v} type="button" className="var-chip" onClick={() => appendVar(v)} title={t('discord.insert', { variable: v })}>
                   {v}
                 </button>
               ))}
             </div>
 
-            <label className="field-lbl" style={{ marginTop: 4 }}>Aperçu Discord en direct</label>
+            <label className="field-lbl" style={{ marginTop: 4 }}>{t('discord.preview')}</label>
             <div className="discord-preview">
               <div className="discord-msg-head">
                 <span className="discord-avatar"><Sparkles size={12} /></span>
                 <b>{draft.botUsername || 'Kyara Manager ✨'}</b>
                 <span className="discord-bot-tag">APP</span>
-                <span className="discord-ts">Aujourd’hui à 02:15</span>
+                <span className="discord-ts">{t('discord.sampleTime')}</span>
               </div>
               <div className="discord-msg-body">{previewText}</div>
               <div className="discord-embed">
                 <div className="discord-embed__top">
                   <div className="discord-embed__main">
-                    <div className="discord-embed__author">{draft.displayName.trim() || 'Etienne'} · Kyara.games</div>
-                    <div className="discord-embed__title">🔥 DROP MYTHIQUE — Satoru Gojou</div>
-                    <div className="discord-embed__desc">✨ Nouvelle carte débloquée dans la collection !</div>
+                    <div className="discord-embed__author">{draft.displayName.trim() || t('discord.exampleName')} · Kyara.games</div>
+                    <div className="discord-embed__title">{t('discord.sampleMythic')}</div>
+                    <div className="discord-embed__desc">{t('discord.sampleDescription')}</div>
                     <div className="discord-fields">
-                      <div><span>Rareté</span><b>[M] Mythique</b></div>
-                      <div><span>Valeur estimée</span><b>950 ◆</b></div>
-                      <div><span>Pitié Mythique</span><b>241 / 250</b></div>
-                      <div><span>Série</span><b>Jujutsu Kaisen</b></div>
-                      <div><span>Booster</span><b>Pack Éveil</b></div>
-                      <div><span>Compte</span><b>Compte 1</b></div>
+                      <div><span>{t('discord.rarity')}</span><b>{t('discord.mythicTag')}</b></div>
+                      <div><span>{t('discord.value')}</span><b>950 ◆</b></div>
+                      <div><span>{t('discord.pity')}</span><b>241 / 250</b></div>
+                      <div><span>{t('discord.series')}</span><b>Jujutsu Kaisen</b></div>
+                      <div><span>{t('discord.booster')}</span><b>{t('discord.sampleBooster')}</b></div>
+                      <div><span>{t('discord.account')}</span><b>{t('common.accountDefault')}</b></div>
                     </div>
                   </div>
                   {!draft.largeImage && (
@@ -278,7 +286,7 @@ export const DiscordModal: React.FC<{
                 {draft.largeImage && (
                   <img className="discord-embed__img-lg" src={SAMPLE_CARD_IMAGE} alt="Satoru Gojou" />
                 )}
-                <div className="discord-embed__foot">Kyara Manager Desktop • Partage auto #drop</div>
+                <div className="discord-embed__foot">{t('discord.sampleFooter')}</div>
               </div>
             </div>
           </div>
@@ -292,10 +300,10 @@ export const DiscordModal: React.FC<{
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn" disabled={testing} onClick={() => void handleTest()}>
-            <Send size={13} /> {testing ? 'Envoi…' : 'Envoyer un test'}
+            <Send size={13} /> {testing ? t('discord.sending') : t('discord.test')}
           </button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn" onClick={onClose}>Annuler</button>
+            <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>
             <button
               type="button"
               className="btn btn--primary"
@@ -304,7 +312,7 @@ export const DiscordModal: React.FC<{
                 onClose();
               }}
             >
-              Enregistrer
+              {t('common.save')}
             </button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useMemo } from 'react';
 import { Award, Flame, Gift, Layers } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
@@ -15,6 +16,7 @@ export const NextRewardRadar: React.FC<NextRewardRadarProps> = ({
   onConnectAccount,
   onOpenCollections
 }) => {
+  const { t, locale } = useDesktopLocale();
   const chips = useMemo(() => {
     const synced = accounts
       .map((snap) => ({ snap, m: extractAccountMetrics(snap) }))
@@ -37,8 +39,8 @@ export const NextRewardRadar: React.FC<NextRewardRadarProps> = ({
         id: 'golden',
         tone: 'gold',
         icon: 'golden',
-        label: synced.length > 1 ? `Pack Doré · ${goldenSoon.snap.account.name}` : 'Pack Doré',
-        value: goldenSoon.m.isGoldenReady ? 'Prêt' : `Dans ${goldenSoon.m.goldenIn} packs`,
+        label: synced.length > 1 ? t('content.radar.goldenAccount', { name: goldenSoon.snap.account.name }) : t('content.radar.golden'),
+        value: goldenSoon.m.isGoldenReady ? t('content.radar.ready') : t('content.radar.inPacks', { count: goldenSoon.m.goldenIn?.toLocaleString(locale) ?? 0 }),
         onClick: () => onConnectAccount(goldenSoon.snap.account.id)
       });
     }
@@ -49,8 +51,8 @@ export const NextRewardRadar: React.FC<NextRewardRadarProps> = ({
         id: 'pity',
         tone: bestPity.m.isPityNear ? 'hot' : 'neutral',
         icon: 'pity',
-        label: synced.length > 1 ? `Pitié · ${bestPity.snap.account.name}` : 'Pitié Mythique',
-        value: `${bestPity.m.pity}/${MYTHIC_PITY_CAP} (reste ${bestPity.m.pityRemaining})`
+        label: synced.length > 1 ? t('content.radar.pityAccount', { name: bestPity.snap.account.name }) : t('content.radar.mythicPity'),
+        value: t('content.radar.pityRemaining', { count: bestPity.m.pity, max: MYTHIC_PITY_CAP, remaining: bestPity.m.pityRemaining })
       });
     }
 
@@ -61,35 +63,35 @@ export const NextRewardRadar: React.FC<NextRewardRadarProps> = ({
         id: 'missions',
         tone: 'ok',
         icon: 'missions',
-        label: 'Missions prêtes',
-        value: `${totalMissions} récompense(s)`
+        label: t('content.radar.missions'),
+        value: t('content.radar.rewards', { count: totalMissions.toLocaleString(locale) })
       });
     } else if (totalFree > 0 && out.length < 3) {
       out.push({
         id: 'free',
         tone: 'ok',
         icon: 'golden',
-        label: 'Boosters gratuits',
-        value: `${totalFree} prêt(s)`
+        label: t('content.radar.free'),
+        value: t('content.radar.freeReady', { count: totalFree.toLocaleString(locale) })
       });
     } else if (out.length < 3) {
       out.push({
         id: 'collections',
         tone: 'neutral',
         icon: 'collections',
-        label: 'Collections',
-        value: 'Voir la progression →',
+        label: t('content.radar.collections'),
+        value: t('content.radar.progress'),
         onClick: onOpenCollections
       });
     }
 
     return out.slice(0, 3);
-  }, [accounts, onConnectAccount, onOpenCollections]);
+  }, [accounts, onConnectAccount, onOpenCollections, t, locale]);
 
   if (chips.length === 0) return null;
 
   return (
-    <div className="reward-radar" aria-label="Prochaines récompenses">
+    <div className="reward-radar" aria-label={t('content.radar.label')}>
       {chips.map((c) => {
         const Icon = c.icon === 'golden' ? Gift : c.icon === 'pity' ? Flame : c.icon === 'missions' ? Award : Layers;
         const toneCls = c.tone === 'neutral' ? '' : `radar-chip--${c.tone}`;

@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, LogIn, RefreshCw } from 'lucide-react';
 import type { AccountMode, AccountSnapshot, ViewportBounds } from '../shared/types';
@@ -23,6 +24,7 @@ export const HybridViewport: React.FC<Props> = ({
   onRefresh,
   onBounds
 }) => {
+  const { t } = useDesktopLocale();
   const hostRef = useRef<HTMLDivElement>(null);
   const { account, settings } = snapshot;
   const [loginBannerAccountId, setLoginBannerAccountId] = useState<string | null>(
@@ -64,23 +66,23 @@ export const HybridViewport: React.FC<Props> = ({
       <div className="hybrid-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn--sm" onClick={() => onChangeMode(account.id, 'silent')}>
-            <ArrowLeft size={12} aria-hidden="true" /> Retour au tableau de bord
+            <ArrowLeft size={12} aria-hidden="true" /> {t('content.hybrid.back')}
           </button>
           <button
             type="button"
             className="btn btn--sm"
             onClick={() => onReload(account.id)}
-            title="Recharger la page"
-            aria-label="Recharger la page Kyara"
+            title={t('content.hybrid.reload')}
+            aria-label={t('content.hybrid.reloadKyara')}
           >
             <RefreshCw size={12} aria-hidden="true" />
           </button>
           <b>{account.name}</b>
           <span className={`tag tag--${account.mode}`}>
-            {account.mode === 'hybrid' ? 'Avec outils' : 'Jeu libre (bot en pause)'}
+            {account.mode === 'hybrid' ? t('content.hybrid.toolMode') : t('content.hybrid.freeModePaused')}
           </span>
           {account.mode === 'hybrid' && settings.autoBoosterEnabled === false && (
-            <span className="tag" style={{ color: '#ffd699' }}>Boosters manuels activés</span>
+            <span className="tag" style={{ color: '#ffd699' }}>{t('content.hybrid.manualPacks')}</span>
           )}
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
@@ -90,7 +92,7 @@ export const HybridViewport: React.FC<Props> = ({
             className={`btn btn--sm ${account.mode === 'hybrid' ? 'btn--primary' : ''}`}
             onClick={() => onChangeMode(account.id, 'hybrid')}
           >
-            Avec outils
+            {t('content.hybrid.toolMode')}
           </button>
           <button
             type="button"
@@ -98,7 +100,7 @@ export const HybridViewport: React.FC<Props> = ({
             className={`btn btn--sm ${account.mode === 'manual' ? 'btn--primary' : ''}`}
             onClick={() => onChangeMode(account.id, 'manual')}
           >
-            Jeu libre
+            {t('content.hybrid.freeMode')}
           </button>
         </div>
       </div>
@@ -109,23 +111,23 @@ export const HybridViewport: React.FC<Props> = ({
             <LogIn size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 6 }} />
             {snapshot.isGuest ? (
               <>
-                <b>Session invité détectée</b> — Connecte-toi à ton vrai compte Kyara (Discord) ci-dessous. Le pilote reste en pause tant que tu es en invité.
+                <b>{t('content.hybrid.guest')}</b> {t('content.hybrid.guestHint')}
               </>
             ) : (
               <>
-                <b>Étape 1/2 — Connecte-toi à ton compte Kyara (Discord) ci-dessous.</b> Le pilote reste en pause jusqu'à la connexion.
+                <b>{t('content.hybrid.login')}</b> {t('content.hybrid.loginHint')}
               </>
             )}
           </span>
           <button type="button" className="btn btn--sm" onClick={() => onRefresh(account.id)}>
-            <RefreshCw size={11} aria-hidden="true" /> Vérifier la connexion
+            <RefreshCw size={11} aria-hidden="true" /> {t('content.hybrid.loginCheck')}
           </button>
         </div>
       ) : loginBannerAccountId === account.id && metrics.synced ? (
         <div className="login-helper-bar login-helper-bar--ok">
           <span>
             <CheckCircle2 size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 6 }} />
-            <b>Connecté en tant que {metrics.pseudo || account.name} !</b> Ton compte est synchronisé et prêt.
+            <b>{t('content.hybrid.loggedIn', { name: metrics.pseudo || account.name })}</b> {t('content.hybrid.synced')}
           </span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {!settings.masterEnabled ? (
@@ -139,7 +141,7 @@ export const HybridViewport: React.FC<Props> = ({
                     onChangeMode(account.id, 'silent');
                   }}
                 >
-                  Activer le pilote &amp; passer en Arrière-plan
+                  {t('content.hybrid.enable')}
                 </button>
                 <button
                   type="button"
@@ -149,7 +151,7 @@ export const HybridViewport: React.FC<Props> = ({
                     onChangeMode(account.id, 'silent');
                   }}
                 >
-                  Passer en pause
+                  {t('content.hybrid.keepPaused')}
                 </button>
               </>
             ) : (
@@ -161,7 +163,7 @@ export const HybridViewport: React.FC<Props> = ({
                   onChangeMode(account.id, 'silent');
                 }}
               >
-                Passer en Arrière-plan
+                {t('content.hybrid.background')}
               </button>
             )}
           </div>
@@ -171,7 +173,7 @@ export const HybridViewport: React.FC<Props> = ({
       <div ref={hostRef} className="viewport-host">
         {modalOpen && (
           <div style={{ padding: 24, color: 'var(--mut)' }}>
-            Vue Kyara temporairement masquée pendant la boîte de dialogue…
+            {t('content.hybrid.hidden')}
           </div>
         )}
       </div>

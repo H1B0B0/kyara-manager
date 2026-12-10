@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
+import { DesktopLocaleProvider } from './locale';
 import './styles/tokens.css';
 import './styles/shell.css';
 import './styles/account-card.css';
@@ -23,7 +24,7 @@ async function bootstrap(): Promise<void> {
   if (rootEl) {
     ReactDOM.createRoot(rootEl).render(
       <React.StrictMode>
-        <App />
+        <DesktopLocaleProvider><App /></DesktopLocaleProvider>
       </React.StrictMode>
     );
   }

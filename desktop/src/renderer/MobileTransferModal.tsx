@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Copy, QrCode, Smartphone, X } from 'lucide-react';
 import type { MobileTransferQrPayload } from '../shared/types';
@@ -10,6 +11,7 @@ interface MobileTransferModalProps {
 
 /** Displays offline QR code(s) transferring Desktop accounts, settings, pinned cards & wishlists to Kyara Mobile. */
 export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuildQr, onClose }) => {
+  const { t } = useDesktopLocale();
   const dialogRef = useDialogA11y(onClose);
   const [includeDiscord, setIncludeDiscord] = useState(true);
   const [payload, setPayload] = useState<MobileTransferQrPayload | null>(null);
@@ -57,16 +59,15 @@ export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuil
       >
         <div className="panel__head">
           <h3 id="mobile-transfer-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <QrCode size={15} aria-hidden="true" /> Transfert vers Mobile (QR Code)
+            <QrCode size={15} aria-hidden="true" /> {t('prefs.mobile')}
           </h3>
-          <button type="button" className="btn btn--sm" onClick={onClose} aria-label="Fermer">
+          <button type="button" className="btn btn--sm" onClick={onClose} aria-label={t('common.close')}>
             <X size={13} aria-hidden="true" />
           </button>
         </div>
 
         <p style={{ fontSize: 12, color: 'var(--mut)', margin: '4px 0 8px' }}>
-          Ouvre <strong>Kyara Mobile → Réglages → Scanner un QR code</strong> et vise l&apos;écran ci-dessous pour
-          transférer tes comptes, réglages, favoris et envies hors-ligne.
+          {t('qr.instructions')}
         </p>
 
         <div
@@ -83,11 +84,11 @@ export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuil
         >
           {loading ? (
             <div style={{ width: 240, height: 240, display: 'grid', placeItems: 'center', color: 'var(--mut)', fontSize: 12 }}>
-              Génération du QR…
+              {t('qr.loading')}
             </div>
           ) : !payload?.ok || !currentSvg ? (
             <div style={{ padding: 18, color: 'var(--danger)', fontSize: 12 }}>
-              {payload?.error || 'Impossible de générer le QR code.'}
+              {payload?.error || t('qr.unable')}
             </div>
           ) : (
             <div
@@ -100,7 +101,7 @@ export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuil
             >
               <img
                 src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(currentSvg)}`}
-                alt={`QR code de transfert Kyara Mobile ${safeIdx + 1}/${totalChunks}`}
+                alt={t('qr.image', { part: safeIdx + 1, total: totalChunks })}
                 width={236}
                 height={236}
                 style={{ display: 'block' }}
@@ -116,7 +117,7 @@ export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuil
                 disabled={safeIdx <= 0}
                 onClick={() => setChunkIdx((i) => Math.max(0, i - 1))}
               >
-                <ChevronLeft size={13} aria-hidden="true" /> Précédent
+                <ChevronLeft size={13} aria-hidden="true" /> {t('qr.previous')}
               </button>
               <span className="topbar__badge">
                 QR {safeIdx + 1} / {totalChunks}
@@ -127,7 +128,7 @@ export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuil
                 disabled={safeIdx >= totalChunks - 1}
                 onClick={() => setChunkIdx((i) => Math.min(totalChunks - 1, i + 1))}
               >
-                Suivant <ChevronRight size={13} aria-hidden="true" />
+                {t('qr.next')} <ChevronRight size={13} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -135,8 +136,8 @@ export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuil
           {payload?.ok && (
             <div style={{ fontSize: 11.5, color: 'var(--mut)', textAlign: 'center' }}>
               <Smartphone size={12} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 4 }} />
-              {payload.summary.accounts} compte(s) · {payload.summary.pinned} favori(s) · {payload.summary.wishlist} envie(s)
-              {payload.summary.includesDiscord ? ' · Discord inclus' : ''}
+              {t('qr.summary', { accounts: payload.summary.accounts, favorites: payload.summary.pinned, wishlist: payload.summary.wishlist })}
+              {payload.summary.includesDiscord ? t('qr.discordIncluded') : ''}
             </div>
           )}
         </div>
@@ -147,12 +148,11 @@ export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuil
             checked={includeDiscord}
             onChange={(e) => setIncludeDiscord(e.target.checked)}
           />
-          <span>Inclure la configuration Discord (#drop)</span>
+          <span>{t('qr.include')}</span>
         </label>
 
         <p style={{ fontSize: 11, color: 'var(--mut)', margin: '8px 0 0' }}>
-          Par sécurité, les mots de passe / sessions Kyara ne sont pas inclus dans le QR : connecte-toi une fois par
-          compte dans l&apos;onglet Kyara sur mobile.
+          {t('qr.privacy')}
         </p>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 12 }}>
@@ -163,10 +163,10 @@ export const MobileTransferModal: React.FC<MobileTransferModalProps> = ({ onBuil
             onClick={() => void handleCopyCode()}
           >
             {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-            {copied ? 'Code copié' : 'Copier le code'}
+            {copied ? t('qr.copied') : t('qr.copy')}
           </button>
           <button type="button" className="btn btn--primary" onClick={onClose}>
-            Fermer
+            {t('common.close')}
           </button>
         </div>
       </div>

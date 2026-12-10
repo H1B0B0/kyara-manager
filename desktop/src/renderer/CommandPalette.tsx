@@ -1,3 +1,4 @@
+import { desktopText, useDesktopLocale, type DesktopTranslation } from './locale';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -22,6 +23,13 @@ import type { AccountSnapshot } from '../shared/types';
 import type { InspectableCard } from './CardFoilModal';
 
 export type PaletteGroup = 'Navigation' | 'Actions rapides' | 'Comptes' | 'Trophées rares';
+
+const GROUP_LABELS: Record<PaletteGroup, string> = {
+  Navigation: 'palette.navigation',
+  'Actions rapides': 'palette.actions',
+  Comptes: 'palette.accounts',
+  'Trophées rares': 'palette.trophies'
+};
 
 export interface CommandItem {
   id: string;
@@ -95,109 +103,113 @@ export interface BuildCommandItemsParams {
 }
 
 /** Builds the contextual Desktop command list across tabs, accounts, quick actions, and rare drops. */
-export function buildCommandItems(params: BuildCommandItemsParams): CommandItem[] {
+export function buildCommandItems(
+  params: BuildCommandItemsParams,
+  t: DesktopTranslation = (key, values) => desktopText('fr', key, values),
+  locale = 'fr-FR'
+): CommandItem[] {
   const isMulti = params.accounts.length >= 2;
   const items: CommandItem[] = [
     {
       id: 'nav-accounts',
       group: 'Navigation',
-      title: isMulti ? `Mes comptes (${params.accounts.length})` : 'Mon compte',
-      subtitle: 'Vue principale et contrôle du pilote auto',
+      title: isMulti ? t('palette.accountCount', { count: params.accounts.length }) : t('top.account'),
+      subtitle: t('palette.mainView'),
       icon: 'accounts',
-      keywords: 'accueil dashboard pilotes',
+      keywords: t('palette.mainKeywords'),
       run: () => params.onNavigateTab('accounts')
     },
     {
       id: 'nav-collections',
       group: 'Navigation',
-      title: isMulti ? 'Collections' : 'Ma collection',
-      subtitle: 'Album global, doublons et échanges multi-comptes',
+      title: isMulti ? t('top.collections') : t('top.collection'),
+      subtitle: t('palette.album'),
       icon: 'collections',
-      keywords: 'cartes album doublons echanges',
+      keywords: t('palette.albumKeywords'),
       run: () => params.onNavigateTab('collections')
     },
     {
       id: 'nav-activity',
       group: 'Navigation',
-      title: 'Drops & Activité',
-      subtitle: 'Meilleurs tirages et journal en direct',
+      title: t('palette.drops'),
+      subtitle: t('palette.dropsHint'),
       icon: 'activity',
-      keywords: 'journal logs tirages drops',
+      keywords: t('palette.dropsKeywords'),
       run: () => params.onNavigateTab('activity')
     },
     {
       id: 'nav-economy',
       group: 'Navigation',
-      title: 'Économie 24h',
-      subtitle: 'Gains Chakra par heure et Hall of Fame',
+      title: t('palette.economy'),
+      subtitle: t('palette.economyHint'),
       icon: 'economy',
-      keywords: 'stats rentabilite ventes recyclage chakra',
+      keywords: t('palette.economyKeywords'),
       run: () => params.onNavigateTab('economy')
     },
     {
       id: 'act-mini',
       group: 'Actions rapides',
-      title: 'Passer en mode Mini (Always-on-Top)',
-      subtitle: 'Widget compact flottant pendant que tu joues',
-      shortcut: '⌘M',
+      title: t('palette.mini'),
+      subtitle: t('palette.miniHint'),
+      shortcut: typeof navigator !== 'undefined' && /mac/i.test(navigator.userAgent) ? '⌘M' : 'Ctrl M',
       icon: 'mini',
-      keywords: 'widget compact fenetre mini pip',
+      keywords: t('palette.miniKeywords'),
       run: params.onToggleMiniMode
     },
     {
       id: 'act-sound',
       group: 'Actions rapides',
-      title: params.soundEnabled ? 'Couper le carillon des drops rares' : 'Activer le carillon des drops rares',
-      subtitle: 'Son discret lors d’une nouvelle Mythique ou Légendaire',
+      title: params.soundEnabled ? t('top.mute') : t('top.unmute'),
+      subtitle: t('palette.soundHint'),
       icon: 'sound',
-      keywords: 'audio son notif mute',
+      keywords: t('palette.soundKeywords'),
       run: params.onToggleSound
     },
     {
       id: 'act-prefs',
       group: 'Actions rapides',
-      title: 'Préférences Desktop',
-      subtitle: 'Anti-veille, lancement au démarrage, import Chrome',
+      title: t('palette.prefs'),
+      subtitle: t('palette.prefsHint'),
       icon: 'prefs',
-      keywords: 'reglages config veille import',
+      keywords: t('palette.prefsKeywords'),
       run: params.onOpenPreferences
     },
     {
       id: 'act-discord',
       group: 'Actions rapides',
-      title: 'Configurer Discord #drop',
-      subtitle: 'Webhook personnel ou relais communautaire',
+      title: t('palette.discord'),
+      subtitle: t('palette.discordHint'),
       icon: 'discord',
-      keywords: 'webhook partage salon notif',
+      keywords: t('palette.discordKeywords'),
       run: params.onOpenDiscord
     },
     {
       id: 'act-add',
       group: 'Actions rapides',
-      title: 'Ajouter un compte Kyara',
-      subtitle: 'Ouvre une session navigateur isolée',
+      title: t('palette.add'),
+      subtitle: t('palette.addHint'),
       icon: 'add',
-      keywords: 'nouveau smurf compte',
+      keywords: t('palette.addKeywords'),
       run: params.onAddAccount
     },
     ...(params.onOpenAdvent && Date.now() < Date.UTC(2026, 11, 31, 23, 0, 0) && new Date().getUTCMonth() === 11
       ? [{
           id: 'act-advent',
           group: 'Actions rapides' as PaletteGroup,
-          title: 'Ouvrir le Calendrier de l’Avent',
-          subtitle: 'Bonus et cadeaux quotidiens de Noël sur Kyara',
+          title: t('palette.advent'),
+          subtitle: t('palette.adventHint'),
           icon: 'card' as CommandItem['icon'],
           rarity: 'L' as const,
-          keywords: 'noel avent calendrier cadeau',
+          keywords: t('palette.adventKeywords'),
           run: params.onOpenAdvent
         }]
       : []),
     {
       id: 'act-update',
       group: 'Actions rapides',
-      title: 'Vérifier les mises à jour Desktop',
+      title: t('palette.update'),
       icon: 'update',
-      keywords: 'version release maj',
+      keywords: t('palette.updateKeywords'),
       run: params.onCheckUpdates
     }
   ];
@@ -206,18 +218,18 @@ export function buildCommandItems(params: BuildCommandItemsParams): CommandItem[
     items.splice(5, 0, {
       id: 'act-toggle-all',
       group: 'Actions rapides',
-      title: params.activeCount > 0 ? 'Mettre tous les comptes en pause' : 'Activer tous les comptes',
+      title: params.activeCount > 0 ? t('top.pauseAll') : t('top.resumeAll'),
       icon: params.activeCount > 0 ? 'pause' : 'play',
-      keywords: 'pause start resume tout',
+      keywords: t('palette.pauseKeywords'),
       run: params.onToggleAllActive
     });
     items.splice(6, 0, {
       id: 'act-trades',
       group: 'Actions rapides',
-      title: 'Lancer un cycle d’échanges inter-comptes',
-      subtitle: 'Transfère les cartes manquantes entre tes comptes',
+      title: t('palette.trades'),
+      subtitle: t('palette.tradesHint'),
       icon: 'trade',
-      keywords: 'trade transfert synchro',
+      keywords: t('palette.tradesKeywords'),
       run: params.onRunAutoTrades
     });
   }
@@ -227,26 +239,26 @@ export function buildCommandItems(params: BuildCommandItemsParams): CommandItem[
     items.push({
       id: `acc-open-${acc.account.id}`,
       group: 'Comptes',
-      title: `Ouvrir Kyara — ${label}`,
-      subtitle: acc.dashboard?.me?.pseudo ? `@${acc.dashboard.me.pseudo}` : 'Vue Hybride',
+      title: t('palette.open', { name: label }),
+      subtitle: acc.dashboard?.me?.pseudo ? `@${acc.dashboard.me.pseudo}` : t('palette.hybrid'),
       icon: 'open',
-      keywords: `${label} ${acc.dashboard?.me?.pseudo || ''} hybride`,
+      keywords: `${label} ${acc.dashboard?.me?.pseudo || ''} ${t('palette.hybrid')}`,
       run: () => params.onConnectAccount(acc.account.id)
     });
     items.push({
       id: `acc-cfg-${acc.account.id}`,
       group: 'Comptes',
-      title: `Réglages — ${label}`,
+      title: t('palette.settings', { name: label }),
       icon: 'settings',
-      keywords: `${label} cockpit parametres`,
+      keywords: `${label} cockpit ${t('common.settings')}`,
       run: () => params.onOpenAccountSettings(acc.account.id)
     });
     items.push({
       id: `acc-sync-${acc.account.id}`,
       group: 'Comptes',
-      title: `Actualiser — ${label}`,
+      title: t('palette.refresh', { name: label }),
       icon: 'refresh',
-      keywords: `${label} sync refresh`,
+      keywords: `${label} sync ${t('common.refresh')}`,
       run: () => params.onRefreshAccount(acc.account.id)
     });
   }
@@ -257,20 +269,20 @@ export function buildCommandItems(params: BuildCommandItemsParams): CommandItem[
       group: 'Trophées rares',
       title: card.name,
       subtitle: [
-        card.rarity === 'M' ? 'Mythique' : card.rarity === 'L' ? 'Légendaire' : card.rarity === 'E' ? 'Épique' : 'Rare',
-        card.medianPrice ? `${card.medianPrice.toLocaleString('fr-FR')} ◆` : null,
+        card.rarity === 'M' ? t('palette.mythic') : card.rarity === 'L' ? t('palette.legendary') : card.rarity === 'E' ? t('palette.epic') : t('palette.rare'),
+        card.medianPrice ? `${card.medianPrice.toLocaleString(locale)} ◆` : null,
         card.accountName
       ]
         .filter(Boolean)
         .join(' · '),
       rarity: card.rarity,
       icon: 'card',
-      keywords: `${card.series || ''} ${card.packName || ''} ${card.rarity === 'M' ? 'mythique' : 'legendaire'}`,
+      keywords: `${card.series || ''} ${card.packName || ''} ${t(card.rarity === 'M' ? 'palette.mythic' : 'palette.legendary')}`,
       run: () => params.onInspectCard(card)
     });
   }
 
-  return items;
+  return items.map((item) => ({ ...item, keywords: [t(GROUP_LABELS[item.group]), item.keywords].filter(Boolean).join(' ') }));
 }
 
 const ItemIcon: React.FC<{ icon: CommandItem['icon']; rarity?: 'M' | 'L' | 'E' | 'R' }> = ({ icon, rarity }) => {
@@ -311,6 +323,7 @@ interface CommandPaletteProps {
 
 /** Raycast-style keyboard command palette (`⌘K` / `Ctrl+K`) for tabs, accounts, and 3D card inspection. */
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, items, onClose }) => {
+  const { t } = useDesktopLocale();
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -364,7 +377,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, items, onC
         className="cmd-palette modal-card"
         role="dialog"
         aria-modal="true"
-        aria-label="Palette de commandes"
+        aria-label={t('palette.title')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="cmd-input-row">
@@ -378,22 +391,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, items, onC
               setQuery(e.target.value);
               setSelectedIdx(0);
             }}
-            placeholder="Aller à un onglet, un compte, une action ou une Mythique…"
-            aria-label="Rechercher une commande ou une carte rare"
+            placeholder={t('palette.placeholder')}
+            aria-label={t('palette.search')}
           />
-          <kbd className="cmd-kbd">Échap</kbd>
+          <kbd className="cmd-kbd">{t('palette.escape')}</kbd>
         </div>
 
-        <div className="cmd-list" role="listbox" aria-label="Résultats">
+        <div className="cmd-list" role="listbox" aria-label={t('palette.results')}>
           {visible.length === 0 ? (
-            <div className="cmd-empty">Aucune commande ou carte correspondante.</div>
+            <div className="cmd-empty">{t('palette.noMatches')}</div>
           ) : (
             visible.map((item, idx) => {
               const showGroup = item.group !== lastGroup;
               lastGroup = item.group;
               return (
                 <React.Fragment key={item.id}>
-                  {showGroup && <div className="cmd-group-label">{item.group}</div>}
+                  {showGroup && <div className="cmd-group-label">{t(GROUP_LABELS[item.group])}</div>}
                   <button
                     type="button"
                     role="option"

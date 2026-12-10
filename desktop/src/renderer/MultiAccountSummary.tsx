@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useMemo } from 'react';
 import { ArrowLeftRight, Gamepad2, Gift, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import type { AccountSnapshot, AutoTradeStatus, SharedHubStats } from '../shared/types';
@@ -37,6 +38,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
   onRunAutoTrades,
   onOpenSynergyDetails
 }) => {
+  const { t, locale } = useDesktopLocale();
   const scopedAccounts = useMemo(() => {
     if (scopeAccountId && accounts.length >= 2) {
       const found = accounts.find((a) => a.account.id === scopeAccountId);
@@ -62,10 +64,10 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
   const nextFreeLabel = useMemo(() => {
     for (const snap of scopedAccounts) {
       const lbl = extractAccountMetrics(snap).nextFreeLabel;
-      if (lbl) return lbl;
+      if (lbl) return lbl === 'Prêt' ? t('content.radar.ready') : lbl;
     }
     return null;
-  }, [scopedAccounts]);
+  }, [scopedAccounts, t]);
 
   const firstTwo = accounts.slice(0, 2);
   const transferredCount = autoTradeStatus?.cardsTransferredTotal ?? autoTradeStatus?.completedTotal ?? 0;
@@ -73,16 +75,16 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
 
   const deltaLabel =
     totals.totalGenerated > 0
-      ? `+${totals.totalGenerated.toLocaleString('fr-FR')} ◆ générés`
+      ? t('content.summary.generated', { count: totals.totalGenerated.toLocaleString(locale) })
       : totals.totalChakraHeld > 0
-        ? `+${totals.totalChakraHeld.toLocaleString('fr-FR')} ◆ en vente`
-        : `${totals.totalSold} ventes · ${totals.totalRecycled} recyclés`;
+        ? t('content.summary.heldPlus', { count: totals.totalChakraHeld.toLocaleString(locale) })
+        : t('content.summary.salesRecycled', { sales: totals.totalSold.toLocaleString(locale), recycled: totals.totalRecycled.toLocaleString(locale) });
 
   const scopeSub = isAllMulti
-    ? `Solde cumulé synchronisé · ${activeCount}/${scopedAccounts.length} comptes actifs`
+    ? t('content.summary.multiScope', { count: activeCount, total: scopedAccounts.length })
     : scopedAccounts[0]
-      ? `${scopedAccounts[0].account.name} · Pilote ${scopedAccounts[0].settings?.masterEnabled ? 'actif' : 'en pause'}`
-      : 'En attente de synchronisation';
+      ? t('content.summary.pilotScope', { name: scopedAccounts[0].account.name, state: scopedAccounts[0].settings?.masterEnabled ? t('content.summary.pilotActive') : t('content.summary.pilotPaused') })
+      : t('content.summary.syncPending');
 
   if (accounts.length === 0) return null;
 
@@ -92,7 +94,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
       <div className="hero-overview">
         <div>
           <div className="hero-overview__chakra-row">
-            <span className="hero-overview__chakra">{totals.totalChakra.toLocaleString('fr-FR')}</span>
+            <span className="hero-overview__chakra">{totals.totalChakra.toLocaleString(locale)}</span>
             <svg
               className="hero-overview__diamond"
               width="24"
@@ -112,9 +114,9 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
           </div>
           {isAllMulti && (
             <div className="hero-overview__subrow hero-subtext">
-              <span>{totals.totalChakraHeld.toLocaleString('fr-FR')} ◆ en vente</span>
-              <span>{totals.totalSold} ventes · {totals.totalRecycled} recyclés</span>
-              <span>{totals.totalTickets} tickets Arcade · Jour {totals.totalTicketsToday}/{totals.totalTicketsDayCap || 60}</span>
+              <span>{t('content.summary.held', { count: totals.totalChakraHeld.toLocaleString(locale) })}</span>
+              <span>{t('content.summary.salesRecycled', { sales: totals.totalSold.toLocaleString(locale), recycled: totals.totalRecycled.toLocaleString(locale) })}</span>
+              <span>{t('content.summary.arcadeDaily', { count: totals.totalTickets.toLocaleString(locale), today: totals.totalTicketsToday, cap: totals.totalTicketsDayCap || 60 })}</span>
             </div>
           )}
         </div>
@@ -125,38 +127,38 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
             className="btn btn--pill btn--primary"
             onClick={onOpenReadyBoosters}
             disabled={totals.syncedCount === 0 || totals.totalFreePacks + totals.totalBonusPacks === 0}
-            title="Ouvrir les boosters gratuits recommandés"
+            title={t('content.summary.packsHint')}
           >
             <Sparkles size={13.5} aria-hidden="true" />
-            <span>Ouvrir boosters prêts</span>
+            <span>{t('content.summary.openPacks')}</span>
           </button>
           <button
             type="button"
             className="btn btn--pill"
             onClick={onSyncScope}
-            title="Actualiser les données et les cours Kyara"
+            title={t('content.summary.syncHint')}
           >
             <RefreshCw size={13} aria-hidden="true" />
-            <span>Synchroniser</span>
+            <span>{t('content.summary.sync')}</span>
           </button>
         </div>
       </div>
 
       {/* 3-Column Bento Grid */}
       <div className="bento-grid">
-        {/* Tile 1 — Boosters prêts */}
+        {/* Packs tile */}
         <div className="bento-tile">
           <div className="bento-tile__top">
             <div className="bento-icon-badge" aria-hidden="true">
               <Gift size={19} />
             </div>
             <span className="bento-chip">
-              {nextFreeLabel ? `Prochain · ${nextFreeLabel}` : totals.totalFreePacks > 0 ? 'Boosters prêts' : 'Arcade · ' + totals.totalTickets}
+              {nextFreeLabel ? t('content.summary.next', { time: nextFreeLabel }) : totals.totalFreePacks > 0 ? t('content.summary.packsReady') : 'Arcade · ' + totals.totalTickets}
             </span>
           </div>
 
           <div>
-            <div className="bento-label">Boosters prêts</div>
+            <div className="bento-label">{t('content.summary.packsReady')}</div>
             <div className="bento-value-row">
               <span className="bento-value">
                 {totals.syncedCount > 0 ? totals.totalFreePacks : '—'}
@@ -169,7 +171,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
             <div
               className="bento-progress-track"
               role="progressbar"
-              aria-label="Boosters gratuits prêts"
+              aria-label={t('content.summary.packsReadyLabel')}
               aria-valuenow={totals.totalFreePacks}
               aria-valuemin={0}
               aria-valuemax={Math.max(1, totals.totalFreeMax)}
@@ -180,10 +182,10 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
 
           <div className={`bento-foot ${totals.goldenReadyAccounts > 0 || totals.totalBonusPacks > 0 ? 'bento-foot--gold' : ''}`}>
             {totals.goldenReadyAccounts > 0
-              ? `${totals.goldenReadyAccounts} Pack Doré prêt !`
+              ? t('content.summary.goldenReady', { count: totals.goldenReadyAccounts })
               : totals.totalBonusPacks > 0
-                ? `+${totals.totalBonusPacks} packs bonus cumulés`
-                : `${totals.totalTickets} tickets Arcade disponibles`}
+                ? t('content.summary.bonus', { count: totals.totalBonusPacks })
+                : t('content.summary.ticketsReady', { count: totals.totalTickets })}
           </div>
         </div>
 
@@ -192,7 +194,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
           <div className="bento-pity-col">
             <div>
               <div className="bento-label">
-                {isAllMulti ? 'Pitié Mythique max' : 'Pitié Mythique'}
+                {isAllMulti ? t('content.summary.pityMax') : t('content.summary.pity')}
               </div>
               <div className="bento-value-row" style={{ marginTop: 8 }}>
                 <span className="bento-value">
@@ -203,12 +205,12 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
             </div>
             <div className="bento-foot bento-foot--gold">
               {totals.syncedCount > 0
-                ? `${pityRemaining} avant garantie${isAllMulti && totals.closestPityAccountName ? ` · ${totals.closestPityAccountName}` : ''}`
-                : 'En attente de synchro'}
+                ? t('content.summary.guarantee', { count: pityRemaining, account: isAllMulti && totals.closestPityAccountName ? ` · ${totals.closestPityAccountName}` : '' })
+                : t('content.summary.syncWaiting')}
             </div>
           </div>
 
-          <div className="bento-ring-wrap" aria-label={`Pitié Mythique ${pityPct}%`}>
+          <div className="bento-ring-wrap" aria-label={t('content.summary.pityA11y', { pct: pityPct })}>
             <svg width="74" height="74" viewBox="0 0 74 74" className="bento-ring-svg" aria-hidden="true">
               <circle cx="37" cy="37" r="30" className="bento-ring-track" />
               <circle
@@ -224,7 +226,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
           </div>
         </div>
 
-        {/* Tile 3 — Synergie Inter-Comptes (multi) OR Arcade & Activité (single) */}
+        {/* Cross-account synergy or Arcade tile */}
         {accounts.length >= 2 ? (
           <div className="bento-tile">
             <div className="bento-tile__top">
@@ -252,21 +254,21 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
                 })}
               </div>
               <button type="button" className="bento-link-btn" onClick={onOpenSynergyDetails}>
-                Détails →
+                {t('content.summary.details')}
               </button>
             </div>
 
             <div>
-              <div className="bento-label bento-label--strong">Synergie Inter-Comptes</div>
+              <div className="bento-label bento-label--strong">{t('content.summary.synergy')}</div>
               <div className="bento-foot" style={{ marginTop: 4 }}>
-                {transferredCount} transférée(s) · {protectedCount} doublon(s) protégé(s)
+                {t('content.summary.transferCounts', { count: transferredCount.toLocaleString(locale), protected: protectedCount.toLocaleString(locale) })}
               </div>
               <div className="bento-foot" style={{ marginTop: 3, color: 'var(--mut)', fontSize: 11.5 }}>
                 <ShieldCheck size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: 'var(--ok-ink)' }} />
-                {sharedHub?.hits ?? 0} économie(s) marché partagé
+                {t('content.summary.saved', { count: (sharedHub?.hits ?? 0).toLocaleString(locale) })}
               </div>
               <div className="bento-foot">
-                {sharedHub?.selfUndercutPrevented ?? 0} annonce(s) protégée(s) de l’auto-concurrence
+                {t('content.summary.protectedListings', { count: (sharedHub?.selfUndercutPrevented ?? 0).toLocaleString(locale) })}
               </div>
             </div>
 
@@ -276,7 +278,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
               disabled={Boolean(autoTradeStatus?.running)}
               onClick={onRunAutoTrades}
             >
-              {autoTradeStatus?.running ? 'Échanges en cours…' : 'Lancer échange auto'}
+              {autoTradeStatus?.running ? t('content.summary.tradeRunning') : t('content.summary.runTrade')}
             </button>
           </div>
         ) : (
@@ -286,23 +288,23 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
                 <Gamepad2 size={19} />
               </div>
               <span className="bento-chip">
-                Jour {totals.totalTicketsToday}/{totals.totalTicketsDayCap || 60}
+                {t('content.summary.dayLimit', { today: totals.totalTicketsToday, cap: totals.totalTicketsDayCap || 60 })}
               </span>
             </div>
 
             <div>
-              <div className="bento-label">Tickets Arcade &amp; Bilan</div>
+              <div className="bento-label">{t('content.summary.arcadeRecap')}</div>
               <div className="bento-value-row">
-                <span className="bento-value">{totals.totalTickets}</span>
-                <span className="bento-value-max">tickets</span>
+                <span className="bento-value">{totals.totalTickets.toLocaleString(locale)}</span>
+                <span className="bento-value-max">{t('content.summary.tickets')}</span>
               </div>
               <div className="bento-foot" style={{ marginTop: 4 }}>
-                {totals.totalSold} ventes · {totals.totalRecycled} recyclés
+                {t('content.summary.salesRecycled', { sales: totals.totalSold.toLocaleString(locale), recycled: totals.totalRecycled.toLocaleString(locale) })}
               </div>
             </div>
 
             <button type="button" className="bento-cta-tonal" onClick={onOpenSynergyDetails}>
-              Voir ma collection →
+              {t('content.summary.collection')}
             </button>
           </div>
         )}

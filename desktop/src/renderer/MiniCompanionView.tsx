@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useMemo } from 'react';
 import brandIcon from '../../../icons/icon-48.png';
 import { Maximize2, Pause, Play, Sparkles } from 'lucide-react';
@@ -18,10 +19,11 @@ const MiniAccountRow: React.FC<{
   snap: AccountSnapshot;
   onToggleMaster: (id: string, next: boolean) => void;
 }> = ({ snap, onToggleMaster }) => {
+  const { t, locale } = useDesktopLocale();
   const m = extractAccountMetrics(snap);
   const isOn = Boolean(snap.settings?.masterEnabled);
   const chakraAnim = useAnimatedNumber(m.chakra);
-  const countdown = useLiveCountdown(m.nextFreeAt) || m.nextFreeLabel;
+  const countdown = useLiveCountdown(m.nextFreeAt, t('content.radar.ready'));
 
   return (
     <div className="mini-card">
@@ -33,7 +35,7 @@ const MiniAccountRow: React.FC<{
         </span>
 
         {snap.needsLogin ? (
-          <span className="pill pill--warn" style={{ padding: '2px 7px', fontSize: 10 }}>Connexion</span>
+          <span className="pill pill--warn" style={{ padding: '2px 7px', fontSize: 10 }}>{t('content.mini.signIn')}</span>
         ) : (
           <button
             type="button"
@@ -41,7 +43,7 @@ const MiniAccountRow: React.FC<{
             style={{ padding: '2px 8px', fontSize: 10.5 }}
             onClick={() => onToggleMaster(snap.account.id, !isOn)}
           >
-            {isOn ? 'Actif' : 'Pause'}
+            {isOn ? t('content.mini.active') : t('content.mini.paused')}
           </button>
         )}
       </div>
@@ -50,22 +52,22 @@ const MiniAccountRow: React.FC<{
         <div className="mini-stat">
           <span className="mini-stat__lbl">Chakra</span>
           <b className="mini-stat__val" style={{ color: 'var(--gold)' }}>
-            {m.synced ? `${chakraAnim.display.toLocaleString('fr-FR')} ◆` : '—'}
+            {m.synced ? `${chakraAnim.display.toLocaleString(locale)} ◆` : '—'}
           </b>
         </div>
         <div className="mini-stat">
-          <span className="mini-stat__lbl">Boosters</span>
+          <span className="mini-stat__lbl">{t('content.mini.packs')}</span>
           <b className="mini-stat__val" style={m.freePacks > 0 ? { color: 'var(--ok)' } : undefined}>
             {m.synced ? `${m.freePacks}/${m.freePacksMax}${m.bonusPacks > 0 ? ` +${m.bonusPacks}` : ''}` : '—'}
           </b>
           {m.synced && (countdown || m.isGoldenReady) && (
             <span style={{ fontSize: 9.5, color: m.isGoldenReady ? 'var(--gold)' : 'var(--mut)' }}>
-              {m.isGoldenReady ? 'Pack Doré prêt' : countdown}
+              {m.isGoldenReady ? t('content.mini.goldenReady') : countdown}
             </span>
           )}
         </div>
         <div className="mini-stat">
-          <span className="mini-stat__lbl">Pitié</span>
+          <span className="mini-stat__lbl">{t('content.mini.pity')}</span>
           <b className="mini-stat__val" style={{ color: m.isPityNear ? 'var(--gold)' : 'var(--fg)' }}>
             {m.synced ? `${m.pity}/${MYTHIC_PITY_CAP}` : '—'}
           </b>
@@ -91,6 +93,7 @@ export const MiniCompanionView: React.FC<MiniCompanionViewProps> = ({
   onResumeAll,
   onToggleAccountMaster
 }) => {
+  const { t, locale } = useDesktopLocale();
   const latestTrophy = useMemo(() => {
     const pulls: any[] = [];
     for (const snap of accounts) {
@@ -116,12 +119,12 @@ export const MiniCompanionView: React.FC<MiniCompanionViewProps> = ({
             type="button"
             className="btn btn--sm btn--ghost"
             onClick={activeCount > 0 ? onPauseAll : onResumeAll}
-            title={activeCount > 0 ? 'Tout pauser' : 'Tout activer'}
+            title={activeCount > 0 ? t('content.mini.pauseAll') : t('content.mini.resumeAll')}
           >
             {activeCount > 0 ? <Pause size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
           </button>
-          <button type="button" className="btn btn--sm btn--primary" onClick={onExpand} title="Revenir en vue complète">
-            <Maximize2 size={11} aria-hidden="true" /> Agrandir
+          <button type="button" className="btn btn--sm btn--primary" onClick={onExpand} title={t('content.mini.fullView')}>
+            <Maximize2 size={11} aria-hidden="true" /> {t('content.mini.expand')}
           </button>
         </div>
       </header>
@@ -137,7 +140,7 @@ export const MiniCompanionView: React.FC<MiniCompanionViewProps> = ({
           type="button"
           className={`mini-drop-foot ${latestTrophy.rarity === 'M' ? 'pull-card--mythic' : 'pull-card--legendary'}`}
           onClick={onExpand}
-          title="Cliquer pour agrandir et inspecter le drop"
+          title={t('content.mini.expandDrop')}
         >
           {latestTrophy.image ? (
             <img src={latestTrophy.image} alt={latestTrophy.name} />
@@ -150,7 +153,7 @@ export const MiniCompanionView: React.FC<MiniCompanionViewProps> = ({
               {latestTrophy.name}
             </span>
             <span className="mini-drop-foot__sub">
-              {latestTrophy.medianPrice ? `${latestTrophy.medianPrice.toLocaleString('fr-FR')} ◆` : latestTrophy.rarity}
+              {latestTrophy.medianPrice ? `${latestTrophy.medianPrice.toLocaleString(locale)} ◆` : latestTrophy.rarity}
               {accounts.length >= 2 && latestTrophy.accountName ? ` · ${latestTrophy.accountName}` : ''}
             </span>
           </div>

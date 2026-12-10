@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useMemo, useState } from 'react';
 import { History, Sparkles } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
@@ -14,13 +15,6 @@ type RarityFilter = 'ALL' | 'M' | 'L' | 'E';
 type LogFilter = 'ALL' | 'IMPORTANT';
 
 const RAR_RANK: Record<string, number> = { M: 6, L: 5, E: 4, R: 3, U: 2, C: 1 };
-const RAR_FILTERS: Array<{ id: RarityFilter; label: string }> = [
-  { id: 'ALL', label: 'Toutes' },
-  { id: 'M', label: 'Mythique' },
-  { id: 'L', label: 'Légendaire' },
-  { id: 'E', label: 'Épique' }
-];
-
 const TIER_ROW_CLASS: Record<ActivityHighlightTier, string> = {
   none: '',
   mythic: 'journal-row--mythic',
@@ -43,6 +37,7 @@ const PullCardItem: React.FC<{
   isMulti: boolean;
   onInspectCard?: (card: InspectableCard) => void;
 }> = ({ pull: p, idx, isMulti, onInspectCard }) => {
+  const { t, locale } = useDesktopLocale();
   const isRare = p.rarity === 'M' || p.rarity === 'L';
   const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 5, enabled: isRare });
   const pullMod = p.rarity === 'M' ? 'pull-card--mythic km-foil-card' : p.rarity === 'L' ? 'pull-card--legendary km-foil-card km-foil-card--legendary' : '';
@@ -60,7 +55,7 @@ const PullCardItem: React.FC<{
       onClick={() => {
         if (isRare && onInspectCard) {
           onInspectCard({
-            name: String(p.name || 'Carte'),
+            name: String(p.name || t('content.activity.card')),
             rarity: p.rarity,
             image: p.image || null,
             medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
@@ -73,7 +68,7 @@ const PullCardItem: React.FC<{
         if (isRare && onInspectCard && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           onInspectCard({
-            name: String(p.name || 'Carte'),
+            name: String(p.name || t('content.activity.card')),
             rarity: p.rarity,
             image: p.image || null,
             medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
@@ -92,10 +87,10 @@ const PullCardItem: React.FC<{
         <div className="pull-card__name">
           <span className={`rarity-dot rarity-dot--${p.rarity}`} aria-hidden="true" />
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
-          {p.rarity === 'M' && <span className="shiny-tag shiny-tag--mythic">Mythique</span>}
+          {p.rarity === 'M' && <span className="shiny-tag shiny-tag--mythic">{t('content.activity.mythic')}</span>}
         </div>
         <div className="pull-card__sub">
-          {p.medianPrice ? `${p.medianPrice} ◆` : 'Prix N/A'} · {p.packName || 'Booster'}
+          {p.medianPrice ? `${Number(p.medianPrice).toLocaleString(locale)} ◆` : t('content.activity.unknownPrice')} · {p.packName || t('content.activity.pack')}
           {isMulti ? ` · ${p.accountName}` : ''}
         </div>
       </div>
@@ -105,6 +100,13 @@ const PullCardItem: React.FC<{
 
 /** Clean drops gallery and readable recent player activity list. */
 export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspectCard }) => {
+  const { t, locale } = useDesktopLocale();
+  const RAR_FILTERS: Array<{ id: RarityFilter; label: string }> = [
+    { id: 'ALL', label: t('content.activity.allRarities') },
+    { id: 'M', label: t('content.activity.mythic') },
+    { id: 'L', label: t('content.activity.legendary') },
+    { id: 'E', label: t('content.activity.epic') }
+  ];
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('ALL');
   const [journalAccountId, setJournalAccountId] = useState<string>('ALL');
   const [logFilter, setLogFilter] = useState<LogFilter>('ALL');
@@ -141,7 +143,7 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
     <div className="split-2">
       <section className="panel activity-panel-col">
         <div className="panel__head">
-          <h2 className="panel__title"><Sparkles size={14} color="var(--gold)" aria-hidden="true" /> Meilleurs Drops</h2>
+          <h2 className="panel__title"><Sparkles size={14} color="var(--gold)" aria-hidden="true" /> {t('content.activity.bestPulls')}</h2>
           <div className="segmented-control">
             {RAR_FILTERS.map((r) => (
               <button
@@ -158,7 +160,7 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
         </div>
         {bestPulls.length === 0 ? (
           <div style={{ color: 'var(--mut)', padding: '14px 0', fontSize: 12.5 }}>
-            Aucun drop rare enregistré pour l'instant.
+            {t('content.activity.noPulls')}
           </div>
         ) : (
           <div className="pulls-grid">
@@ -177,14 +179,14 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
 
       <section className="panel activity-panel-col">
         <div className="panel__head">
-          <h2 className="panel__title"><History size={14} color="var(--cyan)" aria-hidden="true" /> Activité récente</h2>
+          <h2 className="panel__title"><History size={14} color="var(--cyan)" aria-hidden="true" /> {t('content.activity.recent')}</h2>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <div className="segmented-control">
               <button type="button" aria-pressed={logFilter === 'ALL'} className={`seg-btn ${logFilter === 'ALL' ? 'is-active' : ''}`} onClick={() => setLogFilter('ALL')}>
-                Tout
+                {t('content.activity.all')}
               </button>
               <button type="button" aria-pressed={logFilter === 'IMPORTANT'} className={`seg-btn ${logFilter === 'IMPORTANT' ? 'is-active' : ''}`} onClick={() => setLogFilter('IMPORTANT')}>
-                Ventes &amp; Drops
+                {t('content.activity.important')}
               </button>
             </div>
             {isMulti && (
@@ -192,9 +194,9 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
                 className="cockpit-drawer__select"
                 value={journalAccountId}
                 onChange={(e) => setJournalAccountId(e.target.value)}
-                aria-label="Filtrer l'activité par compte"
+                aria-label={t('content.activity.accountFilter')}
               >
-                <option value="ALL">Tous les comptes</option>
+                <option value="ALL">{t('content.activity.allAccounts')}</option>
                 {accounts.map((a) => (
                   <option key={a.account.id} value={a.account.id}>{a.account.name}</option>
                 ))}
@@ -203,7 +205,7 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
           </div>
         </div>
         {journal.length === 0 ? (
-          <div style={{ color: 'var(--mut)', padding: '14px 0', fontSize: 12.5 }}>En attente d'événements…</div>
+          <div style={{ color: 'var(--mut)', padding: '14px 0', fontSize: 12.5 }}>{t('content.activity.waiting')}</div>
         ) : (
           <div className="journal-list" role="log" aria-live="polite" aria-relevant="additions">
             {journal.map((entry, idx) => {
@@ -225,9 +227,15 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
                     </span>
                   </span>
                   <span className="journal-row__right">
-                    {highlight.badge && pillClass && <span className={`shiny-pill ${pillClass}`}>{highlight.badge}</span>}
+                    {highlight.badge && pillClass && <span className={`shiny-pill ${pillClass}`}>
+                      {highlight.tier === 'mythic'
+                        ? `✦ ${t('content.activity.mythic')}`
+                        : highlight.tier === 'legendary'
+                          ? t('content.activity.legendary')
+                          : `${highlight.tier === 'mega-chakra' ? '✦ ' : ''}+${highlight.chakraGain?.toLocaleString(locale)} ◆`}
+                    </span>}
                     <span className="journal-row__time">
-                      {entry.ts ? new Date(entry.ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}
+                      {entry.ts ? new Date(entry.ts).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : ''}
                     </span>
                   </span>
                 </div>

@@ -141,8 +141,8 @@ export function useAnimatedNumber(target: number, { duration = 420 } = {}) {
   return { display, delta, isFlashing };
 }
 
-function formatCountdownMs(diffMs: number): string {
-  if (diffMs <= 0) return 'Prêt';
+function formatCountdownMs(diffMs: number, readyLabel: string): string {
+  if (diffMs <= 0) return readyLabel;
   const totalSec = Math.ceil(diffMs / 1000);
   if (totalSec < 60) return `${totalSec}s`;
   if (totalSec < 600) {
@@ -158,9 +158,9 @@ function formatCountdownMs(diffMs: number): string {
 }
 
 /** Live ticking countdown for the next free Kyara booster pack. */
-export function useLiveCountdown(nextFreeAt: number | null): string | null {
+export function useLiveCountdown(nextFreeAt: number | null, readyLabel = 'Prêt'): string | null {
   const [label, setLabel] = useState<string | null>(() =>
-    nextFreeAt ? formatCountdownMs(nextFreeAt - Date.now()) : null
+    nextFreeAt ? formatCountdownMs(nextFreeAt - Date.now(), readyLabel) : null
   );
 
   useEffect(() => {
@@ -171,7 +171,7 @@ export function useLiveCountdown(nextFreeAt: number | null): string | null {
     let timerId: number | null = null;
     const tick = () => {
       const diff = nextFreeAt - Date.now();
-      setLabel(formatCountdownMs(diff));
+      setLabel(formatCountdownMs(diff, readyLabel));
       if (diff <= 0) return;
       const delay = diff < 600_000 ? 1000 : 30_000;
       timerId = window.setTimeout(tick, delay);
@@ -180,7 +180,7 @@ export function useLiveCountdown(nextFreeAt: number | null): string | null {
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [nextFreeAt]);
+  }, [nextFreeAt, readyLabel]);
 
   return label;
 }

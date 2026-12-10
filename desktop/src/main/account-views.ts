@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebContentsView, type BrowserWindow, type WebContents } from 'electron';
 import type { AccountMode, CockpitDrawerBounds, ViewportBounds } from '../shared/types';
+import type { SupportedLanguage } from '../../../src/lib/i18n/language';
 
 export const BG_FREEZE_CSS = `
 *, *::before, *::after {
@@ -92,6 +93,7 @@ export class AccountViewsManager {
   private cockpitView: WebContentsView | null = null;
   private cockpitAccountId: string | null = null;
   private cockpitTab: string | null = null;
+  private uiLanguage: SupportedLanguage = 'fr';
   private win: BrowserWindow | null = null;
   private windowVisible = true;
   private cachedAssets: { pageHook: string; contentCss: string; inPageCss: string } | null = null;
@@ -263,8 +265,17 @@ export class AccountViewsManager {
     return Boolean(bundle?.gamesView && !bundle.gamesView.webContents.isDestroyed());
   }
 
+  setUiLanguage(language: SupportedLanguage): void {
+    if (language === this.uiLanguage) return;
+    this.uiLanguage = language;
+    const view = this.cockpitView;
+    if (this.cockpitAccountId && view && !view.webContents.isDestroyed()) {
+      void view.webContents.loadURL(this.buildCockpitUrl(this.cockpitAccountId, this.cockpitTab ?? undefined)).catch(() => {});
+    }
+  }
+
   private buildCockpitUrl(accountId: string, tab?: string): string {
-    return `km-ext://bundle/sidepanel/index.html?acc=${encodeURIComponent(accountId)}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
+    return `km-ext://bundle/sidepanel/index.html?acc=${encodeURIComponent(accountId)}&uiLang=${this.uiLanguage}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
   }
 
   private ensureCockpitView(accountId: string, tab?: string): WebContentsView {

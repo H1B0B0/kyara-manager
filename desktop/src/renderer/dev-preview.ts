@@ -243,7 +243,8 @@ export function installDevPreviewIfNeeded(): void {
     autoTradeStatus: {
       running: false,
       lastRunAt: Date.now() - 120000,
-      lastMessage: 'Prêt : 1 échange 1-pour-1 et 2 dons ciblés (1 ◆) disponibles.',
+      lastMessage: 'En attente d’activation',
+      lastMessageCode: 'idle',
       quotaUsed48h: 420,
       quotaLimit48h: 2800,
       pendingSwaps: 1,
@@ -263,7 +264,9 @@ export function installDevPreviewIfNeeded(): void {
       state.autoTradeStatus = {
         ...state.autoTradeStatus!,
         lastRunAt: Date.now(),
-        lastMessage: '2 échange(s) exécuté(s) avec succès.'
+        lastMessage: '2 échange(s) exécuté(s) avec succès.',
+        lastMessageCode: 'completed',
+        lastMessageCount: 2
       };
       emit();
       return state.autoTradeStatus;

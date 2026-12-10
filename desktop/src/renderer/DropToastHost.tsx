@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
@@ -35,7 +36,7 @@ export function detectNewRareDrops(accounts: AccountSnapshot[], seenKeys: Set<st
         pulledAt: Number(p.pulledAt || Date.now()),
         accountName: snap.account.name,
         card: {
-          name: String(p.name || 'Carte rare'),
+          name: String(p.name || ''),
           rarity: p.rarity,
           image: p.image || null,
           medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
@@ -64,6 +65,7 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
   const seenKeysRef = useRef<Set<string>>(new Set());
   const seededRef = useRef(false);
   const timersRef = useRef<Map<string, number>>(new Map());
+  const { t, locale } = useDesktopLocale();
   const [toasts, setToasts] = useState<LiveRareDrop[]>([]);
 
   const dismiss = (key: string) => {
@@ -135,9 +137,10 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
   if (toasts.length === 0) return null;
 
   return (
-    <div className="drop-toast-stack" role="region" aria-live="polite" aria-label="Nouveaux drops rares">
+    <div className="drop-toast-stack" role="region" aria-live="polite" aria-label={t('content.toast.label')}>
       {toasts.map((drop) => {
         const isMythic = drop.rarity === 'M';
+        const name = drop.card.name || t('content.trophies.fallback');
         return (
           <div
             key={drop.key}
@@ -147,12 +150,12 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
               type="button"
               className="drop-toast__main"
               onClick={() => {
-                onInspectCard(drop.card);
+                onInspectCard({ ...drop.card, name });
                 dismiss(drop.key);
               }}
             >
               {drop.card.image ? (
-                <img className="drop-toast__img" src={drop.card.image} alt={drop.card.name} width={38} height={52} />
+                <img className="drop-toast__img" src={drop.card.image} alt={name} width={38} height={52} />
               ) : (
                 <div className="drop-toast__placeholder">{drop.rarity}</div>
               )}
@@ -160,22 +163,22 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
                 <div className="drop-toast__top">
                   <span className={`shiny-pill ${isMythic ? 'shiny-pill--mythic' : 'shiny-pill--legendary'}`}>
                     <Sparkles size={10} style={{ verticalAlign: 'middle', marginRight: 3 }} aria-hidden="true" />
-                    {isMythic ? 'MYTHIQUE' : 'LÉGENDAIRE'}
+                    {isMythic ? t('content.toast.mythic') : t('content.toast.legendary')}
                   </span>
                   {drop.card.medianPrice ? (
-                    <span className="drop-toast__price mono-num">{drop.card.medianPrice.toLocaleString('fr-FR')} ◆</span>
+                    <span className="drop-toast__price mono-num">{drop.card.medianPrice.toLocaleString(locale)} ◆</span>
                   ) : null}
                 </div>
-                <div className="drop-toast__name">{drop.card.name}</div>
+                <div className="drop-toast__name">{name}</div>
                 <div className="drop-toast__sub">
-                  {drop.card.packName || 'Booster'} · {drop.accountName}
+                  {drop.card.packName || t('content.toast.pack')} · {drop.accountName}
                 </div>
               </div>
             </button>
             <button
               type="button"
               className="drop-toast__close"
-              aria-label="Fermer la notification de drop"
+              aria-label={t('content.toast.close')}
               onClick={() => dismiss(drop.key)}
             >
               <X size={13} aria-hidden="true" />

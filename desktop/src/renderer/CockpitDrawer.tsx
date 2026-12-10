@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, SlidersHorizontal, X } from 'lucide-react';
 import type { AccountSnapshot, CockpitDrawerBounds } from '../shared/types';
@@ -22,6 +23,7 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
   onClose,
   onDrawerBounds
 }) => {
+  const { t } = useDesktopLocale();
   const hostRef = useRef<HTMLDivElement>(null);
   const [drawerReady, setDrawerReady] = useState(
     () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -73,7 +75,7 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
   return (
     <aside
       className="cockpit-drawer"
-      aria-label="Réglages complets du compte"
+      aria-label={t('content.drawer.accountSettings')}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget) setDrawerReady(true);
       }}
@@ -81,7 +83,7 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
       <div className="cockpit-drawer__head">
         <div className="cockpit-drawer__title-row">
           <SlidersHorizontal size={14} color="var(--acc)" aria-hidden="true" />
-          <b>Réglages — {account.account.name}</b>
+          <b>{t('content.drawer.title', { name: account.account.name })}</b>
         </div>
         <div className="cockpit-drawer__controls">
           {accounts.length > 1 && (
@@ -90,7 +92,7 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
               style={{ flex: 1, minWidth: 110 }}
               value={account.account.id}
               onChange={(e) => onSelectAccount(e.target.value)}
-              aria-label="Choisir le compte à configurer"
+              aria-label={t('content.drawer.select')}
             >
               {accounts.map((a) => (
                 <option key={a.account.id} value={a.account.id}>{a.account.name}</option>
@@ -101,12 +103,12 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
             type="button"
             className="btn btn--sm"
             onClick={() => onOpenHybrid(account.account.id)}
-            title="Ouvrir le site Kyara + le panneau d'outils"
+            title={t('content.drawer.openHint')}
           >
-            <ExternalLink size={11} aria-hidden="true" /> Ouvrir Kyara
+            <ExternalLink size={11} aria-hidden="true" /> {t('content.drawer.open')}
           </button>
-          <button type="button" className="btn btn--sm" onClick={onClose} title="Fermer le panneau (Échap)">
-            <X size={12} aria-hidden="true" /> Fermer
+          <button type="button" className="btn btn--sm" onClick={onClose} title={t('content.drawer.closeHint')}>
+            <X size={12} aria-hidden="true" /> {t('content.drawer.close')}
           </button>
         </div>
       </div>
@@ -114,7 +116,7 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
       <div ref={hostRef} className="cockpit-drawer__host">
         {modalOpen ? (
           <div style={{ padding: 20, color: 'var(--mut)', fontSize: 12 }}>
-            Réglages temporairement masqués pendant la boîte de dialogue…
+            {t('content.drawer.hidden')}
           </div>
         ) : !drawerReady ? (
           <div className="cockpit-drawer__skeleton" aria-hidden="true">

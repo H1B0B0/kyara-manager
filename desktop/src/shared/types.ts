@@ -79,6 +79,9 @@ export interface AutoTradeStatus {
   running: boolean;
   lastRunAt: number | null;
   lastMessage: string;
+  lastMessageCode?: 'idle' | 'needsAccounts' | 'completed' | 'interrupted' | 'deferred' | 'noEligible';
+  lastMessageCount?: number;
+  lastMessageDetail?: string;
   quotaUsed48h: number;
   quotaLimit48h: number;
   pendingSwaps: number;
@@ -98,6 +101,7 @@ export interface DesktopConfig {
   preventSleep: boolean;
   minimizeToTray: boolean;
   launchAtLogin?: boolean;
+  uiLanguage?: 'fr' | 'en' | 'es';
   selectedAccountId: string | null;
   discord?: DiscordConfig;
   autoTrade?: AutoTradeConfig;

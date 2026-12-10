@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AccountMode,
@@ -63,6 +64,7 @@ declare global {
 }
 
 export const App: React.FC = () => {
+  const { t, locale } = useDesktopLocale();
   const [data, setData] = useState<DesktopStatePayload | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newAccName, setNewAccName] = useState('');
@@ -238,8 +240,8 @@ export const App: React.FC = () => {
             void window.kyaraDesktop.navigateAccount(selected.account.id, 'https://kyara.games/avent');
           }
         : undefined
-    });
-  }, [data, rareGallery, soundEnabled, selected, toggleSound, openAccountLogin]);
+    }, t, locale);
+  }, [data, rareGallery, soundEnabled, selected, toggleSound, openAccountLogin, t, locale]);
 
   useEffect(() => {
     if (!data || !settingsDrawerAccountId) return;
@@ -250,7 +252,7 @@ export const App: React.FC = () => {
   }, [data, selected, settingsDrawerAccountId]);
 
   if (!data) {
-    return <div className="desktop-shell" style={{ padding: 24 }}>Chargement de Kyara Manager Desktop…</div>;
+    return <div className="desktop-shell" style={{ padding: 24 }}>{t('app.loading')}</div>;
   }
 
   const updater = data.updater;
@@ -275,11 +277,11 @@ export const App: React.FC = () => {
       openAccountLogin(data.accounts[0].account.id);
       return;
     }
-    await window.kyaraDesktop.createAccount('Compte 1', 'hybrid');
+    await window.kyaraDesktop.createAccount(t('common.accountDefault'), 'hybrid');
   };
 
   const handleCreateAccount = async () => {
-    const label = newAccName.trim() || `Compte ${data.accounts.length + 1}`;
+    const label = newAccName.trim() || t('app.accountNumber', { number: data.accounts.length + 1 });
     setSettingsDrawerAccountId(null);
     await window.kyaraDesktop.createAccount(label, 'hybrid');
     setNewAccName('');
@@ -424,7 +426,7 @@ export const App: React.FC = () => {
 
       {showAddModal && (
         <AddAccountModal
-          defaultPlaceholder={`Ex. Compte ${data.accounts.length + 1}`}
+          defaultPlaceholder={t('app.accountExample', { number: data.accounts.length + 1 })}
           value={newAccName}
           onChange={setNewAccName}
           onConfirm={() => void handleCreateAccount()}

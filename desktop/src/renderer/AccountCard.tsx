@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
@@ -43,24 +44,18 @@ interface AccountCardProps {
   onConnect: (id: string) => void;
 }
 
-const PRESETS: Array<{ id: SelectablePresetId; label: string; hint: string }> = [
-  { id: 'prudent', label: 'Prudent', hint: 'Boosters, ventes et tickets, sans dépenser de Chakra' },
-  { id: 'complet', label: 'Complet', hint: 'Inclut l’achat-revente automatique' },
-  { id: 'observation', label: 'Simulation', hint: 'Teste dans le journal sans rien modifier' }
-];
-
 function isAdventSeason(now = Date.now()): boolean {
   return now < Date.UTC(2026, 11, 31, 23, 0, 0) && new Date(now).getUTCMonth() === 11;
 }
 
-function buildActiveSummary(settings: Record<string, any>): string {
+function buildActiveSummary(settings: Record<string, any>, t: ReturnType<typeof useDesktopLocale>['t']): string {
   const parts: string[] = [];
-  if (settings.autoBoosterEnabled ?? true) parts.push('boosters gratuits');
-  if (settings.autoSellEnabled ?? true) parts.push('vente des doublons');
-  if (settings.autoMarketEnabled) parts.push('achat-revente');
-  if (settings.autoGamesEnabled ?? true) parts.push('tickets Arcade');
-  if (isAdventSeason() && (settings.autoClaimAdventEnabled ?? true)) parts.push('Avent');
-  return parts.length > 0 ? `Actif : ${parts.join(', ')}.` : 'Aucun module coché — déplie les détails ci-dessous.';
+  if (settings.autoBoosterEnabled ?? true) parts.push(t('content.account.freePacksLower'));
+  if (settings.autoSellEnabled ?? true) parts.push(t('content.account.duplicateSalesLower'));
+  if (settings.autoMarketEnabled) parts.push(t('content.account.flippingLower'));
+  if (settings.autoGamesEnabled ?? true) parts.push(t('content.account.arcadeTicketsLower'));
+  if (isAdventSeason() && (settings.autoClaimAdventEnabled ?? true)) parts.push(t('content.account.advent'));
+  return parts.length > 0 ? t('content.account.summary', { modules: parts.join(', ') }) : t('content.account.summaryEmpty');
 }
 
 /** Flat hairline-separated command sheet per account with clean typographic hierarchy. */
@@ -75,6 +70,12 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   onOpenSettings,
   onConnect
 }) => {
+  const { t, locale } = useDesktopLocale();
+  const PRESETS: Array<{ id: SelectablePresetId; label: string; hint: string }> = [
+    { id: 'prudent', label: t('content.account.prudent'), hint: t('content.account.prudentHint') },
+    { id: 'complet', label: t('content.account.complete'), hint: t('content.account.completeHint') },
+    { id: 'observation', label: t('content.account.simulation'), hint: t('content.account.observationHint') }
+  ];
   const { account, settings } = snap;
   const m = extractAccountMetrics(snap);
   const needsInitialLogin = snap.needsLogin && !m.synced;
@@ -107,20 +108,20 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   const isMasterOn = Boolean(settings.masterEnabled);
   const isDryRun = Boolean(settings.dryRun);
   const chakraAnim = useAnimatedNumber(m.chakra);
-  const liveCountdown = useLiveCountdown(m.nextFreeAt);
-  const nextPackDisplay = liveCountdown || m.nextFreeLabel;
+  const liveCountdown = useLiveCountdown(m.nextFreeAt, t('content.radar.ready'));
+  const nextPackDisplay = liveCountdown;
   const syncLabel = m.updatedAt
-    ? `Dernière synchro : ${new Date(m.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
-    : 'Actualiser maintenant';
+    ? t('content.account.lastSync', { time: new Date(m.updatedAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })
+    : t('content.account.refreshNow');
 
   const boosterValue = m.synced ? `${m.freePacks} / ${m.freePacksMax}${m.bonusPacks > 0 ? ` +${m.bonusPacks}` : ''}` : '—';
   const boosterSub = !m.synced
-    ? 'En attente'
+    ? t('content.account.waiting')
     : m.isGoldenReady
-      ? 'Pack Doré prêt'
+      ? t('content.account.goldenReady')
       : nextPackDisplay
-        ? `Prochain : ${nextPackDisplay}`
-        : `${m.boostersOpened} ouverts`;
+        ? t('content.account.next', { time: nextPackDisplay })
+        : t('content.account.packsOpened', { count: m.boostersOpened.toLocaleString(locale) });
 
   const ribbonClass = snap.needsLogin
     ? 'is-login'
@@ -135,7 +136,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
     <section
       className={`acc-card km-stagger-item ${isSelected && !needsInitialLogin ? 'is-selected' : ''} ${needsInitialLogin ? 'acc-card--needs-login' : ''}`}
       style={{ '--stagger-i': staggerIndex } as React.CSSProperties}
-      aria-label={`Compte ${account.name}`}
+      aria-label={t('content.account.accountName', { name: account.name })}
     >
       <div className={`acc-card__ribbon ${ribbonClass}`} aria-hidden="true" />
       <div className="card-head">
@@ -156,7 +157,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
               <span className={`status-dot ${snap.needsLogin ? 'login' : isMasterOn ? 'on' : ''}`} />
               <span className="acc-card__name">{account.name}</span>
               {m.renaissanceCount > 0 && (
-                <span className="acc-rebirth-pill" title={`Renaissance niveau ${m.renaissanceCount}`}>
+                <span className="acc-rebirth-pill" title={t('content.account.rebirth', { count: m.renaissanceCount.toLocaleString(locale) })}>
                   ✦ R{m.renaissanceCount}
                 </span>
               )}
@@ -165,7 +166,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
               <span className="acc-card__meta-line">
                 {m.pseudo && <span>@{m.pseudo}</span>}
                 {m.pseudo && m.synced && <span>·</span>}
-                {m.synced && <span className="acc-card__album-tag">Album {m.completionPct}%</span>}
+                {m.synced && <span className="acc-card__album-tag">{t('content.account.albumPercent', { count: m.completionPct.toLocaleString(locale) })}</span>}
               </span>
             )}
           </span>
@@ -176,7 +177,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             type="button"
             className="btn btn--sm btn--ghost"
             title={syncLabel}
-            aria-label={`Actualiser ${account.name}`}
+            aria-label={t('content.account.refresh', { name: account.name })}
             onClick={() => {
               setSpinning(true);
               onSendCommand(account.id, { type: 'km:cmd:refresh' });
@@ -188,21 +189,21 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             type="button"
             className={`btn btn--sm ${isSettingsOpen ? 'btn--primary' : ''}`}
             aria-pressed={isSettingsOpen}
-            title="Ouvrir les réglages complets"
+            title={t('content.account.openSettings')}
             onClick={() => {
               onSelect(account.id);
               onOpenSettings(account.id);
             }}
           >
-            <SlidersHorizontal size={11} aria-hidden="true" /> Réglages
+            <SlidersHorizontal size={11} aria-hidden="true" /> {t('content.account.settings')}
           </button>
           <button
             type="button"
             className="btn btn--sm"
-            title="Ouvrir le site Kyara dans l'application"
+            title={t('content.account.openKyaraHint')}
             onClick={() => onConnect(account.id)}
           >
-            <ExternalLink size={11} aria-hidden="true" /> {snap.needsLogin ? 'Se connecter' : 'Ouvrir Kyara'}
+            <ExternalLink size={11} aria-hidden="true" /> {snap.needsLogin ? t('content.account.signIn') : t('content.account.openKyara')}
           </button>
         </div>
       </div>
@@ -210,19 +211,19 @@ export const AccountCard: React.FC<AccountCardProps> = ({
       {needsInitialLogin ? (
         <div className="acc-login-cta">
           <div className="acc-login-cta__text">
-            <b>Session Kyara non connectée</b> — Ouvre la fenêtre Kyara de <b>{account.name}</b> pour te connecter.
+            <b>{t('content.account.notConnected')}</b>{' '}{t('content.account.loginHintBefore')} <b>{account.name}</b> {t('content.account.loginHintAfter')}
           </div>
           <button type="button" className="btn btn--primary" onClick={() => onConnect(account.id)}>
-            <LogIn size={13} aria-hidden="true" /> Se connecter à Kyara
+            <LogIn size={13} aria-hidden="true" /> {t('content.account.connectCTA')}
           </button>
         </div>
       ) : (
         <>
           {snap.needsLogin && (
             <div className="sim-notice-bar">
-              <span><ShieldAlert size={12} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />Session Kyara expirée</span>
+              <span><ShieldAlert size={12} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />{t('content.account.expired')}</span>
               <button type="button" className="btn btn--sm btn--primary" onClick={() => onConnect(account.id)}>
-                Reconnecter
+                {t('content.account.reconnect')}
               </button>
             </div>
           )}
@@ -237,21 +238,21 @@ export const AccountCard: React.FC<AccountCardProps> = ({
               </span>
               <span className="km-delta-wrap">
                 <b className={`stat-col__val ${chakraAnim.isFlashing ? 'km-delta-flash' : ''}`} style={{ color: 'var(--gold)' }}>
-                  {m.synced ? `${chakraAnim.display.toLocaleString('fr-FR')} ◆` : '—'}
+                  {m.synced ? `${chakraAnim.display.toLocaleString(locale)} ◆` : '—'}
                 </b>
                 {chakraAnim.delta && m.synced && (
                   <span key={`${m.chakra}-${chakraAnim.delta}`} className="km-delta-pop">
-                    +{chakraAnim.delta.toLocaleString('fr-FR')} ◆
+                    +{chakraAnim.delta.toLocaleString(locale)} ◆
                   </span>
                 )}
               </span>
-              <small className="stat-col__sub">{m.chakraHeld > 0 ? `+${m.chakraHeld} ◆ en vente` : 'Disponible'}</small>
+              <small className="stat-col__sub">{m.chakraHeld > 0 ? t('content.account.chakraHeld', { count: m.chakraHeld.toLocaleString(locale) }) : t('content.account.available')}</small>
             </div>
 
             <div className="stat-col">
               <span className="stat-col__lbl">
                 <span className="stat-col__lbl-left">
-                  <Gift size={11} color="var(--cyan)" aria-hidden="true" /> Boosters gratuits
+                  <Gift size={11} color="var(--cyan)" aria-hidden="true" /> {t('content.account.freePacks')}
                 </span>
               </span>
               <b className={`stat-col__val ${m.synced && m.freePacks > 0 ? 'stat-col__val--ready' : ''}`}>{boosterValue}</b>
@@ -260,8 +261,8 @@ export const AccountCard: React.FC<AccountCardProps> = ({
 
             <div className="stat-col">
               <div className="stat-col__lbl">
-                <span className="stat-col__lbl-left" title="Boosters ouverts depuis ta dernière Mythique">
-                  <Flame size={11} color={m.isPityNear ? 'var(--gold)' : 'var(--purple)'} aria-hidden="true" /> Pitié Mythique
+                <span className="stat-col__lbl-left" title={t('content.account.pityHint')}>
+                  <Flame size={11} color={m.isPityNear ? 'var(--gold)' : 'var(--purple)'} aria-hidden="true" /> {t('content.account.pity')}
                 </span>
                 <span className="mono-num" style={{ color: m.isPityNear ? 'var(--gold)' : 'var(--fg2)', fontWeight: 600 }}>
                   {m.synced ? `${m.pity}/${MYTHIC_PITY_CAP}` : '—'}
@@ -270,7 +271,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
               <div
                 className="pity-bar"
                 role="progressbar"
-                aria-label={`Pitié Mythique de ${account.name}`}
+                aria-label={t('content.account.pityAccount', { name: account.name })}
                 aria-valuenow={m.synced ? m.pity : 0}
                 aria-valuemin={0}
                 aria-valuemax={MYTHIC_PITY_CAP}
@@ -281,7 +282,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                 />
               </div>
               <small className="stat-col__sub">
-                {m.synced ? (m.isPityNear ? 'Seuil imminent' : `Encore ${m.pityRemaining} packs`) : 'En attente'}
+                {m.synced ? (m.isPityNear ? t('content.account.imminent') : t('content.account.pityRemaining', { count: m.pityRemaining.toLocaleString(locale) })) : t('content.account.waiting')}
               </small>
             </div>
           </div>
@@ -290,14 +291,14 @@ export const AccountCard: React.FC<AccountCardProps> = ({
           <div className={`pilot-row ${isMasterOn && !isDryRun ? 'is-active' : ''}`}>
             <div className="pilot-row__info">
               <div className="pilot-row__title">
-                <span>{!isMasterOn ? 'Pilote auto en pause' : isDryRun ? 'Mode Simulation actif' : 'Pilote auto actif'}</span>
+                <span>{!isMasterOn ? t('content.account.autopilotPaused') : isDryRun ? t('content.account.autopilotSimulated') : t('content.account.autopilotActive')}</span>
               </div>
               <span className="pilot-row__sub">
                 {!isMasterOn
-                  ? 'Active-le pour laisser Kyara Manager jouer automatiquement.'
+                  ? t('content.account.autopilotHint')
                   : isDryRun
-                    ? 'Teste dans le journal sans rien vendre ni dépenser.'
-                    : buildActiveSummary(settings)}
+                    ? t('content.account.simulationHint')
+                    : buildActiveSummary(settings, t)}
               </span>
             </div>
 
@@ -311,15 +312,15 @@ export const AccountCard: React.FC<AccountCardProps> = ({
               <span className="master-switch__track" aria-hidden="true">
                 <span className="master-switch__thumb" />
               </span>
-              <span>{isMasterOn ? 'Actif' : 'Pause'}</span>
+              <span>{isMasterOn ? t('content.account.active') : t('content.account.paused')}</span>
             </button>
           </div>
 
           {isMasterOn && isDryRun && (
             <div className="sim-notice-bar">
-              <span>Mode Simulation actif — aucune carte vendue ni achetée tant que ce mode est sélectionné.</span>
+              <span>{t('content.account.simulationNotice')}</span>
               <button type="button" className="btn btn--sm btn--primary" onClick={() => onPatchSettings(account.id, { dryRun: false })}>
-                Passer en réel
+                {t('content.account.goLive')}
               </button>
             </div>
           )}
@@ -327,9 +328,9 @@ export const AccountCard: React.FC<AccountCardProps> = ({
           {/* Segmented Behavior Control */}
           <div className="presets-row-bar">
             <span className="presets-label">
-              Profil : {activePreset === 'custom' ? <b style={{ color: 'var(--fg)' }}>Personnalisé</b> : PRESETS.find((p) => p.id === activePreset)?.hint}
+              {t('content.account.profile')} {activePreset === 'custom' ? <b style={{ color: 'var(--fg)' }}>{t('content.account.custom')}</b> : PRESETS.find((p) => p.id === activePreset)?.hint}
             </span>
-            <div className="segmented-control" role="group" aria-label="Profil du bot">
+            <div className="segmented-control" role="group" aria-label={t('content.account.profileA11y')}>
               {PRESETS.map((p) => {
                 const isOn = activePreset === p.id;
                 const activeCls = isOn
@@ -362,7 +363,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             aria-expanded={expanded}
             onClick={toggleExpanded}
           >
-            <span>Détails des modules, marché et collection</span>
+            <span>{t('content.account.details')}</span>
             <ChevronDown size={14} className={`acc-chevron ${expanded ? 'is-open' : ''}`} aria-hidden="true" />
           </button>
 
@@ -370,12 +371,12 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             <div className="card-accordion__body km-panel-enter">
               <div className="module-list">
                 {[
-                  { key: 'autoBoosterEnabled', label: 'Boosters gratuits', sub: 'Ouvre tes packs gratuits', risk: false, val: Boolean(settings.autoBoosterEnabled ?? true), Icon: Gift, color: 'var(--cyan)' },
-                  { key: 'autoSellEnabled', label: 'Vente des doublons', sub: 'Met tes doublons en vente', risk: false, val: Boolean(settings.autoSellEnabled ?? true), Icon: Tag, color: 'var(--gold)' },
-                  { key: 'autoMarketEnabled', label: 'Achat-Revente', sub: 'Achète les bonnes affaires', risk: true, val: Boolean(settings.autoMarketEnabled), Icon: TrendingUp, color: 'var(--acc2)' },
-                  { key: 'autoGamesEnabled', label: 'Salle de Jeux', sub: 'Récupère les tickets Arcade', risk: false, val: Boolean(settings.autoGamesEnabled ?? true), Icon: Gamepad2, color: 'var(--purple)' },
+                  { key: 'autoBoosterEnabled', label: t('content.account.freePacks'), sub: t('content.account.openFreePacks'), risk: false, val: Boolean(settings.autoBoosterEnabled ?? true), Icon: Gift, color: 'var(--cyan)' },
+                  { key: 'autoSellEnabled', label: t('content.account.duplicateSales'), sub: t('content.account.listDuplicates'), risk: false, val: Boolean(settings.autoSellEnabled ?? true), Icon: Tag, color: 'var(--gold)' },
+                  { key: 'autoMarketEnabled', label: t('content.account.flipping'), sub: t('content.account.findDeals'), risk: true, val: Boolean(settings.autoMarketEnabled), Icon: TrendingUp, color: 'var(--acc2)' },
+                  { key: 'autoGamesEnabled', label: t('content.account.gameRoom'), sub: t('content.account.getTickets'), risk: false, val: Boolean(settings.autoGamesEnabled ?? true), Icon: Gamepad2, color: 'var(--purple)' },
                   ...(isAdventSeason()
-                    ? [{ key: 'autoClaimAdventEnabled', label: 'Calendrier de l’Avent', sub: 'Ouvre la case du jour automatiquement', risk: false, val: Boolean(settings.autoClaimAdventEnabled ?? true), Icon: Gift, color: 'var(--ok)' }]
+                    ? [{ key: 'autoClaimAdventEnabled', label: t('content.account.adventCalendar'), sub: t('content.account.adventHint'), risk: false, val: Boolean(settings.autoClaimAdventEnabled ?? true), Icon: Gift, color: 'var(--ok)' }]
                     : [])
                 ].map((item) => (
                   <button
@@ -389,20 +390,20 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                       <b>
                         <item.Icon size={12} color={item.val ? item.color : 'var(--dim)'} aria-hidden="true" />
                         {item.label}
-                        {item.risk && <span className="module-risk-tag">· Utilise le Chakra</span>}
+                        {item.risk && <span className="module-risk-tag">{t('content.account.costsChakra')}</span>}
                       </b>
                       <span>{item.sub}</span>
                     </div>
-                    <span className="module-pill">{item.val ? 'ON' : 'OFF'}</span>
+                    <span className="module-pill">{item.val ? t('content.account.on') : t('content.account.off')}</span>
                   </button>
                 ))}
               </div>
 
               <div className="secondary-stats-row">
-                <span>Marché : <b>{m.synced ? `${m.listingsUsed}/${m.listingsMax}` : '—'}</b> ({m.sellableCount} vendables)</span>
-                <span>Album : <b>{m.synced ? `${m.completionPct}%` : '—'}</b> ({m.uniqueOwned}/{m.catalogSize})</span>
-                <span>Arcade : <b>{m.ticketsBalance}</b> tickets</span>
-                <span>Gains : <b style={{ color: 'var(--ok)' }}>+{m.chakraGenerated.toLocaleString('fr-FR')} ◆</b> ({m.cardsSold} ventes)</span>
+                <span>{t('content.account.market')} <b>{m.synced ? `${m.listingsUsed}/${m.listingsMax}` : '—'}</b> {t('content.account.sellable', { count: m.sellableCount.toLocaleString(locale) })}</span>
+                <span>{t('content.account.album')} <b>{m.synced ? `${m.completionPct.toLocaleString(locale)}%` : '—'}</b> ({m.uniqueOwned.toLocaleString(locale)}/{m.catalogSize.toLocaleString(locale)})</span>
+                <span>{t('content.account.arcade')} <b>{m.ticketsBalance.toLocaleString(locale)}</b> {t('content.account.tickets')}</span>
+                <span>{t('content.account.gains')} <b style={{ color: 'var(--ok)' }}>+{m.chakraGenerated.toLocaleString(locale)} ◆</b> {t('content.account.sales', { count: m.cardsSold.toLocaleString(locale) })}</span>
               </div>
 
               <div className="accordion-footer-row">
@@ -412,14 +413,14 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                   className={`pill ${isDryRun ? 'pill--warn' : ''}`}
                   onClick={() => onPatchSettings(account.id, { dryRun: !isDryRun })}
                 >
-                  Simulation (Dry-Run) : {isDryRun ? 'ON' : 'OFF'}
+                  {t('content.account.dryRun')} {isDryRun ? t('content.account.on') : t('content.account.off')}
                 </button>
                 <button
                   type="button"
                   className="btn btn--sm"
                   onClick={() => onSendCommand(account.id, { type: 'km:cmd:run-games-farm', manual: true })}
                 >
-                  {snap.gamesTabOpen ? 'Salle en cours…' : 'Lancer la Salle maintenant'}
+                  {snap.gamesTabOpen ? t('content.account.roomRunning') : t('content.account.runRoom')}
                 </button>
               </div>
             </div>

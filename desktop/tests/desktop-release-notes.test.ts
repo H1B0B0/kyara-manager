@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DesktopReleaseNotes } from '../src/renderer/DesktopReleaseNotes';
+import { DesktopLocaleProvider } from '../src/renderer/locale';
 
 describe('Desktop release notes', () => {
   beforeEach(() => vi.stubGlobal('navigator', { language: 'fr-FR' }));
@@ -18,6 +19,19 @@ describe('Desktop release notes', () => {
     vi.stubGlobal('navigator', { language: 'de-DE' });
     const french = renderToStaticMarkup(createElement(DesktopReleaseNotes, { installedVersion: '1.3.8' }));
     expect(french).toContain('aria-label="Notes de mise à jour non lues — v1.3.8"');
+  });
+
+  it('renders notes in the persisted Desktop language even on a different system locale', () => {
+    vi.stubGlobal('navigator', { language: 'en-GB' });
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => key === 'km-desktop-language' ? 'es' : '1.3.7'
+    });
+    const markup = renderToStaticMarkup(createElement(DesktopLocaleProvider, null,
+      createElement(DesktopReleaseNotes, { installedVersion: '1.3.8' })
+    ));
+    expect(markup).toContain('lang="es"');
+    expect(markup).toContain('Notas de actualización sin leer');
+    expect(markup).not.toContain('Unread release notes');
   });
 
   it('leaves the history closed on startup after installing a version with unread notes', () => {

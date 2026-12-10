@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React from 'react';
 import type { AggregatedCollection, AggregatedCollectionCard } from './collections-aggregator';
 import type { InspectableCard } from './CardFoilModal';
@@ -22,6 +23,7 @@ const CollectionCardTile: React.FC<{
   isMultiAccount: boolean;
   onInspectCard?: (card: InspectableCard) => void;
 }> = ({ card, idx, series, primaryAccountId, isMultiAccount, onInspectCard }) => {
+  const { t } = useDesktopLocale();
   const isRareOwned = card.isOwnedCombined && (card.rarity === 'M' || card.rarity === 'L');
   const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 5, enabled: isRareOwned });
   const tileMod =
@@ -85,7 +87,7 @@ const CollectionCardTile: React.FC<{
           <span className={`rarity-dot rarity-dot--${card.rarity}`} aria-hidden="true" />
           <span className="collection-card-tile__name" title={card.name}>{card.name}</span>
           {card.rarity === 'M' && card.isOwnedCombined && (
-            <span className="shiny-tag shiny-tag--mythic" title="Carte Mythique">M</span>
+            <span className="shiny-tag shiny-tag--mythic" title={t('content.collectionDetail.mythic')}>M</span>
           )}
         </div>
         <div className="collection-card-tile__owners">
@@ -99,7 +101,7 @@ const CollectionCardTile: React.FC<{
               );
             })
           ) : (
-            <span className="missing-pill">{isMultiAccount ? 'Manquante partout' : 'Manquante'}</span>
+            <span className="missing-pill">{isMultiAccount ? t('content.collectionDetail.missingEverywhere') : t('content.collectionDetail.missing')}</span>
           )}
         </div>
       </div>
@@ -116,11 +118,12 @@ export const CollectionDetailPane: React.FC<CollectionDetailPaneProps> = ({
   onChangeCardFilter,
   onInspectCard
 }) => {
+  const { t, locale } = useDesktopLocale();
   if (!collection) {
     return (
       <div className="collection-detail">
         <div style={{ color: 'var(--mut)', padding: 16 }}>
-          Sélectionne une collection à gauche pour voir les cartes.
+          {t('content.collectionDetail.select')}
         </div>
       </div>
     );
@@ -141,24 +144,24 @@ export const CollectionDetailPane: React.FC<CollectionDetailPaneProps> = ({
             <h3 className="collection-detail__title">
               {collection.series}
               <span className="tag mono-num" style={{ marginLeft: 8 }}>
-                {collection.combinedOwned} / {collection.total} ({collection.completionPct}%)
+                {collection.combinedOwned.toLocaleString(locale)} / {collection.total.toLocaleString(locale)} ({collection.completionPct.toLocaleString(locale)}%)
               </span>
             </h3>
             <span style={{ fontSize: 11.5, color: 'var(--mut)' }}>
               {collection.isComplete
                 ? isMultiAccount
-                  ? 'Complète à 100 % sur l’ensemble des comptes inclus.'
-                  : 'Complète à 100 %.'
-                : `Manque ${missingCount} carte(s).`}
+                  ? t('content.collectionDetail.completeAll')
+                  : t('content.collectionDetail.complete')
+                : t('content.collectionDetail.missingSummary', { count: missingCount.toLocaleString(locale) })}
             </span>
           </div>
 
           <div className="segmented-control">
             {(
               [
-                ['all', `Toutes (${collection.total})`],
-                ['missing', `Manquantes (${missingCount})`],
-                ['owned', `Possédées (${collection.combinedOwned})`]
+                ['all', t('content.collectionDetail.allCount', { count: collection.total.toLocaleString(locale) })],
+                ['missing', t('content.collectionDetail.missingCount', { count: missingCount.toLocaleString(locale) })],
+                ['owned', t('content.collectionDetail.ownedCount', { count: collection.combinedOwned.toLocaleString(locale) })]
               ] as Array<[CardFilter, string]>
             ).map(([k, lbl]) => (
               <button

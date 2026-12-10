@@ -1,3 +1,4 @@
+import { useDesktopLocale } from './locale';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Layers, RefreshCw, Search } from 'lucide-react';
 import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogCard, CatalogPayload } from '../shared/types';
@@ -32,6 +33,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
   onRunAutoTrades,
   onInspectCard
 }) => {
+  const { t, locale } = useDesktopLocale();
   const [catalog, setCatalog] = useState<CatalogCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [includedIds, setIncludedIds] = useState<string[]>(() => accounts.map((a) => a.account.id));
@@ -88,7 +90,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
     });
 
     return [...list].sort((a, b) => {
-      if (sortMode === 'name') return a.series.localeCompare(b.series, 'fr');
+      if (sortMode === 'name') return a.series.localeCompare(b.series, locale);
       if (sortMode === 'near') {
         if (a.isComplete !== b.isComplete) return b.isComplete ? 1 : -1;
         return b.completionPct - a.completionPct || (a.total - a.combinedOwned) - (b.total - a.combinedOwned);
@@ -96,7 +98,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
       if (a.isComplete !== b.isComplete) return a.isComplete ? -1 : 1;
       return b.completionPct - a.completionPct || b.total - a.total;
     });
-  }, [report.collections, search, statusFilter, sortMode]);
+  }, [report.collections, search, statusFilter, sortMode, locale]);
 
   const activeCollection = useMemo(() => {
     if (filteredCollections.length === 0) return null;
@@ -115,24 +117,24 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
   };
 
   if (loading && catalog.length === 0) {
-    return <section className="panel" style={{ marginTop: 14 }}><div style={{ color: 'var(--mut)' }}>Chargement du catalogue Kyara…</div></section>;
+    return <section className="panel" style={{ marginTop: 14 }}><div style={{ color: 'var(--mut)' }}>{t('content.collections.loading')}</div></section>;
   }
 
   if (catalog.length === 0) {
     return (
       <section className="panel" style={{ marginTop: 14 }}>
         <div className="panel__head">
-          <h2 className="panel__title"><Layers size={15} aria-hidden="true" /> Collections</h2>
+          <h2 className="panel__title"><Layers size={15} aria-hidden="true" /> {t('content.collections.title')}</h2>
           <button type="button" className="btn btn--sm" onClick={() => void loadCatalog()}>
-            <RefreshCw size={12} aria-hidden="true" /> Réessayer
+            <RefreshCw size={12} aria-hidden="true" /> {t('content.collections.retry')}
           </button>
         </div>
-        <p style={{ margin: 0, color: 'var(--mut)', fontSize: 12.5 }}>Synchronise ton compte Kyara pour charger le catalogue des collections.</p>
+        <p style={{ margin: 0, color: 'var(--mut)', fontSize: 12.5 }}>{t('content.collections.sync')}</p>
       </section>
     );
   }
 
-  const primaryName = accounts.find((a) => a.account.id === primaryAccountId)?.account.name || 'Compte principal';
+  const primaryName = accounts.find((a) => a.account.id === primaryAccountId)?.account.name || t('content.collections.mainAccount');
 
   return (
     <div className="collections-fullheight">
@@ -143,7 +145,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
           aria-pressed={statusFilter === 'complete'}
           onClick={() => setStatusFilter((s) => (s === 'complete' ? 'all' : 'complete'))}
         >
-          Complètes : <b>{report.summary.completedSeriesCount}/{report.summary.totalSeries}</b>
+          {t('content.collections.completionSummary')} <b>{report.summary.completedSeriesCount.toLocaleString(locale)}/{report.summary.totalSeries.toLocaleString(locale)}</b>
         </button>
         <button
           type="button"
@@ -151,14 +153,14 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
           aria-pressed={statusFilter === 'near'}
           onClick={() => setStatusFilter((s) => (s === 'near' ? 'all' : 'near'))}
         >
-          Presque finies (≥ 80 %) : <b>{report.summary.nearCompleteSeriesCount}</b>
+          {t('content.collections.nearSummary')} <b>{report.summary.nearCompleteSeriesCount.toLocaleString(locale)}</b>
         </button>
         <span>
-          Cartes : <b className="mono-num" style={{ color: 'var(--fg)' }}>{report.summary.combinedUniqueCards.toLocaleString('fr-FR')}/{report.summary.totalCards.toLocaleString('fr-FR')}</b>
+          {t('content.collections.cards')} <b className="mono-num" style={{ color: 'var(--fg)' }}>{report.summary.combinedUniqueCards.toLocaleString(locale)}/{report.summary.totalCards.toLocaleString(locale)}</b>
         </span>
         {isMultiAccount && (
           <span>
-            Apport autres comptes : <b className="mono-num" style={{ color: '#d0bfff' }}>+{report.summary.bonusFromOtherAccounts}</b>
+            {t('content.collections.contribution')} <b className="mono-num" style={{ color: '#d0bfff' }}>+{report.summary.bonusFromOtherAccounts.toLocaleString(locale)}</b>
           </span>
         )}
       </div>
@@ -176,17 +178,17 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
 
         <div className="panel__head">
           <h2 className="panel__title">
-            {isMultiAccount ? 'Collections (tous comptes)' : 'Ma collection par série'}
+            {isMultiAccount ? t('content.collections.allAccounts') : t('content.collections.bySeries')}
           </h2>
           <button type="button" className="btn btn--sm btn--ghost" onClick={() => void loadCatalog()}>
-            <RefreshCw size={12} aria-hidden="true" /> Actualiser
+            <RefreshCw size={12} aria-hidden="true" /> {t('content.collections.refresh')}
           </button>
         </div>
 
         <div className="collections-toolbar">
           {isMultiAccount && (
             <div className="collections-accounts-bar">
-              <span style={{ fontSize: 11, color: 'var(--mut)', fontWeight: 600 }}>Comptes :</span>
+              <span style={{ fontSize: 11, color: 'var(--mut)', fontWeight: 600 }}>{t('content.collections.accounts')}</span>
               {accounts.map((snap) => {
                 const active = includedIds.includes(snap.account.id);
                 return (
@@ -197,7 +199,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
                     className={`pill ${active ? 'pill--ok' : ''}`}
                     onClick={() => toggleAccount(snap.account.id)}
                   >
-                    {snap.account.name} ({snap.ownedIds?.length ?? 0})
+                    {snap.account.name} ({(snap.ownedIds?.length ?? 0).toLocaleString(locale)})
                   </button>
                 );
               })}
@@ -209,7 +211,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
               <Search size={13} color="var(--mut)" aria-hidden="true" />
               <input
                 className="collections-search"
-                placeholder="Rechercher une série ou une carte…"
+                placeholder={t('content.collections.search')}
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setShowLimit(80); }}
               />
@@ -218,10 +220,10 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
             <div className="segmented-control">
               {(
                 [
-                  ['all', 'Toutes'],
-                  ['complete', 'Complètes'],
+                  ['all', t('content.collections.all')],
+                  ['complete', t('content.collections.completed')],
                   ['near', '≥ 80 %'],
-                  ['incomplete', 'En cours']
+                  ['incomplete', t('content.collections.inProgress')]
                 ] as Array<[StatusFilter, string]>
               ).map(([key, label]) => (
                 <button
@@ -240,18 +242,18 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
               className="cockpit-drawer__select"
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as SortMode)}
-              aria-label="Trier les collections"
+              aria-label={t('content.collections.sortLabel')}
             >
-              <option value="near">Presque finies d'abord</option>
-              <option value="pct">Complètes puis %</option>
-              <option value="name">Nom A → Z</option>
+              <option value="near">{t('content.collections.sortNear')}</option>
+              <option value="pct">{t('content.collections.sortCompleted')}</option>
+              <option value="name">{t('content.collections.sortName')}</option>
             </select>
           </div>
 
           {isMultiAccount && (
             <div className="collections-legend">
               <span><i className="legend-dot legend-dot--primary" />{primaryName}</span>
-              <span><i className="legend-dot legend-dot--other" />Autres comptes</span>
+              <span><i className="legend-dot legend-dot--other" />{t('content.collections.otherAccounts')}</span>
             </div>
           )}
         </div>
@@ -259,7 +261,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
         <div className="collections-layout">
           <div className="collections-list">
             {filteredCollections.length === 0 ? (
-              <div style={{ color: 'var(--mut)', padding: 12, fontSize: 12 }}>Aucune collection trouvée.</div>
+              <div style={{ color: 'var(--mut)', padding: 12, fontSize: 12 }}>{t('content.collections.noResults')}</div>
             ) : (
               <>
                 {filteredCollections.slice(0, showLimit).map((col) => {
@@ -280,13 +282,13 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
                           {!col.isComplete && missing > 0 && missing <= 3 && (
                             <span className="collection-row__missing-chip">-{missing}</span>
                           )}
-                          <span className="collection-row__badge">{col.isComplete ? '100 %' : `${col.completionPct}%`}</span>
+                          <span className="collection-row__badge">{col.completionPct.toLocaleString(locale, { maximumFractionDigits: 2 })}%</span>
                         </div>
                       </div>
                       <div
                         className="collection-bar"
                         role="progressbar"
-                        aria-label={`Complétion ${col.series}`}
+                        aria-label={t('content.collections.completion', { name: col.series })}
                         aria-valuenow={col.completionPct}
                         aria-valuemin={0}
                         aria-valuemax={100}
@@ -295,9 +297,9 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
                         <div className="collection-bar__bonus" style={{ width: `${bonusPct}%` }} />
                       </div>
                       <div className="collection-row__meta">
-                        <span>{col.combinedOwned} / {col.total}</span>
+                        <span>{col.combinedOwned.toLocaleString(locale)} / {col.total.toLocaleString(locale)}</span>
                         {isMultiAccount && col.addedByOtherAccounts > 0 && (
-                          <span style={{ color: '#d0bfff' }}>+{col.addedByOtherAccounts} autres comptes</span>
+                          <span style={{ color: '#d0bfff' }}>{t('content.collections.bonus', { count: col.addedByOtherAccounts.toLocaleString(locale) })}</span>
                         )}
                       </div>
                     </button>
@@ -305,7 +307,7 @@ export const CollectionsPanel: React.FC<CollectionsPanelProps> = ({
                 })}
                 {filteredCollections.length > showLimit && (
                   <button type="button" className="btn btn--sm" onClick={() => setShowLimit((n) => n + 80)}>
-                    Voir plus ({filteredCollections.length - showLimit})
+                    {t('content.collections.more', { count: (filteredCollections.length - showLimit).toLocaleString(locale) })}
                   </button>
                 )}
               </>
