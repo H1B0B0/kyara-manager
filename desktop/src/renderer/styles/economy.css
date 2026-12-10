@@ -11,15 +11,16 @@
 
 .economy-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
   gap: 10px;
 }
 
 .economy-kpi {
-  background: var(--md-surface-container);
-  border: 1px solid transparent;
-  border-radius: var(--r-xl);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   padding: 12px 14px;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -48,10 +49,11 @@
 }
 
 .economy-chart-panel {
-  background: var(--md-surface-container);
-  border: 1px solid transparent;
-  border-radius: var(--r-xl);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   padding: 14px 16px;
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -84,7 +86,7 @@
   grid-template-columns: 1.15fr 1fr;
   gap: 14px;
 }
-@container (max-width: 745px) { .economy-split { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1020px) { .economy-split { grid-template-columns: 1fr; } }
 
 .economy-table {
   width: 100%;

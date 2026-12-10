@@ -31,7 +31,8 @@
   gap: 6px;
   border-radius: var(--r-xs);
 }
-.summary-link-btn.is-active { color: var(--md-on-secondary-container); background-color: var(--md-secondary-container); }
+.summary-link-btn:hover { color: var(--fg); background: var(--panel2); }
+.summary-link-btn.is-active { color: var(--fg); background: var(--panel2); }
 .summary-link-btn b { color: var(--fg); font-family: var(--mono); }
 
 .collections-panel-main {
@@ -54,21 +55,18 @@
 
 .collections-search-wrap {
   flex: 1;
-  min-width: min(100%, 200px);
-  min-height: 36px;
+  min-width: 200px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 13px;
-  border-radius: var(--r-full);
-  border: 1px solid var(--md-outline-variant);
-  background: var(--md-surface-container);
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line2);
+  background: var(--bg);
 }
 .collections-search { flex: 1; border: none; outline: none; background: transparent; color: var(--fg); font-size: 12.5px; }
 .collections-search:focus-visible { outline: none; }
-.collections-search-wrap:focus-within { border-color: var(--focus-ring); box-shadow: inset 0 0 0 1px var(--focus-ring); }
-.collections-search::placeholder { color: var(--md-on-surface-variant); }
-.collections-search { min-width: 0; }
+.collections-search-wrap:focus-within { border-color: var(--focus-ring); }
 
 .cockpit-drawer__select {
   padding: 5px 8px;
@@ -87,12 +85,7 @@
   gap: 16px;
   overflow: hidden;
 }
-@container (max-width: 685px) {
-  .collections-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(100px, 1fr) minmax(0, 2fr);
-  }
-}
+@media (max-width: 960px) { .collections-layout { grid-template-columns: 1fr; } }
 
 .collections-list {
   display: flex;
@@ -115,10 +108,8 @@
   flex-direction: column;
   gap: 5px;
 }
-.collection-row.is-selected {
-  background-color: var(--md-secondary-container);
-  color: var(--md-on-secondary-container);
-}
+.collection-row:hover { background: rgba(255, 255, 255, 0.025); }
+.collection-row.is-selected { background: var(--panel2); border-color: var(--line2); }
 
 .collection-row__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .collection-row__name { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -141,10 +132,10 @@
 .collection-row__meta { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--mut); }
 
 .collection-detail {
-  background: var(--md-surface-container);
-  border: 1px solid transparent;
-  border-radius: var(--r-xl);
-  padding: 16px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -155,7 +146,7 @@
 
 .collection-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   grid-auto-rows: max-content;
   gap: 8px;
 }
@@ -212,10 +203,10 @@
   font-weight: 500;
   padding: 1px 6px;
   border-radius: var(--r-xs);
-  background: var(--md-surface-container-high);
-  color: var(--ok-ink);
+  background: var(--panel2);
+  color: #84dfb1;
 }
-.owner-chip--other { color: var(--purple); }
+.owner-chip--other { color: #d0bfff; }
 .missing-pill { font-size: 10.5px; color: var(--dim); }
 
 /* Multi-Account Auto-Trade Control Strip */

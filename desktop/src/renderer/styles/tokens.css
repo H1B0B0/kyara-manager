@@ -1,53 +1,43 @@
-/* Kyara Manager Desktop — Material 3 roles for Nocturne and Albâtre Clair */
+/* Kyara Manager Desktop — 10/10 Kyara Nocturne & Albâtre Clair Design Tokens */
 :root,
 :root[data-theme="kyara"] {
   color-scheme: dark;
 
-  /* Material 3 surface and content roles, tinted with the Kyara palette. */
-  --md-surface: #151217;
-  --md-surface-container-lowest: #100d12;
-  --md-surface-container-low: #1b171e;
-  --md-surface-container: #211c24;
-  --md-surface-container-high: #2b2530;
-  --md-surface-container-highest: #362e39;
-  --md-on-surface: #f5edf3;
-  --md-on-surface-variant: #cbbfca;
-  --md-outline: #9c8b99;
-  --md-outline-variant: #493e4a;
-  --md-primary: #ff9a84;
-  --md-on-primary: #3a1005;
-  --md-primary-container: #693025;
-  --md-on-primary-container: #ffded4;
-  --md-secondary-container: #433645;
-  --md-on-secondary-container: #f6e5f1;
-  --md-scrim: rgba(13, 9, 15, 0.62);
+  /* 1. Kyara Nocturne Translucent Surfaces & Deep Canvas */
+  --bg: #090910;
+  --bg2: #0e0d15;
+  --d-rail: rgba(14, 13, 21, 0.90);
+  --d-surface: rgba(19, 18, 28, 0.84);
+  --d-glass: rgba(14, 13, 21, 0.84);
+  --d-glass-rim: rgba(255, 255, 255, 0.08);
+  --d-ring-track: rgba(255, 255, 255, 0.09);
+  --panel: #13121c;
+  --panel2: #191824;
+  --raise: rgba(255, 255, 255, 0.055);
+  --raise-hi: rgba(255, 255, 255, 0.10);
+
+  /* 2. Warm Hairlines & Specular Rim */
+  --line: rgba(244, 236, 232, 0.11);
+  --line2: rgba(244, 236, 232, 0.20);
+  --line3: rgba(244, 236, 232, 0.30);
   --rim-top: rgba(255, 255, 255, 0.08);
 
-  /* Component-facing aliases keep the roles shared throughout the renderer. */
-  --bg: var(--md-surface);
-  --bg2: var(--md-surface-container-low);
-  --d-rail: var(--md-surface-container-low);
-  --d-surface: var(--md-surface-container);
-  --d-glass: var(--md-surface-container);
-  --d-ring-track: var(--md-outline-variant);
-  --panel: var(--md-surface-container);
-  --panel2: var(--md-surface-container-high);
-  --raise: var(--md-surface-container-high);
-  --raise-hi: var(--md-surface-container-highest);
-  --line: var(--md-outline-variant);
-  --line2: var(--md-outline-variant);
-  --line3: var(--md-outline);
-  --fg: var(--md-on-surface);
-  --fg3: var(--md-on-surface);
-  --fg2: var(--md-on-surface-variant);
-  --mut: var(--md-on-surface-variant);
-  --dim: #ae9eab;
+  /* 3. Warm Ivory Ink Hierarchy */
+  --fg: #f5f3f0;
+  --fg3: #dedae6;
+  --fg2: #b5b0be;
+  --mut: #7d7888;
+  --dim: #656070;
 
-  --acc: var(--md-primary);
-  --d-primary-solid: var(--md-primary);
-  --acc2: var(--md-on-primary-container);
-  --acc-soft: rgba(255, 154, 132, 0.15);
-  --acc-line: rgba(255, 154, 132, 0.44);
+  /* 4. Kyara Vermilion, Chakra Gold & Jade Mint Accents */
+  --acc: #ff5b3d;
+  --d-primary-solid: #ff4d2e;
+  --acc2: #ff7a66;
+  --acc-btn: #ff4d2e;
+  --acc-btn-hover: #ff6042;
+  --acc-btn-active: #dc3321;
+  --acc-soft: rgba(255, 77, 46, 0.15);
+  --acc-line: rgba(255, 77, 46, 0.44);
 
   --gold: #f5c518;
   --gold-soft: rgba(245, 197, 24, 0.15);
@@ -75,7 +65,7 @@
   --purple-soft: rgba(176, 114, 255, 0.15);
   --purple-line: rgba(176, 114, 255, 0.40);
 
-  /* Kyara rarity colors */
+  /* 5. Kyara Rarity Gems */
   --rarity-C: #8c899c;
   --rarity-U: #3fbf7f;
   --rarity-R: #4d9bff;
@@ -83,27 +73,24 @@
   --rarity-L: #f5c518;
   --rarity-M: #ff4d2e;
 
-  /* Display, text and figures */
+  /* 6. Expressive Display + Crisp Collector Typography */
   --disp: "Plus Jakarta Sans", "Inter", -apple-system, sans-serif;
   --body: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  /* Shape, elevation and state layers */
-  --r-xs: 4px;
-  --r-sm: 8px;
+  /* 7. Generous Modern Radii & Elevated Glass Shadows */
+  --r-xs: 6px;
+  --r-sm: 10px;
   --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 28px;
-  --r-full: 999px;
-  --state-hover: color-mix(in srgb, currentColor 8%, transparent);
-  --state-pressed: color-mix(in srgb, currentColor 12%, transparent);
+  --r-lg: 20px;
+  --r-xl: 26px;
 
-  --shadow-card: 0 2px 6px rgba(13, 9, 15, 0.26);
-  --shadow-modal: 0 20px 52px rgba(13, 9, 15, 0.52);
-  --shadow-drawer: -8px 0 26px rgba(13, 9, 15, 0.35);
+  --shadow-card: 0 18px 44px -22px rgba(4, 3, 10, 0.85), inset 0 1px 0 var(--rim-top);
+  --shadow-modal: 0 28px 80px rgba(0, 0, 0, 0.86), 0 0 0 1px var(--line2), inset 0 1px 0 var(--rim-top);
+  --shadow-drawer: -14px 0 42px rgba(0, 0, 0, 0.78);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --spring-snappy: cubic-bezier(0.22, 1.32, 0.36, 1);
-  --focus-ring: #ffb8a7;
+  --focus-ring: #4dd6ff;
 
   /* Aliases */
   --surface: var(--panel);
@@ -117,38 +104,46 @@
 :root[data-theme="alabaster"] {
   color-scheme: light;
 
-  --md-surface: #fcf8fa;
-  --md-surface-container-lowest: #ffffff;
-  --md-surface-container-low: #f8f2f6;
-  --md-surface-container: #f2ebf1;
-  --md-surface-container-high: #ece4eb;
-  --md-surface-container-highest: #e5dce5;
-  --md-on-surface: #241e25;
-  --md-on-surface-variant: #544753;
-  --md-outline: #7d6e7c;
-  --md-outline-variant: #d9cbd6;
-  --md-primary: #a43824;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #ffdad0;
-  --md-on-primary-container: #3a1005;
-  --md-secondary-container: #eedfed;
-  --md-on-secondary-container: #2c222e;
-  --md-scrim: rgba(38, 29, 38, 0.36);
-  --rim-top: rgba(255, 255, 255, 0.94);
+  --bg: #faf8f6;
+  --bg2: #f4f1ee;
+  --d-rail: rgba(253, 251, 249, 0.94);
+  --d-surface: rgba(255, 255, 255, 0.92);
+  --d-glass: rgba(255, 255, 255, 0.88);
+  --d-glass-rim: rgba(255, 255, 255, 0.96);
+  --d-ring-track: rgba(22, 19, 28, 0.09);
+  --panel: #ffffff;
+  --panel2: #f4f1ee;
+  --raise: rgba(22, 19, 28, 0.05);
+  --raise-hi: rgba(22, 19, 28, 0.09);
 
-  --dim: #665764;
-  --acc-soft: rgba(164, 56, 36, 0.12);
-  --acc-line: rgba(164, 56, 36, 0.40);
-  --focus-ring: #a43824;
+  --line: rgba(22, 19, 28, 0.09);
+  --line2: rgba(22, 19, 28, 0.18);
+  --line3: rgba(22, 19, 28, 0.28);
+  --rim-top: rgba(255, 255, 255, 0.95);
 
-  --gold: #845800;
+  --fg: #16131c;
+  --fg3: #2a2533;
+  --fg2: #5d5666;
+  --mut: #847d8e;
+  --dim: #9e97a8;
+
+  --acc: #e53e22;
+  --d-primary-solid: #e53e22;
+  --acc2: #c93319;
+  --acc-btn: #e53e22;
+  --acc-btn-hover: #ff4d2e;
+  --acc-btn-active: #c22e16;
+  --acc-soft: rgba(229, 62, 34, 0.12);
+  --acc-line: rgba(229, 62, 34, 0.36);
+
+  --gold: #c48800;
   --gold-soft: rgba(196, 136, 0, 0.13);
   --gold-line: rgba(196, 136, 0, 0.35);
 
   --ok: #169c62;
   --ok-soft: rgba(22, 156, 98, 0.12);
   --ok-line: rgba(22, 156, 98, 0.35);
-  --ok-ink: #136841;
+  --ok-ink: #169c62;
 
   --cyan: #0284c7;
   --cyan-soft: rgba(2, 132, 199, 0.11);
@@ -167,9 +162,9 @@
   --purple-soft: rgba(124, 58, 237, 0.11);
   --purple-line: rgba(124, 58, 237, 0.32);
 
-  --shadow-card: 0 2px 6px rgba(38, 29, 38, 0.09);
-  --shadow-modal: 0 16px 42px rgba(38, 29, 38, 0.25);
-  --shadow-drawer: -8px 0 26px rgba(38, 29, 38, 0.12);
+  --shadow-card: 0 18px 44px -24px rgba(22, 19, 28, 0.14), inset 0 1px 0 var(--rim-top);
+  --shadow-modal: 0 28px 72px rgba(22, 19, 28, 0.22), 0 0 0 1px var(--line2);
+  --shadow-drawer: -14px 0 42px rgba(22, 19, 28, 0.16);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -188,28 +183,12 @@ html, body, #root {
   -webkit-font-smoothing: antialiased;
 }
 
-::selection { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-input, textarea { caret-color: var(--md-primary); }
-
 button { font-family: inherit; cursor: pointer; }
 button:disabled { opacity: 0.48; cursor: not-allowed; }
 
 :where(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-/* State color follows the text role of each control, including selected and filled ones. */
-:where(.btn, .topbar-tab, .acc-item, .seg-btn, .master-switch, .bento-cta-tonal, .summary-link-btn, .collection-row):hover:not(:disabled) {
-  background-image: linear-gradient(var(--state-hover), var(--state-hover));
-}
-
-:where(.btn, .topbar-tab, .acc-item, .seg-btn, .master-switch, .bento-cta-tonal, .summary-link-btn, .collection-row):active:not(:disabled) {
-  background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .desktop-shell, :where(.btn, .topbar-tab, .acc-item, .bento-cta-tonal) { transition: none; }
 }
 
 .mono-num,
@@ -236,7 +215,7 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
 .collection-detail,
 .discord-modal {
   scrollbar-width: thin;
-  scrollbar-color: var(--md-outline-variant) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 .silent-scroll, .collections-list, .collection-detail { scrollbar-gutter: stable; }
 

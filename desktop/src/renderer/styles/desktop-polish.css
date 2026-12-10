@@ -178,7 +178,8 @@
   position: fixed;
   inset: 0;
   z-index: 85;
-  background: var(--md-scrim);
+  background: rgba(3, 3, 6, 0.74);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -188,9 +189,9 @@
 .cmd-palette {
   width: 560px;
   max-width: 100%;
-  background: var(--md-surface-container-high);
-  border: 1px solid var(--md-outline-variant);
-  border-radius: var(--r-xl);
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-modal);
   overflow: hidden;
   display: flex;
@@ -375,7 +376,12 @@
   .km-stagger-item {
     animation: none !important;
   }
-  .acc-chevron {
+  .acc-chevron,
+  .btn,
+  .bento-progress-fill,
+  .bento-ring-value,
+  .pity-bar__fill {
     transition: none;
   }
+  .btn:active:not(:disabled) { transform: none; }
 }

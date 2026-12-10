@@ -4,7 +4,9 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--md-surface);
+  background:
+    radial-gradient(85% 120px at 15% 0%, rgba(255, 70, 50, 0.08), transparent 72%),
+    var(--bg);
   color: var(--fg);
   overflow: hidden;
 }
@@ -12,7 +14,7 @@
 .mini-topbar {
   height: 40px;
   padding: 0 11px;
-  background: var(--md-surface-container);
+  background: rgba(9, 9, 13, 0.94);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -47,9 +49,10 @@
 }
 
 .mini-card {
-  border-radius: var(--r-lg);
-  border: 1px solid transparent;
-  background: var(--md-surface-container);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
   padding: 9px 10px;
   display: flex;
   flex-direction: column;
