@@ -14,6 +14,7 @@
   flex-direction: column;
   min-width: 0;
   overflow-anchor: none;
+  container: km-panel / inline-size;
 }
 .app-main > .tab-panel { min-width: 0; }
 [hidden] { display: none !important; }

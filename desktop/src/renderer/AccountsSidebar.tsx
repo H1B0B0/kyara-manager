@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
+import { normalizeKyaraAssetUrl } from './dashboard-metrics';
 
 interface AccountsSidebarProps {
   accounts: AccountSnapshot[];
@@ -56,7 +57,9 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
         {accounts.map((snap) => {
           const { account, settings, dashboard } = snap;
           const isSel = selectedAccountId === account.id;
-          const avatarUrl = dashboard?.me?.avatar || dashboard?.me?.discord?.avatar || null;
+          const avatarUrl = normalizeKyaraAssetUrl(
+            dashboard?.me?.avatar || (dashboard?.me as any)?.avatarUrl || dashboard?.me?.discord?.avatar
+          );
           const initial = (account.name || 'K').trim().charAt(0).toUpperCase();
           return (
             <div key={account.id} className={`acc-item ${isSel ? 'is-selected' : ''}`}>

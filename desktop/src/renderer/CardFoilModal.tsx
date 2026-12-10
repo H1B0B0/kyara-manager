@@ -5,7 +5,7 @@ import { useFoilTilt } from './useGameFeel';
 
 export interface InspectableCard {
   name: string;
-  rarity: 'M' | 'L';
+  rarity: 'M' | 'L' | 'E' | 'R';
   image?: string | null;
   medianPrice?: number | null;
   packName?: string | null;
@@ -87,6 +87,22 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
   if (!card) return null;
 
   const isMythic = card.rarity === 'M';
+  const sceneRarityClass =
+    card.rarity === 'M'
+      ? 'foil-scene--mythic'
+      : card.rarity === 'L'
+        ? 'foil-scene--legendary'
+        : card.rarity === 'E'
+          ? 'foil-scene--epic'
+          : 'foil-scene--rare';
+  const rarityLabel =
+    card.rarity === 'M'
+      ? 'MYTHIQUE'
+      : card.rarity === 'L'
+        ? 'LÉGENDAIRE'
+        : card.rarity === 'E'
+          ? 'ÉPIQUE'
+          : 'RARE';
 
   return (
     <div className="foil-backdrop modal-backdrop" onClick={onClose}>
@@ -101,7 +117,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
 
       <div
         ref={modalRef}
-        className={`foil-scene ${isMythic ? 'foil-scene--mythic' : 'foil-scene--legendary'}`}
+        className={`foil-scene ${sceneRarityClass}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="foil-modal-title"
@@ -119,22 +135,47 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
             </button>
           )}
 
-          <div
-            ref={tilt.ref}
-            className={`foil-stage ${sheenBurst ? 'is-sheen-burst' : ''}`}
-            onPointerMove={tilt.onPointerMove}
-            onPointerLeave={tilt.onPointerLeave}
-            onClick={() => setSheenBurst(true)}
-            title="Cliquer pour déclencher le reflet"
-          >
-            {card.image ? (
-              <img className="foil-stage__img" src={card.image} alt={card.name} draggable={false} />
-            ) : (
-              <div className="foil-stage__fallback">{card.rarity}</div>
-            )}
-            <div className="foil-stage__holo" aria-hidden="true" />
-            <div className="foil-stage__sheen" aria-hidden="true" />
-            <div className="foil-stage__glare" aria-hidden="true" />
+          <div className="foil-stage-aura-host">
+            <div className={`foil-aura foil-aura--${card.rarity}`} aria-hidden="true">
+              {card.rarity === 'M' ? (
+                <>
+                  <span className="foil-aura__orb foil-aura__orb--warm" />
+                  <span className="foil-aura__orb foil-aura__orb--cool" />
+                </>
+              ) : (
+                <span className="foil-aura__glow" />
+              )}
+            </div>
+
+            <div
+              ref={tilt.ref}
+              className={`foil-stage ${sheenBurst ? 'is-sheen-burst' : ''}`}
+              onPointerMove={tilt.onPointerMove}
+              onPointerLeave={tilt.onPointerLeave}
+              onClick={() => setSheenBurst(true)}
+              title="Cliquer pour déclencher le reflet"
+            >
+              {card.image ? (
+                <img className="foil-stage__img" src={card.image} alt={card.name} draggable={false} />
+              ) : (
+                <div className="foil-stage__fallback">{card.rarity}</div>
+              )}
+              <div className="foil-stage__scrim-top" aria-hidden="true" />
+              <div className="foil-stage__scrim-bottom" aria-hidden="true" />
+              <div className="foil-stage__hud-top">
+                <span className="foil-stage__hud-name">{card.name}</span>
+                <span className={`trophy-card__gem trophy-card__gem--${card.rarity}`}>{card.rarity}</span>
+              </div>
+              <div className="foil-stage__hud-bottom">
+                <span className="foil-stage__hud-series">{card.series || card.packName || 'Kyara'}</span>
+                {card.medianPrice ? (
+                  <span className="foil-stage__hud-price mono-num">~{card.medianPrice.toLocaleString('fr-FR')} ◆</span>
+                ) : null}
+              </div>
+              <div className="foil-stage__holo" aria-hidden="true" />
+              <div className="foil-stage__sheen" aria-hidden="true" />
+              <div className="foil-stage__glare" aria-hidden="true" />
+            </div>
           </div>
 
           {hasGallery && (
@@ -153,7 +194,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
           <div className="foil-caption__badges">
             <span className={`shiny-pill ${isMythic ? 'shiny-pill--mythic' : 'shiny-pill--legendary'}`}>
               <Sparkles size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
-              {isMythic ? 'MYTHIQUE' : 'LÉGENDAIRE'}
+              {rarityLabel}
             </span>
             {hasGallery && (
               <span className="foil-caption__counter mono-num">

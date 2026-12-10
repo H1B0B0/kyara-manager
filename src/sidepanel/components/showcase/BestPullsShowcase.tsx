@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import type { AutopilotPullRecord } from '../../../types/kyara';
-import { RarityPill } from '../common/RarityPill';
 import { t } from '../../../lib/i18n';
 
 export interface BestPullsShowcaseProps {
@@ -95,7 +94,7 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
         </div>
       )}
 
-      {/* Grid of Rare Character Cards */}
+      {/* Grid of Full-Bleed Kyara TCG Character Cards */}
       {filteredPulls.length === 0 ? (
         <div className="best-pulls-empty">
           <p>{t('bestPullsEmpty')}</p>
@@ -103,45 +102,46 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
       ) : (
         <div className="best-pulls-grid">
           {filteredPulls.map((pull, idx) => (
-            <div
+            <button
+              type="button"
               key={`${pull.characterId}-${pull.pulledAt}-${idx}`}
               className={`pull-card pull-card--${pull.rarity}`}
               onClick={() => openWiki(pull.characterId)}
-              title="Cliquer pour ouvrir sur Kyara"
-              role="button"
-              tabIndex={0}
+              title={`${pull.name} (${pull.series || 'Kyara'}) — Cliquer pour ouvrir sur Kyara`}
             >
-              <div className="pull-card__img-wrap">
-                {pull.image ? (
-                  <img
-                    src={pull.image}
-                    alt={pull.name}
-                    className="pull-card__img"
-                    loading="lazy"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLElement).style.display = 'none';
-                    }}
-                  />
-                ) : (
-                  <div className="pull-card__img-placeholder">{pull.rarity}</div>
-                )}
-                {pull.isNew && <span className="pull-card__new-tag">{t('bestPullsNewBadge')}</span>}
-              </div>
+              {pull.image ? (
+                <img
+                  src={pull.image}
+                  alt={pull.name}
+                  className="pull-card__img"
+                  loading="lazy"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLElement).style.display = 'none';
+                  }}
+                />
+              ) : (
+                <div className="pull-card__img-placeholder">{pull.rarity}</div>
+              )}
+              <span className="pull-card__scrim-top" aria-hidden="true" />
+              <span className="pull-card__scrim-bottom" aria-hidden="true" />
 
-              <div className="pull-card__info">
-                <div className="pull-card__head">
-                  <strong className="pull-card__name">{pull.name}</strong>
-                  <RarityPill rarity={pull.rarity} />
-                </div>
-                <span className="pull-card__series">{pull.series || 'Autre'}</span>
-                <div className="pull-card__foot">
-                  <span className="pull-card__pack">{pull.packName}</span>
-                  {Number.isFinite(Number(pull.medianPrice)) && Number(pull.medianPrice) > 0 && (
-                    <span className="pull-card__val">~{Math.round(Number(pull.medianPrice)).toLocaleString('fr-FR')} ◆</span>
-                  )}
-                </div>
-              </div>
-            </div>
+              <span className="pull-card__top">
+                <strong className="pull-card__name">{pull.name}</strong>
+                <span className="pull-card__badges">
+                  {pull.isNew && <span className="pull-card__new-tag">{t('bestPullsNewBadge')}</span>}
+                  <span className={`pull-card__gem pull-card__gem--${pull.rarity}`} aria-label={pull.rarity}>
+                    {pull.rarity}
+                  </span>
+                </span>
+              </span>
+
+              <span className="pull-card__bottom">
+                <span className="pull-card__series">{pull.series || 'Kyara'}</span>
+                {Number.isFinite(Number(pull.medianPrice)) && Number(pull.medianPrice) > 0 && (
+                  <span className="pull-card__val">~{Math.round(Number(pull.medianPrice)).toLocaleString('fr-FR')} ◆</span>
+                )}
+              </span>
+            </button>
           ))}
         </div>
       )}

@@ -1,7 +1,7 @@
 /* Tab Navigation (Architectural 6-Slot Shogun Command Dock) */
 .tab-nav {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   margin: 0 0 8px;
@@ -10,6 +10,12 @@
   border: 1px solid var(--line2);
   border-radius: 10px;
   box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+@container km-panel (min-width: 620px) {
+  .tab-nav {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 
 .tab-btn {

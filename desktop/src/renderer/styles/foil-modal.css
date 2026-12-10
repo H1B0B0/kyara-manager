@@ -35,69 +35,176 @@
 
 .trophy-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 12px;
 }
 
 .trophy-card {
   position: relative;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line2);
-  background: var(--bg2);
-  color: var(--fg);
+  aspect-ratio: 3 / 4;
+  width: 100%;
+  padding: 0;
+  border-radius: 13px;
+  border: 2px solid var(--line2);
+  background: #0d0c14;
+  color: #ffffff;
   text-align: left;
-  min-height: 78px;
+  transition: transform 0.22s var(--ease-out-quint), box-shadow 0.22s ease;
+}
+
+.trophy-card--M {
+  border-color: transparent;
+  background:
+    linear-gradient(#0d0c14, #0d0c14) padding-box,
+    linear-gradient(135deg, #ff5e9a 0%, #f5c518 28%, #4dd4ff 62%, #b072ff 100%) border-box;
+  box-shadow: 0 8px 20px rgba(255, 94, 154, 0.22), 0 0 18px rgba(77, 212, 255, 0.14);
+}
+
+.trophy-card--L {
+  border-color: rgba(245, 197, 24, 0.85);
+  box-shadow: 0 8px 20px rgba(245, 197, 24, 0.2);
 }
 
 .trophy-card__art {
-  width: 44px;
-  height: 62px;
-  border-radius: var(--r-xs);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+  object-position: top center;
   background: var(--bg);
-  flex-shrink: 0;
+  transition: transform 0.3s var(--ease-out-quint);
+}
+
+.trophy-card:hover .trophy-card__art {
+  transform: scale(1.06);
 }
 
 .trophy-card__placeholder {
-  width: 44px;
-  height: 62px;
-  border-radius: var(--r-xs);
-  background: var(--panel2);
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 70, 50, 0.18), #0d0c14 74%);
   display: grid;
   place-items: center;
   font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 800;
   color: var(--gold);
+}
+
+.trophy-card__scrim-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 42%;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 6, 11, 0.84) 0%, rgba(6, 6, 11, 0.28) 58%, transparent 100%);
+}
+
+.trophy-card__scrim-bottom {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 40%;
+  pointer-events: none;
+  background: linear-gradient(0deg, rgba(6, 6, 11, 0.92) 0%, rgba(6, 6, 11, 0.44) 55%, transparent 100%);
+}
+
+.trophy-card__top {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  right: 7px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 5px;
+  z-index: 2;
+}
+
+.trophy-card__name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 800;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trophy-card__gem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgba(12, 11, 18, 0.8);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.trophy-card__gem--M {
+  border-color: rgba(255, 110, 175, 0.78);
+  color: #ffd6ec;
+  background: linear-gradient(135deg, rgba(255, 77, 136, 0.36), rgba(14, 13, 22, 0.9));
+}
+
+.trophy-card__gem--L {
+  border-color: rgba(245, 197, 24, 0.78);
+  color: #fde373;
+  background: linear-gradient(135deg, rgba(245, 197, 24, 0.28), rgba(14, 13, 22, 0.9));
+}
+
+.trophy-card__gem--E {
+  border-color: rgba(176, 114, 255, 0.75);
+  color: #dfbeff;
+}
+
+.trophy-card__gem--R {
+  border-color: rgba(77, 155, 255, 0.75);
+  color: #a9d0ff;
+}
+
+.trophy-card__bottom {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 7px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 5px;
+  z-index: 2;
+}
+
+.trophy-card__meta {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: #f5c518;
+  font-weight: 800;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
-.trophy-card__body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
-.trophy-card__name {
-  font-weight: 700;
-  font-size: 12.5px;
-  color: var(--fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.trophy-card__meta {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--gold);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .trophy-card__pack {
-  font-size: 10.5px;
-  color: var(--mut);
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: rgba(242, 240, 248, 0.86);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -201,9 +308,86 @@
 }
 
 .foil-stage-wrap {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 18px;
+}
+
+.foil-stage-aura-host {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+/* Rarity backdrop auras behind the inspected card */
+@keyframes km-aura-orbit-warm {
+  0% { transform: translate(-24%, 14%) scale(1); }
+  25% { transform: translate(-14%, -18%) scale(1.08); }
+  50% { transform: translate(22%, -22%) scale(0.96); }
+  75% { transform: translate(12%, 18%) scale(1.06); }
+  100% { transform: translate(-24%, 14%) scale(1); }
+}
+
+@keyframes km-aura-orbit-cool {
+  0% { transform: translate(24%, -16%) scale(1); }
+  25% { transform: translate(14%, 18%) scale(1.08); }
+  50% { transform: translate(-22%, 22%) scale(0.95); }
+  75% { transform: translate(-12%, -20%) scale(1.07); }
+  100% { transform: translate(24%, -16%) scale(1); }
+}
+
+@keyframes km-aura-breathe {
+  0%, 100% { opacity: 0.72; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.foil-aura {
+  position: absolute;
+  inset: -64px;
+  pointer-events: none;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+}
+
+.foil-aura__orb {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 999px;
+  filter: blur(52px);
+  opacity: 0.78;
+}
+
+.foil-aura__orb--warm {
+  background: radial-gradient(circle, rgba(255, 134, 48, 0.92), rgba(245, 197, 24, 0.58) 55%, transparent 75%);
+  animation: km-aura-orbit-warm 7.2s ease-in-out infinite;
+}
+
+.foil-aura__orb--cool {
+  background: radial-gradient(circle, rgba(77, 212, 255, 0.88), rgba(176, 114, 255, 0.62) 55%, transparent 75%);
+  animation: km-aura-orbit-cool 7.2s ease-in-out infinite;
+}
+
+.foil-aura__glow {
+  width: 310px;
+  height: 410px;
+  border-radius: 999px;
+  filter: blur(54px);
+  animation: km-aura-breathe 3.6s ease-in-out infinite;
+}
+
+.foil-aura--L .foil-aura__glow {
+  background: radial-gradient(circle, rgba(255, 224, 118, 0.76), rgba(245, 184, 46, 0.42) 54%, transparent 76%);
+}
+
+.foil-aura--E .foil-aura__glow {
+  background: radial-gradient(circle, rgba(176, 114, 255, 0.65), rgba(114, 62, 212, 0.34) 56%, transparent 78%);
+}
+
+.foil-aura--R .foil-aura__glow {
+  background: radial-gradient(circle, rgba(77, 155, 255, 0.55), rgba(45, 108, 224, 0.25) 58%, transparent 78%);
 }
 
 .foil-nav-btn {
@@ -227,21 +411,112 @@
 
 .foil-stage {
   position: relative;
+  z-index: 1;
   width: 276px;
-  height: 386px;
-  border-radius: 16px;
+  height: 368px;
+  border-radius: 18px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 2px solid rgba(255, 255, 255, 0.24);
   background: #08070c;
-  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.88), 0 0 42px rgba(255, 70, 50, 0.16), 0 0 0 1px rgba(255, 204, 130, 0.36);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.88);
   transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
   transition: transform 280ms var(--ease-out-quint);
   cursor: pointer;
   user-select: none;
 }
 
+.foil-scene--mythic .foil-stage {
+  border-color: transparent;
+  background:
+    linear-gradient(#08070c, #08070c) padding-box,
+    linear-gradient(135deg, #ff5e9a 0%, #f5c518 28%, #4dd4ff 62%, #b072ff 100%) border-box;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.88), 0 0 38px rgba(77, 212, 255, 0.2);
+}
+
 .foil-scene--legendary .foil-stage {
-  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.88), 0 0 38px rgba(245, 184, 46, 0.15), 0 0 0 1px rgba(245, 184, 46, 0.42);
+  border-color: rgba(245, 197, 24, 0.88);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.88), 0 0 42px rgba(245, 184, 46, 0.24);
+}
+
+.foil-scene--epic .foil-stage {
+  border-color: rgba(176, 114, 255, 0.82);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.88), 0 0 36px rgba(176, 114, 255, 0.22);
+}
+
+.foil-scene--rare .foil-stage {
+  border-color: rgba(77, 155, 255, 0.78);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.88), 0 0 30px rgba(77, 155, 255, 0.2);
+}
+
+.foil-stage__scrim-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 36%;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 6, 11, 0.84) 0%, rgba(6, 6, 11, 0.25) 58%, transparent 100%);
+}
+
+.foil-stage__scrim-bottom {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 34%;
+  pointer-events: none;
+  background: linear-gradient(0deg, rgba(6, 6, 11, 0.9) 0%, rgba(6, 6, 11, 0.4) 55%, transparent 100%);
+}
+
+.foil-stage__hud-top {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.foil-stage__hud-name {
+  font-family: var(--disp);
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.foil-stage__hud-bottom {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 11px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.foil-stage__hud-series {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(244, 242, 248, 0.88);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.foil-stage__hud-price {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f5c518;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  flex-shrink: 0;
 }
 
 .foil-stage:hover { transition: transform 45ms linear; will-change: transform; }
@@ -375,6 +650,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .foil-scene { animation: none; }
+  .foil-aura__orb--warm,
+  .foil-aura__orb--cool,
+  .foil-aura__glow { animation: none; }
   .foil-stage { transform: none !important; cursor: default; }
   .foil-stage__glare,
   .foil-stage__sheen { display: none; }

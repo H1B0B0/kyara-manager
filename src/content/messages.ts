@@ -15,6 +15,7 @@ import { getCardAvailability, isInterrupted, loadCardLedger, positiveInteger } f
 import { fulfilled, mapLimit } from '../lib/concurrency';
 import { mergeSettings } from '../types/settings';
 import { handleTradeCommand } from './trade-commands';
+import { isCockpitOverlayOpen, toggleCockpitOverlay } from './overlay';
 
 function getLiveBoosterGameBlockError(): string | null {
   if (state.isGamesRunning) {
@@ -38,6 +39,11 @@ export function setupMessageListener(): () => void {
   const listener: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, _sender, sendResponse) => {
     if (message?.type === 'km:ping') {
       sendResponse({ ok: true, version: chrome.runtime.getManifest().version });
+      return false;
+    }
+    if (message?.type === 'km:toggle-drawer') {
+      toggleCockpitOverlay();
+      sendResponse({ ok: true, open: isCockpitOverlayOpen() });
       return false;
     }
     if (message?.type === 'km:prepare-update') {

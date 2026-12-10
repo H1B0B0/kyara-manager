@@ -28,8 +28,38 @@ let activeWorkerGamesRun: Promise<any> | null = null;
 let pendingDedicatedTabClose = false;
 let lastWorkerGamesShouldClose = false;
 
-chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch((err) => {
+const isKyaraTabUrl = (url?: string): boolean => Boolean(url && /^https:\/\/([a-z0-9-]+\.)?kyara\.games(\/|$)/i.test(url));
+
+chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: false }).catch((err) => {
   console.warn('[Kyara Manager] setPanelBehavior warning:', err);
+});
+
+chrome.action?.onClicked?.addListener(async (tab) => {
+  if (tab.id !== undefined && isKyaraTabUrl(tab.url)) {
+    try {
+      await chrome.tabs.sendMessage(tab.id, { type: 'km:toggle-drawer' });
+      return;
+    } catch {
+      const injected = await injectContentScriptIfNeeded(tab.id);
+      if (injected) {
+        try {
+          await chrome.tabs.sendMessage(tab.id, { type: 'km:toggle-drawer' });
+          return;
+        } catch {
+          // Fall through to native sidePanel below
+        }
+      }
+    }
+  }
+  try {
+    if (tab.id !== undefined) {
+      await chrome.sidePanel?.open?.({ tabId: tab.id });
+    } else if (tab.windowId !== undefined) {
+      await chrome.sidePanel?.open?.({ windowId: tab.windowId });
+    }
+  } catch (err) {
+    console.warn('[Kyara Manager] action sidePanel open failed:', err);
+  }
 });
 
 async function ensureAlarm(): Promise<void> {

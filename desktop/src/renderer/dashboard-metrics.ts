@@ -2,6 +2,17 @@ import type { AccountSnapshot } from '../shared/types';
 
 export const MYTHIC_PITY_CAP = 250;
 
+/** Normalizes relative Kyara asset paths (/uploads/...) to absolute HTTPS URLs. */
+export function normalizeKyaraAssetUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (trimmed.startsWith('/')) return `https://kyara.games${trimmed}`;
+  return null;
+}
+
 export type PityHeat = 'calm' | 'warm' | 'hot';
 
 export interface AccountMetrics {
@@ -119,7 +130,7 @@ export function extractAccountMetrics(snap: AccountSnapshot, now = Date.now()): 
   return {
     synced,
     pseudo: me?.pseudo || me?.username || null,
-    avatar: me?.avatar || me?.discord?.avatar || null,
+    avatar: normalizeKyaraAssetUrl(me?.avatar || me?.avatarUrl || me?.discord?.avatar),
     renaissanceCount: Number(me?.renaissanceCount ?? me?.renaissance ?? 0),
     chakra: Number(me?.chakra ?? 0),
     chakraHeld: Number(me?.chakraHeld ?? 0),

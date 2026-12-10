@@ -29,7 +29,7 @@ export interface CommandItem {
   title: string;
   subtitle?: string;
   shortcut?: string;
-  rarity?: 'M' | 'L';
+  rarity?: 'M' | 'L' | 'E' | 'R';
   keywords?: string;
   icon:
     | 'accounts'
@@ -256,7 +256,11 @@ export function buildCommandItems(params: BuildCommandItemsParams): CommandItem[
       id: `card-${card.rarity}-${card.name}-${card.accountName || ''}`,
       group: 'Trophées rares',
       title: card.name,
-      subtitle: [card.rarity === 'M' ? 'Mythique' : 'Légendaire', card.medianPrice ? `${card.medianPrice.toLocaleString('fr-FR')} ◆` : null, card.accountName]
+      subtitle: [
+        card.rarity === 'M' ? 'Mythique' : card.rarity === 'L' ? 'Légendaire' : card.rarity === 'E' ? 'Épique' : 'Rare',
+        card.medianPrice ? `${card.medianPrice.toLocaleString('fr-FR')} ◆` : null,
+        card.accountName
+      ]
         .filter(Boolean)
         .join(' · '),
       rarity: card.rarity,
@@ -269,7 +273,7 @@ export function buildCommandItems(params: BuildCommandItemsParams): CommandItem[
   return items;
 }
 
-const ItemIcon: React.FC<{ icon: CommandItem['icon']; rarity?: 'M' | 'L' }> = ({ icon, rarity }) => {
+const ItemIcon: React.FC<{ icon: CommandItem['icon']; rarity?: 'M' | 'L' | 'E' | 'R' }> = ({ icon, rarity }) => {
   switch (icon) {
     case 'accounts': return <LayoutDashboard size={14} aria-hidden="true" />;
     case 'collections': return <Layers size={14} aria-hidden="true" />;
@@ -281,7 +285,14 @@ const ItemIcon: React.FC<{ icon: CommandItem['icon']; rarity?: 'M' | 'L' }> = ({
     case 'trade': return <Repeat size={14} aria-hidden="true" />;
     case 'prefs': return <Settings size={14} aria-hidden="true" />;
     case 'discord':
-    case 'card': return <Sparkles size={14} color={rarity === 'M' ? 'var(--acc2)' : 'var(--gold)'} aria-hidden="true" />;
+    case 'card':
+      return (
+        <Sparkles
+          size={14}
+          color={rarity === 'M' ? 'var(--acc2)' : rarity === 'L' ? 'var(--gold)' : rarity === 'E' ? '#b072ff' : '#4d9bff'}
+          aria-hidden="true"
+        />
+      );
     case 'add': return <Plus size={14} aria-hidden="true" />;
     case 'open': return <ExternalLink size={14} aria-hidden="true" />;
     case 'settings': return <SlidersHorizontal size={14} aria-hidden="true" />;

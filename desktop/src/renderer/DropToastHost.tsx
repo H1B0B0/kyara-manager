@@ -116,7 +116,7 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
       enqueueToast(
         {
           key,
-          rarity: card.rarity,
+          rarity: card.rarity === 'M' ? 'M' : 'L',
           pulledAt: Date.now(),
           accountName: detail?.accountName || card.accountName || 'Main Account',
           card
