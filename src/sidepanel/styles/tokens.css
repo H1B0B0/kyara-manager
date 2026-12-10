@@ -1,51 +1,24 @@
-/* Material 3 tonal roles for Kyara’s coral and warm charcoal palette. */
+/* Kyara Manager — Side Panel 10/10 Kyara Nocturne Design System */
 :root {
   color-scheme: dark;
-  --surface: #151216;
-  --surface-container-low: #1d191f;
-  --surface-container: #252025;
-  --surface-container-high: #2f272e;
-  --surface-container-highest: #3a3038;
-  --on-surface: #f6edf2;
-  --on-surface-variant: #d3c4ce;
-  --outline: #a894a2;
-  --outline-variant: #554650;
-  --primary: #ffb4a4;
-  --on-primary: #571d12;
-  --primary-container: #663329;
-  --on-primary-container: #ffdbd2;
-  --secondary-container: #4a3b47;
-  --on-secondary-container: #f5ddee;
-  --inverse-surface: #f1e7ed;
-  --on-inverse-surface: #352c34;
-
-  --shape-medium: 12px;
-  --shape-large: 16px;
-  --shape-extra-large: 24px;
-  --shape-full: 999px;
-  --state-hover: color-mix(in srgb, currentColor 8%, transparent);
-  --state-pressed: color-mix(in srgb, currentColor 12%, transparent);
-  --focus-ring: var(--primary);
-
-  /* Shared aliases keep existing rarity, status, and game content consistent. */
-  --bg: var(--surface);
-  --bg2: #110e12;
-  --panel: var(--surface-container);
-  --panel-solid: var(--surface-container);
-  --panel2: var(--surface-container-high);
-  --raise: var(--state-hover);
-  --line: color-mix(in srgb, var(--outline-variant) 72%, transparent);
-  --line2: var(--outline-variant);
-  --line3: var(--outline);
-  --fg: var(--on-surface);
-  --fg2: var(--on-surface-variant);
-  --fg3: #e6d6e0;
-  --mut: #b7a5b1;
-  --dim: #aa96a4;
-  --acc: var(--primary);
+  --bg: #0d0c14;
+  --bg2: #090910;
+  --panel: rgba(19, 18, 28, 0.90);
+  --panel-solid: #13121c;
+  --panel2: #191826;
+  --raise: rgba(255, 255, 255, 0.055);
+  --line: rgba(244, 236, 232, 0.12);
+  --line2: rgba(244, 236, 232, 0.20);
+  --line3: rgba(244, 236, 232, 0.28);
+  --fg: #f5f3f0;
+  --fg2: #b5b0be;
+  --fg3: #dedae6;
+  --mut: #7d7888;
+  --dim: #5e5968;
+  --acc: #ff5b3d;
   --acc-solid: #ff4d2e;
-  --acc2: #ffd1c5;
-  --acc-soft: color-mix(in srgb, var(--primary) 14%, transparent);
+  --acc2: #ff7a66;
+  --acc-soft: rgba(255, 77, 46, 0.15);
   --cyan: #4dd6ff;
   --gold: #f5c518;
   --gold-soft: rgba(245, 197, 24, 0.15);
@@ -84,17 +57,6 @@
 
   /* Baseline scrollbar styling (modern-web-guidance: customize-scrollbar-color-and-thickness) */
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  accent-color: var(--primary);
-}
-
-::selection {
-  color: var(--on-primary-container);
-  background: var(--primary-container);
-}
-
-:where(button, input, select, summary, a):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 *,

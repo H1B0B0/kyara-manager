@@ -1,11 +1,13 @@
-/* Tonal app bar and account indicators */
+/* 10/10 Sleek Open-Canvas Drawer Header & Telemetry */
 .app-header {
   position: sticky;
   top: 0;
   z-index: 40;
   container-type: scroll-state;
   container-name: app-header;
-  background: var(--surface-container-low);
+  background: rgba(13, 12, 20, 0.94);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
   border-bottom: 1px solid var(--line);
   padding: 12px 14px 10px;
   transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
@@ -17,9 +19,9 @@
 
 @container app-header scroll-state(stuck: top) {
   .app-header {
-    background: var(--surface-container);
+    background: rgba(13, 12, 20, 0.98);
     border-bottom-color: var(--line2);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
   }
 }
 
@@ -118,7 +120,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: transform 0.2s var(--spring-snappy), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .icon-btn--circle,
@@ -131,13 +133,13 @@
 }
 
 .icon-btn:hover:not(:disabled) {
-  background: var(--state-hover);
+  background: rgba(255, 255, 255, 0.10);
   border-color: var(--line2);
   color: var(--fg);
 }
 
 .icon-btn:active:not(:disabled) {
-  background: var(--state-pressed);
+  transform: scale(0.94);
 }
 
 .icon-btn:focus-visible {
@@ -319,7 +321,12 @@
   height: 100%;
   background: linear-gradient(90deg, #ff4d2e, #ff7a45);
   border-radius: 9999px;
-  transition: width 0.3s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kpi-progress__bar {
+    transition: width 0.3s cubic-bezier(0.2, 0, 0, 1);
+  }
 }
 
 .kpi-progress__bar--chakra {

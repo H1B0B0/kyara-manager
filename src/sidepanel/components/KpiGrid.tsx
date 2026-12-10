@@ -1,5 +1,4 @@
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
 import type { DashboardState } from '../../types/kyara';
 import { t } from '../../lib/i18n';
 
@@ -104,7 +103,6 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
           </div>
           {me && <span className="ext-kpi-summary-pill">Pitié {pity} / 250 · {freePacks}/{freeMax} Boosters</span>}
         </div>
-        <ChevronDown size={16} className="ext-kpi-chevron" aria-hidden="true" />
       </summary>
       {indicators}
     </details>

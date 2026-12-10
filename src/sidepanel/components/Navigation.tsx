@@ -1,5 +1,4 @@
 import React from 'react';
-import { ArrowLeftRight, Gift, Heart, Layers, PlayCircle, SlidersHorizontal } from 'lucide-react';
 import { t } from '../../lib/i18n';
 
 export type TabId = 'autopilot' | 'duplicates' | 'market' | 'wishlist' | 'boosters' | 'settings';
@@ -19,13 +18,13 @@ export const Navigation: React.FC<NavigationProps> = ({
   dealsCount,
   wishlistCount
 }) => {
-  const tabs: Array<{ id: TabId; icon: typeof Layers; labelKey: string; badge?: number }> = [
-    { id: 'autopilot', icon: PlayCircle, labelKey: 'tabAutopilot' },
-    { id: 'duplicates', icon: Layers, labelKey: 'tabDuplicates', badge: duplicatesCount },
-    { id: 'market', icon: ArrowLeftRight, labelKey: 'tabMarket', badge: dealsCount },
-    { id: 'wishlist', icon: Heart, labelKey: 'tabWishlist', badge: wishlistCount },
-    { id: 'boosters', icon: Gift, labelKey: 'tabBoosters' },
-    { id: 'settings', icon: SlidersHorizontal, labelKey: 'tabSettings' }
+  const tabs: Array<{ id: TabId; glyph: string; labelKey: string; badge?: number }> = [
+    { id: 'autopilot', glyph: '操', labelKey: 'tabAutopilot' },
+    { id: 'duplicates', glyph: '集', labelKey: 'tabDuplicates', badge: duplicatesCount },
+    { id: 'market', glyph: '市', labelKey: 'tabMarket', badge: dealsCount },
+    { id: 'wishlist', glyph: '★', labelKey: 'tabWishlist', badge: wishlistCount },
+    { id: 'boosters', glyph: '札', labelKey: 'tabBoosters' },
+    { id: 'settings', glyph: '設', labelKey: 'tabSettings' }
   ];
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
@@ -43,7 +42,6 @@ export const Navigation: React.FC<NavigationProps> = ({
     <nav onKeyDown={handleKeyDown} className="tab-nav" role="tablist" aria-label="Sections de Kyara Manager">
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
-        const Icon = tab.icon;
         return (
           <button
             key={tab.id}
@@ -56,7 +54,7 @@ export const Navigation: React.FC<NavigationProps> = ({
             className={`tab-btn ${isActive ? 'is-active' : ''}`}
             onClick={() => onTabChange(tab.id)}
           >
-            <Icon size={14} className="tab-btn__icon" aria-hidden="true" />
+            <span className="k-glyph" aria-hidden="true">{tab.glyph}</span>
             <span className="tab-label">{t(tab.labelKey)}</span>
             {tab.badge !== undefined && tab.badge > 0 && (
               <span className="tab-badge">{tab.badge > 99 ? '99+' : tab.badge}</span>
