@@ -15,6 +15,7 @@ import { HINT_TTL_MS, loadRepriceHints, retireStaleListings, saveRepriceHints } 
 export interface SellOptions {
   /** Overrides the saved sell mode for this run only (e.g. the "sell everything fast" button). */
   mode?: SellMode;
+  protectedFromSale?: ReadonlySet<number>;
 }
 
 export interface SellResult {
@@ -110,23 +111,22 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
 
   const recycleRarities: string[] = Array.isArray(settings.autoRecycleRarities) ? settings.autoRecycleRarities : ['C', 'U', 'R'];
   const eligible = (d: any) => {
-    const customThreshold = Number(settings.autoRecycleMaxNetByRarity?.[d.rarity as Rarity] ?? 0);
-    return (
-      !d.pinned &&
-      d.spare > 0 &&
-      isRarityAllowedForAutoSell((d.rarity || 'C') as Rarity, settings) &&
-      Boolean(
-        d.canAutoSell ||
-          (d.canAutoRecycle &&
-            settings.autoRecycleEnabled &&
-            recycleRarities.includes(d.rarity) &&
-            (d.sellProfile?.turbo || customThreshold > 0))
-      )
-    );
+    if (d.pinned) return false;
+    const hasSellableCopy = d.spare > 0 && isRarityAllowedForAutoSell((d.rarity || 'C') as Rarity, settings);
+    const canRecycle =
+      d.canAutoRecycle &&
+      settings.autoRecycleEnabled &&
+      recycleRarities.includes(d.rarity) &&
+      (d.matchesAutoRecycleThreshold || (hasSellableCopy && d.sellProfile?.turbo));
+    return Boolean((hasSellableCopy && d.canAutoSell) || canRecycle);
   };
   const listedChars = new Set<number>(book.listings.map((l: any) => Number(l.character?.id ?? l.characterId)));
   const rawPool = duplicates
-    .filter((d) => !listedChars.has(d.characterId) && (stale.chars.has(d.characterId) || eligible(d)))
+    .filter((d) =>
+      !listedChars.has(d.characterId) &&
+      !options.protectedFromSale?.has(Number(d.characterId)) &&
+      (stale.chars.has(d.characterId) || eligible(d))
+    )
     .sort((a, b) => sellPriority(b) - sellPriority(a));
 
   // Exclude candidates currently in eviction cooldown so evicted cards are not immediately re-listed.
@@ -157,7 +157,7 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
       const cand = pool[i];
       const stats = await live.get(i)!;
       const avail = book.get(cand.characterId);
-      if (avail.spare <= 0) continue;
+      if (avail.spare <= 0 && avail.recyclable <= 0) continue;
 
       const ev = evaluateDuplicate(
         { id: cand.characterId, name: cand.name, rarity: cand.rarity, series: cand.series },
@@ -169,21 +169,21 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
         avail.pinned
       );
       const canRecycle = settings.autoRecycleEnabled && recycleRarities.includes(cand.rarity);
-      const customThreshold = Number(settings.autoRecycleMaxNetByRarity?.[cand.rarity as Rarity] ?? 0);
 
-      if (ev.canAutoRecycle && canRecycle && (ev.sellProfile?.turbo || customThreshold > 0)) {
+      const canRecycleThroughTurbo = avail.spare > 0 && ev.sellProfile?.turbo;
+      if (ev.canAutoRecycle && canRecycle && (ev.matchesAutoRecycleThreshold || canRecycleThroughTurbo)) {
         const recQty = avail.recyclable ?? avail.spare;
         if (recQty <= 0 || !book.reserve(cand.characterId, recQty, 'recycle')) continue;
         const done = await recycleCopies(
           book,
           cand,
           recQty,
-          customThreshold > 0 && !ev.sellProfile?.turbo ? 'Recyclage Seuil Net' : 'Recyclage Turbo'
+          ev.matchesAutoRecycleThreshold ? 'Recyclage Seuil Net' : 'Recyclage Turbo'
         );
         if (done) result.recycledCopies += done.qty;
         continue;
       }
-      if (!ev.canAutoSell) continue;
+      if (avail.spare <= 0 || !ev.canAutoSell) continue;
 
       let price = ev.prices.recommended;
       const hint = hints.get(cand.characterId);

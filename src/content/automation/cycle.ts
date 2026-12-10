@@ -11,6 +11,8 @@ import { executeAutoGames } from './games';
 import { loadCardLedger } from '../safety';
 import { isMiniGameRoute, runDomainTask, runSpaPilotTask } from '../operations';
 import { getApiCooldownRemainingMs } from '../api';
+import { getAutoRecycleNetThreshold } from '../../types/settings';
+import type { Rarity } from '../../types/kyara';
 
 export async function runAutomationCycle({ manual = false } = {}): Promise<any> {
   try {
@@ -54,13 +56,16 @@ async function settle<T>(run: () => Promise<T>): Promise<PromiseSettledResult<T>
   }
 }
 
-/** Recycling and selling work on disjoint cards; one shared ledger keeps them from spending the same copy twice. */
+/** A custom recycle threshold takes priority over listing, even when the recycle request fails. */
 async function runMarketStage(dashboard: any, summary: CycleSummary): Promise<boolean> {
-  const { autoRecycleEnabled, autoSellEnabled, multiAccountSafeMode } = state.currentSettings;
+  const settings = state.currentSettings;
+  const { autoRecycleEnabled, autoSellEnabled, multiAccountSafeMode } = settings;
   const book = await loadCardLedger();
-  const sequential = Boolean(multiAccountSafeMode || (globalThis as any).__kmAndroidShimReady);
-  const runRecycle = () => (autoRecycleEnabled ? executeAutoRecycle(dashboard, book) : Promise.resolve(null));
-  const runSell = () => (autoSellEnabled ? executeAutoSell(dashboard, book) : Promise.resolve(null));
+  const hasThreshold = settings.autoRecycleRarities.some((rarity) => getAutoRecycleNetThreshold(settings, rarity as Rarity) > 0);
+  const protectedFromSale = hasThreshold ? new Set<number>() : undefined;
+  const sequential = Boolean(hasThreshold || multiAccountSafeMode || (globalThis as any).__kmAndroidShimReady);
+  const runRecycle = () => (autoRecycleEnabled ? executeAutoRecycle(dashboard, book, protectedFromSale) : Promise.resolve(null));
+  const runSell = () => (autoSellEnabled ? executeAutoSell(dashboard, book, { protectedFromSale }) : Promise.resolve(null));
   const [recycled, sold] = sequential
     ? [await settle(runRecycle), await settle(runSell)]
     : await Promise.allSettled([runRecycle(), runSell()]);

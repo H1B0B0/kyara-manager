@@ -1,5 +1,5 @@
 import { Rarity, DuplicateCard, DecisionPedagogy } from '../../types/kyara';
-import { KyaraSettings, DEFAULT_SETTINGS, PricingStrategy, isRarityAllowedForAutoSell } from '../../types/settings';
+import { KyaraSettings, DEFAULT_SETTINGS, PricingStrategy, getAutoRecycleNetThreshold, isRarityAllowedForAutoSell } from '../../types/settings';
 import { DEFAULT_RECYCLE_VALUES, RARITY_PRICE_FLOORS, RARITY_LABELS } from './constants';
 import { computeSpareCopies, computeRecyclableCopies, computeNetProceeds, computeListingFee, computeSaleTax } from './fees';
 import { LiveMarketDepth, computeLiveMarketDepth, estimateSaleProbability } from './market-depth';
@@ -183,18 +183,19 @@ export function evaluateDuplicate(
     ? settings.autoRecycleRarities
     : ['C', 'U', 'R'];
 
-  const customMaxNetRaw = settings?.autoRecycleMaxNetByRarity?.[rarity];
-  const customMaxNet =
-    customMaxNetRaw !== undefined &&
-    customMaxNetRaw !== null &&
-    Number.isFinite(Number(customMaxNetRaw)) &&
-    Number(customMaxNetRaw) > 0
-      ? Math.round(Number(customMaxNetRaw))
-      : 0;
+  const customMaxNet = getAutoRecycleNetThreshold(settings, rarity);
+  const matchesAutoRecycleThreshold =
+    !isPinned &&
+    customMaxNet > 0 &&
+    actualMarketNet !== null &&
+    actualMarketNet <= customMaxNet;
 
   if (isPinned) {
     verdict = 'PROTÉGÉ';
     verdictReason = "Carte favorite protégée (exclue de l'auto-vente et de l'auto-recyclage)";
+  } else if (matchesAutoRecycleThreshold) {
+    verdict = 'RECYCLER';
+    verdictReason = `Seuil Auto-Recycle (${rarity}) : marché ${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net ≤ ${customMaxNet} ◆ · Recyclage immédiat (+${recycleValue} ◆)`;
   } else if (
     actualMarketPrice !== null &&
     actualMarketNet !== null &&
@@ -204,17 +205,6 @@ export function evaluateDuplicate(
   ) {
     verdict = 'RECYCLER';
     verdictReason = `Vente (${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net après commission) ≤ recyclage sans frais (+${recycleValue} ◆) · Recyclage direct`;
-  } else if (
-    customMaxNet > 0 &&
-    allowedRecycleRarities.includes(rarity) &&
-    rarity !== 'L' &&
-    rarity !== 'M' &&
-    actualMarketPrice !== null &&
-    actualMarketNet !== null &&
-    actualMarketNet <= customMaxNet
-  ) {
-    verdict = 'RECYCLER';
-    verdictReason = `Seuil Auto-Recycle (${rarity}) : marché ${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net ≤ ${customMaxNet} ◆ · Recyclage immédiat (+${recycleValue} ◆)`;
   } else if (isSurging && settings?.speculateHoldSurging !== false) {
     verdict = 'CONSERVER';
     verdictReason = `📈 En forte hausse (+${trendPct}% sur 7j vs 30j) · Conservation conseillée`;
@@ -348,6 +338,7 @@ export function evaluateDuplicate(
     pinned: isPinned,
     canAutoSell,
     canAutoRecycle,
+    matchesAutoRecycleThreshold,
     sellTier: profile.tier,
     sellProfile: profile,
     score,

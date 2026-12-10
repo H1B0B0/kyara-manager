@@ -173,6 +173,15 @@ export const DEFAULT_SETTINGS: KyaraSettings = {
   batchBuyDefaultMaxPrice: { C: 5, U: 6, R: 10, E: 35, L: 140, M: 600 }
 };
 
+export function getAutoRecycleNetThreshold(settings: Partial<KyaraSettings>, rarity: Rarity): number {
+  const selected = Array.isArray(settings.autoRecycleRarities)
+    ? settings.autoRecycleRarities
+    : DEFAULT_SETTINGS.autoRecycleRarities;
+  if (settings.autoRecycleEnabled === false || !AUTO_RECYCLE_THRESHOLD_RARITIES.includes(rarity) || !selected.includes(rarity)) return 0;
+  const threshold = Number(settings.autoRecycleMaxNetByRarity?.[rarity]);
+  return Number.isFinite(threshold) && threshold > 0 ? Math.round(threshold) : 0;
+}
+
 // Public UI keys are canonical; legacy keys remain synchronized for compatibility.
 export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettings {
   const settings = { ...DEFAULT_SETTINGS, ...raw };

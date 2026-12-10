@@ -7,6 +7,7 @@ import { fetchLiveStats } from './sell-live';
 import type { CardLedger } from '../safety';
 
 function probePriority(d: any): number {
+  if (d.matchesAutoRecycleThreshold) return 4;
   if (['R', 'E', 'L', 'M'].includes(d.rarity)) return 3;
   if (d.referenceMedian !== null && d.referenceMedian !== undefined) return 2;
   return 1;

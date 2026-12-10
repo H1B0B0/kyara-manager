@@ -31,7 +31,8 @@ export async function recycleCopies(
 
 export async function executeAutoRecycle(
   dashboard: any,
-  ledger?: CardLedger
+  ledger?: CardLedger,
+  protectedFromSale?: Set<number>
 ): Promise<{ recycledCards: number; recycledCopies: number; chakraGained: number }> {
   const total = { recycledCards: 0, recycledCopies: 0, chakraGained: 0 };
   const book = ledger ?? (await loadCardLedger());
@@ -41,6 +42,11 @@ export async function executeAutoRecycle(
       !d.pinned &&
       (d.canAutoRecycle || (d.verdict === 'RECYCLER' && state.currentSettings.autoRecycleRarities.includes(d.rarity)))
   );
+  if (protectedFromSale) {
+    for (const candidate of candidates) {
+      if (candidate.matchesAutoRecycleThreshold) protectedFromSale.add(candidate.characterId);
+    }
+  }
   if (!candidates.length) return total;
 
   // Writes are paced by the API layer; a few in flight hide the network latency between them.

@@ -31,6 +31,7 @@ export interface DuplicateCard {
   pinned?: boolean;
   canAutoSell?: boolean;
   canAutoRecycle?: boolean;
+  matchesAutoRecycleThreshold?: boolean;
   sellTier?: 'fast' | 'normal' | 'patient';
   sellProfile?: import('../lib/analytics/sell-profile').SellProfile;
   score?: number;
