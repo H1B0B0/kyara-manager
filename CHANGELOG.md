@@ -4,6 +4,21 @@ Toutes les modifications notables de **Kyara Manager** sont documentées dans ce
 
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Extension 2.8.25 et Desktop 1.3.7
+
+### Ajouté
+
+- Les notes de mise à jour restent consultables depuis le numéro de version sur Desktop et les réglages système sur Chrome.
+- Les interfaces Desktop et Chrome adoptent les surfaces, commandes et états Material 3 aux couleurs de Kyara.
+
+### Corrigé
+
+- Desktop télécharge les mises à jour en arrière-plan. Le clic **Installer et redémarrer** déclenche l’installation.
+- L’auto-vente laisse les annonces manuelles en place et utilise les seuils adaptatifs affichés.
+- Le recyclage au seuil par rareté passe avant la vente. Le Turbo compare le seuil au net après frais.
+- Une annonce isolée influence moins les prix de vente et les estimations Flip.
+- Les ordres d’achat passifs respectent les prix minimums par rareté.
+
 ## [1.5.0] - 2026-11-10
 
 ### Ajouté
