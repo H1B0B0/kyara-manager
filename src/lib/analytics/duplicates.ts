@@ -96,38 +96,47 @@ export function evaluateDuplicate(
 
   const minSafePrice = Math.max(recycleValue + 1, rarityFloor, effectiveGuardFloor);
 
+  // Asking prices alone do not justify a premium beyond the existing max-price strategy.
+  const premiumCeiling = referenceMedian !== null ? Math.round(referenceMedian * 1.25) : null;
+  const overpricedBook = premiumCeiling !== null && lowestFixed !== null && lowestFixed > premiumCeiling;
+  const competitiveAsk = overpricedBook ? null : lowestFixed;
+
   let rawQuick = referenceMedian ?? rarityFloor;
   if (bestBuyOrder && referenceMedian && bestBuyOrder >= referenceMedian * 0.85) {
     rawQuick = bestBuyOrder;
-  } else if (lowestFixed !== null) {
-    rawQuick = Math.max(rarityFloor, lowestFixed - 1);
+  } else if (competitiveAsk !== null) {
+    rawQuick = Math.max(rarityFloor, competitiveAsk - 1);
   } else if (referenceMedian !== null) {
     rawQuick = Math.max(rarityFloor, Math.round(referenceMedian * 0.95));
   }
   const quickPrice = Math.max(minSafePrice, Math.round(rawQuick));
 
-  const medianSource = liveTop5 ?? liveMedian20;
+  const medianSource = overpricedBook ? null : liveTop5 ?? liveMedian20;
   const rawRecent20Median =
     medianSource !== null
       ? Math.max(rarityFloor, lowestFixed !== null ? Math.min(medianSource, lowestFixed - 1) : medianSource)
       : rawQuick;
   const recent20MedianPrice = Math.max(minSafePrice, Math.round(rawRecent20Median));
 
-  const avgSource = liveTop5 !== null && liveAvg20 !== null ? Math.min(liveAvg20, liveTop5) : (liveTop5 ?? liveAvg20);
+  const avgSource = overpricedBook ? null : (
+    liveTop5 !== null && liveAvg20 !== null ? Math.min(liveAvg20, liveTop5) : (liveTop5 ?? liveAvg20)
+  );
   const rawRecent20Avg =
     avgSource !== null
       ? Math.max(rarityFloor, lowestFixed !== null ? Math.min(Math.round(avgSource), lowestFixed - 1) : Math.round(avgSource))
       : rawQuick;
   const recent20AvgPrice = Math.max(minSafePrice, Math.round(rawRecent20Avg));
 
-  let rawFlash = lowestFixed !== null ? Math.max(rarityFloor, lowestFixed - 1) : bestBuyOrder || minSafePrice;
+  const rawFlash = competitiveAsk !== null
+    ? Math.max(rarityFloor, competitiveAsk - 1)
+    : bestBuyOrder || (overpricedBook ? rawQuick : minSafePrice);
   const flashPrice = Math.max(recycleValue + 1, rarityFloor, Math.round(rawFlash));
 
   const rawBalanced = referenceMedian ?? lowestFixed ?? rarityFloor;
   const balancedPrice = Math.max(minSafePrice, Math.round(rawBalanced));
 
   const rawMax = highestFixed
-    ? Math.min(highestFixed, referenceMedian ? Math.round(referenceMedian * 1.25) : highestFixed)
+    ? Math.min(highestFixed, premiumCeiling ?? highestFixed)
     : referenceMedian
       ? Math.round(referenceMedian * 1.15)
       : balancedPrice;

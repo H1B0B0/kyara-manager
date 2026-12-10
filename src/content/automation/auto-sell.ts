@@ -4,6 +4,8 @@ import { runtimeCache } from '../cache';
 import { appendJournal } from '../journal';
 import { evaluateDuplicate } from '../../lib/analytics/duplicates';
 import { DEFAULT_RECYCLE_VALUES } from '../../lib/analytics/constants';
+import { computeNetProceeds } from '../../lib/analytics/fees';
+import { estimateSaleProbability } from '../../lib/analytics/market-depth';
 import { createLimiter } from '../../lib/concurrency';
 import type { Rarity } from '../../types/kyara';
 import { isRarityAllowedForAutoSell, type SellMode } from '../../types/settings';
@@ -200,13 +202,14 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
         price = Math.min(price, Math.max(hint.ceiling, ev.prices.minSafe));
       }
       const durationHours = ev.sellProfile?.durationHours ?? 12;
+      const netProceeds = computeNetProceeds(price);
 
       if (settings.dryRun) {
         slots -= 1;
         result.listedCount += 1;
         await appendJournal(
           'sell',
-          `[SIMULATION] Mettrait en vente ${cand.name} [${cand.rarity}] à ${price} ◆ (${ev.sellTier}, net ${ev.fees.netProceeds} ◆)`
+          `[SIMULATION] Mettrait en vente ${cand.name} [${cand.rarity}] à ${price} ◆ (${ev.sellTier}, net ${netProceeds} ◆)`
         );
         continue;
       }
@@ -229,9 +232,10 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
         };
         book.listingCreated({ id: String(created?.id ?? `local-${cand.characterId}-${Date.now()}`), ...info });
         if (created?.id) state.previousActiveListings.set(String(created.id), info);
+        const saleProb = estimateSaleProbability(stats.sales7d, price, ev.referenceMedian, ev.lowestFixed);
         await appendJournal(
           'sell',
-          `Mise en vente ${ev.sellTier === 'fast' ? '⚡ rapide' : ev.sellTier === 'patient' ? 'patiente' : 'auto'} : ${cand.name} [${cand.rarity}] à ${price} ◆ (net +${ev.fees.netProceeds} ◆ · prob 24h ${ev.saleProb.p24h}%)`
+          `Mise en vente ${ev.sellTier === 'fast' ? '⚡ rapide' : ev.sellTier === 'patient' ? 'patiente' : 'auto'} : ${cand.name} [${cand.rarity}] à ${price} ◆ (net +${netProceeds} ◆ · prob 24h ${saleProb.p24h}%)`
         );
       } catch (err: any) {
         book.release(cand.characterId, 1, 'list');

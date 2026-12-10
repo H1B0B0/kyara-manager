@@ -390,6 +390,33 @@ describe('v2.3.1 Renaissance Rebirth 1 targets & active market watcher', () => {
     });
   });
 
+  it('excludes the evaluated listing and related or expired offers from Flip competition', async () => {
+    const character = { id: 9902, name: 'Hanako', rarity: 'M' };
+    const listing = { id: 'target', status: 'active', type: 'fixed', price: 800, character };
+    const items = [
+      listing,
+      { ...listing, id: 'single-low-ask', price: 802 },
+      { ...listing, id: 'mine', price: 803, isMine: true },
+      { ...listing, id: 'another-account', price: 804, isSisterAccount: true },
+      { ...listing, id: 'expired', price: 805, endsAt: new Date(0).toISOString() }
+    ];
+
+    mocks.api.mockImplementation(async (path: string) => {
+      if (path.startsWith('/market/listings?')) return { items };
+      if (path === '/market/prices/9902') {
+        return { median7d: 972, median30d: 975, median24h: 972, lastPrice: 972, sales7d: 6 };
+      }
+      return [];
+    });
+
+    const stable = await scanMarketDealsInternal(new Set([9902]));
+    expect(stable.find((deal) => deal.listingId === listing.id)?.targetResalePrice).toBe(972);
+
+    items.push({ ...listing, id: 'second-low-ask', price: 801 });
+    const withCompetition = await scanMarketDealsInternal(new Set([9902]));
+    expect(withCompetition.find((deal) => deal.listingId === listing.id)?.targetResalePrice).toBeLessThan(800);
+  });
+
   it('Test 11: scanMarketDealsInternal negative-caches /market/prices/:id for null/median30d-only cards and probes newly added cards', async () => {
     let scanPass = 1;
     const priceCalls: Record<number, number> = {};

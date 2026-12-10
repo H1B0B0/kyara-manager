@@ -275,25 +275,30 @@ export async function scanMarketDealsInternal(
     ? { ...state.currentSettings, renaissanceTargetRarities: options.focusRarities }
     : state.currentSettings;
 
-  const pricesByChar = new Map<number, number[]>();
+  const pricesByChar = new Map<number, Array<{ id: string; price: number }>>();
+  const now = Date.now();
   for (const item of combined) {
+    if (item.status !== 'active' || item.isMine || item.isSisterAccount) continue;
+    if (item.endsAt && Date.parse(item.endsAt) <= now) continue;
     const cid = Number(item.character?.id ?? item.characterId);
-    const p = item.type === 'fixed' ? Number(item.price) : Number(item.buyoutPrice);
-    if (Number.isFinite(cid) && cid > 0 && Number.isFinite(p) && p > 0) {
-      const list = pricesByChar.get(cid) || [];
-      list.push(p);
-      if (list.length > 2) list.sort((a, b) => a - b).length = 2;
-      pricesByChar.set(cid, list);
-    }
+    const price = item.type === 'fixed' ? Number(item.price) : Number(item.buyoutPrice);
+    if (!Number.isFinite(cid) || cid <= 0 || !Number.isFinite(price) || price <= 0) continue;
+    const list = pricesByChar.get(cid) ?? [];
+    list.push({ id: String(item.id), price });
+    list.sort((a, b) => a.price - b.price);
+    if (list.length > 3) list.length = 3;
+    pricesByChar.set(cid, list);
   }
 
   for (const item of combined) {
     const charId = Number(item.character?.id ?? item.characterId);
     const cachedStats = runtimeCache.collectionPrices.get(charId) || {};
-    const p = item.type === 'fixed' ? Number(item.price) : Number(item.buyoutPrice);
-    const topPrices = pricesByChar.get(charId) || [];
-    const competingLowestFixed = topPrices.find((v) => v > p) ?? (topPrices[0] === p && topPrices.length > 1 ? topPrices[1] : undefined);
-    const deal: any = evaluateDeal(item, competingLowestFixed ? { ...cachedStats, competingLowestFixed } : cachedStats, ownedSet, evalSettings);
+    const competitors = pricesByChar.get(charId)?.filter(({ id }) => id !== String(item.id));
+    const deal: any = evaluateDeal(item, {
+      ...cachedStats,
+      competingLowestFixed: competitors?.[0]?.price,
+      competingSecondLowestFixed: competitors?.[1]?.price
+    }, ownedSet, evalSettings);
     if (!deal) continue;
 
     // Croisement Wishlist (Mes envies)
