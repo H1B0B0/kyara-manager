@@ -16,6 +16,8 @@ import { useJournal, useCumulativeStats } from './hooks/useJournal';
 import { useWishlist } from './hooks/useWishlist';
 import { useBestPulls } from './hooks/useBestPulls';
 import { UpdateNotice } from './components/UpdateNotice';
+import { ReleaseNotesHistory } from './components/ReleaseNotesHistory';
+import { useExtensionReleaseNotes } from './hooks/useExtensionReleaseNotes';
 import { DesktopPromoBanner, openDesktopReleaseUrl } from './components/DesktopPromoBanner';
 
 const VALID_TABS: readonly TabId[] = ['autopilot', 'duplicates', 'market', 'wishlist', 'boosters', 'settings'];
@@ -30,6 +32,15 @@ export const App: React.FC = () => {
   const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set([resolveInitialTab()]));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const drawer = new URLSearchParams(window.location.search).get('mode') === 'overlay';
+  const releaseNotes = useExtensionReleaseNotes();
+  const releaseNotesDialog = React.useRef<HTMLDialogElement>(null);
+  const releaseNotesTrigger = React.useRef<Element | null>(null);
+  const openReleaseNotes = releaseNotes.installedVersion ? () => {
+    if (!releaseNotesDialog.current || releaseNotesDialog.current.open) return;
+    releaseNotesTrigger.current = document.activeElement;
+    releaseNotesDialog.current.showModal();
+    void releaseNotes.markRead();
+  } : undefined;
 
   const { dashboard, pinnedCards, loading, error, refresh, scanDeals, togglePin } = useDashboard();
   const { settings, updateSettings } = useSettings();
@@ -107,7 +118,10 @@ export const App: React.FC = () => {
       </header>
 
       <main className="app-main">
-        <UpdateNotice />
+        <UpdateNotice
+          onOpenReleaseNotes={openReleaseNotes}
+          unreadReleaseNotesVersion={releaseNotes.unreadVersion}
+        />
         {!drawer && <DesktopPromoBanner />}
         {(error || dashboard?.error) && <div className="connection-notice" role="alert">
           <p>{error || dashboard?.error}</p>
@@ -258,12 +272,25 @@ export const App: React.FC = () => {
               settings={settings}
               onUpdateSettings={updateSettings}
               onToast={showToast}
+              onOpenReleaseNotes={openReleaseNotes}
             />
           </div>
         )}
         {drawer && <DesktopPromoBanner />}
       </main>
 
+      {releaseNotes.installedVersion && (
+        <ReleaseNotesHistory
+          dialogRef={releaseNotesDialog}
+          installedVersion={releaseNotes.installedVersion}
+          notes={releaseNotes.notes}
+          onClose={() => {
+            if (releaseNotesTrigger.current && !releaseNotesTrigger.current.isConnected) {
+              document.getElementById('km-tab-settings')?.focus();
+            }
+          }}
+        />
+      )}
       <Toast message={toastMessage} />
     </div>
   );
