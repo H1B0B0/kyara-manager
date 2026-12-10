@@ -28,15 +28,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.core.UpdateInfo
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
-import java.util.Locale
 
 @Composable
 fun UpdateModalDialog(
@@ -47,13 +48,15 @@ fun UpdateModalDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val sizeText = info.apkSizeBytes?.let { bytes ->
-        String.format(Locale.FRANCE, " · %.1f Mo", bytes / (1024f * 1024f))
+        stringResource(R.string.shell_update_size, bytes / (1024f * 1024f))
     }.orEmpty()
-    val notes = info.releaseNotes.ifEmpty {
+    val notes = if (info.releaseNotes.isEmpty()) {
         listOf(
-            "Améliorations de stabilité et performances en arrière-plan",
-            "Nouvelles fonctionnalités et correctifs synchronisés"
+            stringResource(R.string.shell_update_stability),
+            stringResource(R.string.shell_update_changes)
         )
+    } else {
+        info.releaseNotes
     }
 
     Dialog(
@@ -97,7 +100,7 @@ fun UpdateModalDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Mise à jour v${info.latestVersion} disponible",
+                        text = stringResource(R.string.shell_update_available, info.latestVersion),
                         color = cs.onSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -108,7 +111,7 @@ fun UpdateModalDialog(
                         shape = RoundedCornerShape(999.dp)
                     ) {
                         Text(
-                            text = "v${info.currentVersion} → v${info.latestVersion}$sizeText",
+                            text = stringResource(R.string.shell_update_versions, info.currentVersion, info.latestVersion, sizeText),
                             color = cs.onSurfaceVariant,
                             fontSize = 11.5.sp,
                             fontFamily = FontFamily.Monospace,
@@ -128,7 +131,7 @@ fun UpdateModalDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Nouveautés",
+                            text = stringResource(R.string.shell_update_whats_new),
                             color = cs.primary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -165,9 +168,9 @@ fun UpdateModalDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Téléchargement en cours…", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                            Text(stringResource(R.string.shell_update_downloading), color = cs.onSurfaceVariant, fontSize = 12.sp)
                             Text(
-                                text = "$downloadProgress %",
+                                text = stringResource(R.string.shell_update_percent, downloadProgress),
                                 color = cs.primary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -195,13 +198,13 @@ fun UpdateModalDialog(
                         ) {
                             Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Télécharger & Installer", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.shell_update_install), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(
                             onClick = onDismiss,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Plus tard", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                            Text(stringResource(R.string.shell_update_later), color = cs.onSurfaceVariant, fontSize = 13.sp)
                         }
                     }
                 }

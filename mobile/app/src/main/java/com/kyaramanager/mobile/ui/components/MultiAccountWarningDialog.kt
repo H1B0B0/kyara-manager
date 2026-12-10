@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.ui.components
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +64,7 @@ fun MultiAccountWarningDialog(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = "Activer le multicompte",
+                    text = stringResource(R.string.screen_enable_multi_account),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = cs.onSurface
@@ -79,13 +81,13 @@ fun MultiAccountWarningDialog(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Pour le multicompte, ça risque de consommer plus de batterie.",
+                            text = stringResource(R.string.screen_multi_account_battery),
                             color = cs.onSurface,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Chaque compte supplémentaire maintient sa propre session Kyara active en arrière-plan. Avec 1 seul compte, la consommation reste minimale.",
+                            text = stringResource(R.string.screen_multi_account_sessions),
                             color = cs.onSurfaceVariant,
                             fontSize = 12.sp,
                             lineHeight = 17.sp
@@ -101,7 +103,7 @@ fun MultiAccountWarningDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Votre version d'Android System WebView ne prend pas encore en charge l'isolation multi-profils. Mettez à jour « Android System WebView » sur le Play Store pour séparer totalement les cookies de plusieurs comptes.",
+                            text = stringResource(R.string.screen_multi_account_webview),
                             color = cs.onErrorContainer,
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
@@ -113,7 +115,7 @@ fun MultiAccountWarningDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nom du compte") },
+                    label = { Text(stringResource(R.string.screen_account_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -125,12 +127,12 @@ fun MultiAccountWarningDialog(
                 enabled = multiProfileSupported,
                 shape = MaterialTheme.shapes.small
             ) {
-                Text("Créer ce compte", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.screen_create_this_account), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Annuler")
+                Text(stringResource(R.string.screen_cancel))
             }
         }
     )

@@ -14,12 +14,12 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.kyaramanager.mobile.R
+import com.kyaramanager.mobile.core.AppLanguage
 import com.kyaramanager.mobile.core.PullEntry
 import com.kyaramanager.mobile.core.UpdateInfo
 import com.kyaramanager.mobile.ui.MainActivity
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 object KyaraNotificationHelper {
     const val CHANNEL_FARMING_ID = "kyara_farming_status"
@@ -36,30 +36,31 @@ object KyaraNotificationHelper {
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = AppLanguage.localizedContext(context)
 
         val statusChannel = NotificationChannel(
             CHANNEL_FARMING_ID,
-            "Pilote Kyara en arrière-plan",
+            localized.getString(R.string.shell_notification_pilot_channel),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Statut en direct des comptes Kyara et total de Chakra."
+            description = localized.getString(R.string.shell_notification_pilot_channel_details)
             setShowBadge(false)
         }
 
         val dropChannel = NotificationChannel(
             CHANNEL_DROPS_ID,
-            "Drops rares & Mythiques",
+            localized.getString(R.string.shell_notification_drops_channel),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Alertes instantanées lors d'un drop Mythique ou Légendaire."
+            description = localized.getString(R.string.shell_notification_drops_channel_details)
         }
 
         val updatesChannel = NotificationChannel(
             CHANNEL_UPDATES_ID,
-            "Mises à jour Kyara Manager",
+            localized.getString(R.string.shell_notification_updates_channel),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Prévient lorsqu'une nouvelle version APK est disponible."
+            description = localized.getString(R.string.shell_notification_updates_channel_details)
         }
 
         nm.createNotificationChannel(statusChannel)
@@ -77,6 +78,7 @@ object KyaraNotificationHelper {
         lastCycleWasNative: Boolean = false
     ): Notification {
         ensureChannels(context)
+        val localized = AppLanguage.localizedContext(context)
         val openIntent = PendingIntent.getActivity(
             context,
             10,
@@ -89,19 +91,22 @@ object KyaraNotificationHelper {
         val stopIntent = serviceActionIntent(context, ACTION_STOP_SERVICE, 13)
 
         val title = if (activePilots > 0) {
-            "Pilote actif · $activePilots/$totalAccounts compte(s)"
+            localized.getString(R.string.shell_notification_active_pilot, activePilots, totalAccounts)
         } else {
-            "Kyara Manager en veille · $totalAccounts compte(s)"
+            localized.getString(R.string.shell_notification_idle_pilot, totalAccounts)
         }
-        val ecoSuffix = if (ecoMode) " · Éco" else ""
+        val ecoSuffix = if (ecoMode) localized.getString(R.string.shell_notification_eco) else ""
         val cycleSuffix = if (lastCycleAtMs > 0L) {
-            val hhmm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastCycleAtMs))
-            val modeTag = if (lastCycleWasNative) "Natif" else "Actif"
-            " · $modeTag $hhmm"
+            val locale = localized.resources.configuration.locales[0]
+            val hhmm = SimpleDateFormat("HH:mm", locale).format(Date(lastCycleAtMs))
+            val modeTag = localized.getString(
+                if (lastCycleWasNative) R.string.shell_notification_native else R.string.shell_notification_active
+            )
+            localized.getString(R.string.shell_notification_cycle, modeTag, hhmm)
         } else {
-            " · En veille active"
+            localized.getString(R.string.shell_notification_standby)
         }
-        val text = "Chakra total : $totalChakra ◆$ecoSuffix$cycleSuffix"
+        val text = localized.getString(R.string.shell_notification_chakra, totalChakra, ecoSuffix, cycleSuffix)
 
         return NotificationCompat.Builder(context, CHANNEL_FARMING_ID)
             .setSmallIcon(R.drawable.ic_stat_kyara)
@@ -113,9 +118,13 @@ object KyaraNotificationHelper {
             .setUsesChronometer(false)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openIntent)
-            .addAction(0, "Sync", syncIntent)
-            .addAction(0, if (activePilots > 0) "Pause" else "Reprendre", pauseIntent)
-            .addAction(0, "Arrêter", stopIntent)
+            .addAction(0, localized.getString(R.string.shell_notification_sync), syncIntent)
+            .addAction(
+                0,
+                localized.getString(if (activePilots > 0) R.string.shell_notification_pause else R.string.shell_notification_resume),
+                pauseIntent
+            )
+            .addAction(0, localized.getString(R.string.shell_notification_stop), stopIntent)
             .build()
     }
 
@@ -128,13 +137,14 @@ object KyaraNotificationHelper {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val label = if (pull.rarity == "M") "Mythique" else "Légendaire"
-        val newTag = if (pull.isNew) "NOUVELLE · " else ""
-        val priceTag = if (pull.medianPrice > 0) " · ${pull.medianPrice} ◆" else ""
+        val localized = AppLanguage.localizedContext(context)
+        val label = localized.getString(if (pull.rarity == "M") R.string.shell_rarity_mythic else R.string.shell_rarity_legendary)
+        val newTag = if (pull.isNew) localized.getString(R.string.shell_notification_new) else ""
+        val priceTag = if (pull.medianPrice > 0) localized.getString(R.string.shell_notification_price, pull.medianPrice) else ""
         val notification = NotificationCompat.Builder(context, CHANNEL_DROPS_ID)
             .setSmallIcon(R.drawable.ic_stat_kyara)
-            .setContentTitle("Drop $label : ${pull.name}")
-            .setContentText("$newTag${pull.packName} (${pull.accountName})$priceTag")
+            .setContentTitle(localized.getString(R.string.shell_notification_drop_title, label, pull.name))
+            .setContentText(localized.getString(R.string.shell_notification_drop_text, newTag, pull.packName, pull.accountName, priceTag))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
@@ -156,14 +166,14 @@ object KyaraNotificationHelper {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val localized = AppLanguage.localizedContext(context)
         val sizeSuffix = info.apkSizeBytes?.let { bytes ->
-            val mb = (bytes / (1024f * 1024f))
-            String.format(Locale.FRANCE, " · %.1f Mo", mb)
-        } ?: ""
+            localized.getString(R.string.shell_update_size, bytes / (1024f * 1024f))
+        }.orEmpty()
         val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES_ID)
             .setSmallIcon(R.drawable.ic_stat_kyara)
-            .setContentTitle("Nouvelle version v${info.latestVersion} disponible")
-            .setContentText("Touchez pour télécharger et installer Kyara Manager$sizeSuffix.")
+            .setContentTitle(localized.getString(R.string.shell_update_available, info.latestVersion))
+            .setContentText(localized.getString(R.string.shell_notification_update_action, sizeSuffix))
             .setAutoCancel(true)
             .setContentIntent(openIntent)
             .build()
@@ -175,7 +185,7 @@ object KyaraNotificationHelper {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val notification = NotificationCompat.Builder(context, CHANNEL_DROPS_ID)
             .setSmallIcon(R.drawable.ic_stat_kyara)
-            .setContentTitle(title.ifBlank { "Kyara Manager" })
+            .setContentTitle(title.ifBlank { context.getString(R.string.app_name) })
             .setContentText(message)
             .setAutoCancel(true)
             .build()

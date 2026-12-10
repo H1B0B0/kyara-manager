@@ -1,5 +1,9 @@
 package com.kyaramanager.mobile.ui.screens
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,9 +56,8 @@ import com.kyaramanager.mobile.ui.components.ExpressiveSwitch
 import com.kyaramanager.mobile.ui.components.ExpressiveWavyProgressIndicator
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.ui.theme.rarityAccentColor
-import java.text.SimpleDateFormat
+import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 private val BentoRadius = 28.dp
 
@@ -68,9 +71,10 @@ fun TradesPanelContent(
     val cfg = state.autoTradeConfig
     val st = state.autoTradeStatus
     val history = st.recentHistory
-    val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE) }
-    val quotaFmt = remember { SimpleDateFormat("HH:mm", Locale.FRANCE) }
-    val quotaNext = remember(st.nextQuotaFreeAt) {
+    val locale = LocalConfiguration.current.locales[0]
+    val fmt = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale) }
+    val quotaFmt = remember(locale) { DateFormat.getTimeInstance(DateFormat.SHORT, locale) }
+    val quotaNext = remember(st.nextQuotaFreeAt, quotaFmt) {
         st.nextQuotaFreeAt?.let { quotaFmt.format(Date(it)) }
     }
     val quotaProgress = if (st.quotaLimit48h > 0) st.quotaUsed48h.toFloat() / st.quotaLimit48h else 0f
@@ -102,7 +106,7 @@ fun TradesPanelContent(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             AccountAvatar(
-                                name = firstAcc?.account?.name ?: "Principal",
+                                name = firstAcc?.account?.name ?: stringResource(R.string.screen_primary_account),
                                 avatarUrl = firstAcc?.stats?.avatarUrl,
                                 size = 34.dp,
                                 containerColor = cs.primaryContainer,
@@ -115,7 +119,7 @@ fun TradesPanelContent(
                                 modifier = Modifier.size(18.dp)
                             )
                             AccountAvatar(
-                                name = secondAcc?.account?.name ?: "2ᵉ compte",
+                                name = secondAcc?.account?.name ?: stringResource(R.string.screen_secondary_account),
                                 avatarUrl = secondAcc?.stats?.avatarUrl,
                                 size = 34.dp,
                                 containerColor = cs.tertiaryContainer,
@@ -126,7 +130,7 @@ fun TradesPanelContent(
                                     text = if (firstAcc != null && secondAcc != null) {
                                         "${firstAcc.account.name} ⇄ ${secondAcc.account.name}"
                                     } else {
-                                        "Synergie Inter-Comptes"
+                                        stringResource(R.string.screen_cross_account_synergy)
                                     },
                                     color = cs.onSurface,
                                     fontSize = 14.sp,
@@ -157,18 +161,18 @@ fun TradesPanelContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         InlineTradeStat(
-                            label = "Transférées",
+                            label = stringResource(R.string.screen_cards_transferred),
                             value = "${st.cardsTransferredTotal}" + if (st.cardsTransferred24h > 0) " (+${st.cardsTransferred24h})" else "",
                             color = cs.tertiary
                         )
                         InlineTradeStat(
-                            label = "Valeur",
+                            label = stringResource(R.string.screen_value),
                             value = "${st.valueExchangedTotal} ◆",
                             color = cs.secondary
                         )
                         InlineTradeStat(
-                            label = "Bouclier",
-                            value = "${st.protectedDuplicateCount} prot.",
+                            label = stringResource(R.string.screen_shield),
+                            value = stringResource(R.string.screen_protected_count, st.protectedDuplicateCount),
                             color = ObsidianColors.Emerald
                         )
                     }
@@ -176,13 +180,13 @@ fun TradesPanelContent(
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                text = "Quota dons 48h · ${st.quotaUsed48h} / ${st.quotaLimit48h} ◆",
+                                text = stringResource(R.string.screen_gift_quota, st.quotaUsed48h, st.quotaLimit48h),
                                 color = cs.onSurfaceVariant,
                                 fontSize = 11.5.sp
                             )
                             if (quotaNext != null) {
                                 Text(
-                                    text = "Libération $quotaNext",
+                                    text = stringResource(R.string.screen_quota_release, quotaNext),
                                     color = cs.secondary,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -211,7 +215,7 @@ fun TradesPanelContent(
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (st.running) "Échange en cours…" else "Lancer échange auto (${st.pendingSwaps} · ${st.pendingGifts})",
+                            text = if (st.running) stringResource(R.string.screen_trade_in_progress) else stringResource(R.string.screen_run_auto_trade, st.pendingSwaps, st.pendingGifts),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -235,17 +239,18 @@ fun TradesPanelContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Priorité de collection", color = cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.screen_collection_priority), color = cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = state.snapshots.firstOrNull { it.account.id == cfg.priorityAccountId }?.account?.name ?: "Parallèle",
+                                text = state.snapshots.firstOrNull { it.account.id == cfg.priorityAccountId }?.account?.name ?: stringResource(R.string.screen_parallel_trading),
                                 color = cs.onSurfaceVariant,
                                 fontSize = 12.sp
                             )
                         }
                         if (state.snapshots.size <= 3) {
-                            val options = remember(state.snapshots) {
+                            val parallelLabel = stringResource(R.string.screen_parallel_trading)
+                            val options = remember(state.snapshots, parallelLabel) {
                                 buildList {
-                                    add(null as String? to "Parallèle")
+                                    add(null as String? to parallelLabel)
                                     state.snapshots.forEach { add(it.account.id as String? to it.account.name) }
                                 }
                             }
@@ -264,7 +269,7 @@ fun TradesPanelContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 PriorityPill(
-                                    label = "Parallèle",
+                                    label = stringResource(R.string.screen_parallel_trading),
                                     selected = cfg.priorityAccountId == null,
                                     onClick = { onUpdateAutoTradeConfig { it.copy(priorityAccountId = null) } }
                                 )
@@ -300,8 +305,8 @@ fun TradesPanelContent(
                             Icon(Icons.Rounded.Shield, contentDescription = null, tint = cs.secondary, modifier = Modifier.size(18.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Bouclier anti-vente", color = cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Protège les doubles utiles à l’autre compte", color = cs.onSurfaceVariant, fontSize = 11.5.sp)
+                            Text(stringResource(R.string.screen_anti_sale_shield), color = cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.screen_anti_sale_shield_hint), color = cs.onSurfaceVariant, fontSize = 11.5.sp)
                         }
                         ExpressiveSwitch(
                             checked = cfg.protectSisterDuplicates,
@@ -325,8 +330,8 @@ fun TradesPanelContent(
                             Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Dons asymétriques (1 ◆)", color = cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Complète un compte même sans double en face", color = cs.onSurfaceVariant, fontSize = 11.5.sp)
+                            Text(stringResource(R.string.screen_one_sided_gifts), color = cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.screen_one_sided_gifts_hint), color = cs.onSurfaceVariant, fontSize = 11.5.sp)
                         }
                         ExpressiveSwitch(
                             checked = cfg.allowGifts,
@@ -346,8 +351,8 @@ fun TradesPanelContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Transferts récents", color = cs.onBackground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("${history.size} opération(s)", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                Text(stringResource(R.string.screen_recent_transfers), color = cs.onBackground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(pluralStringResource(R.plurals.screen_recent_trades_count, history.size, history.size), color = cs.onSurfaceVariant, fontSize = 12.sp)
             }
         }
 
@@ -361,9 +366,9 @@ fun TradesPanelContent(
                 ) {
                     Text(
                         text = if (state.snapshots.size < 2) {
-                            "Ajoute au moins 2 comptes connectés (ou importe-les par QR code depuis Desktop) pour lancer les échanges inter-comptes."
+                            stringResource(R.string.screen_two_accounts_required_for_trades)
                         } else {
-                            "Aucun transfert enregistré pour l'instant. Active « Échanges auto » ou appuie sur « Lancer échange auto »."
+                            stringResource(R.string.screen_no_recent_trades)
                         },
                         color = cs.onSurfaceVariant,
                         fontSize = 12.5.sp,

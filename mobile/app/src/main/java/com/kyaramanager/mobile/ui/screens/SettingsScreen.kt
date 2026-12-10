@@ -35,11 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyaramanager.mobile.MobileUiState
+import com.kyaramanager.mobile.R
+import com.kyaramanager.mobile.core.AppLanguage
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.ExtensionMigrationResult
 import com.kyaramanager.mobile.core.MobilePrefs
@@ -56,6 +60,8 @@ import com.kyaramanager.mobile.ui.theme.ObsidianColors
 @Composable
 fun SettingsScreen(
     state: MobileUiState,
+    language: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onUpdatePrefs: ((MobilePrefs) -> MobilePrefs) -> Unit,
     onRequestBatteryExemption: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -70,6 +76,7 @@ fun SettingsScreen(
     onOpenUrl: (String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var discordDraft by remember(state.discordConfig) { mutableStateOf(state.discordConfig) }
     var discordFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -89,14 +96,14 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Réglages",
+                    text = stringResource(R.string.shell_nav_settings),
                     color = cs.onBackground,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.5).sp
                 )
                 Text(
-                    text = "Thème, arrière-plan & synchronisation",
+                    text = stringResource(R.string.shell_settings_intro),
                     color = cs.onSurfaceVariant,
                     fontSize = 12.sp
                 )
@@ -104,17 +111,31 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsSectionCard(title = "Apparence Kyara Expressive") {
+            SettingsSectionCard(title = stringResource(R.string.shell_language_title)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppLanguage.entries.forEach { option ->
+                        FilterChip(
+                            selected = language == option,
+                            onClick = { onSelectLanguage(option) },
+                            label = { Text(stringResource(option.label)) }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsSectionCard(title = stringResource(R.string.shell_appearance)) {
                 ExpressiveMorphingSegmentedRow(
-                    items = listOf(false to "Kyara Nocturne", true to "Albâtre Clair"),
+                    items = listOf(false to stringResource(R.string.shell_theme_dark), true to stringResource(R.string.shell_theme_light)),
                     selected = state.prefs.lightTheme,
                     onSelect = { isLight ->
                         onUpdatePrefs { it.copy(lightTheme = isLight) }
                     }
                 )
                 SettingSwitchRow(
-                    title = "Fond dynamique animé (Aurora)",
-                    subtitle = "Halos colorés fluides en arrière-plan (coupés automatiquement en mode Économie d'énergie).",
+                    title = stringResource(R.string.shell_dynamic_background),
+                    subtitle = stringResource(R.string.shell_dynamic_background_details),
                     checked = state.prefs.dynamicBackground,
                     onCheckedChange = { v ->
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -123,8 +144,8 @@ fun SettingsScreen(
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SettingSwitchRow(
-                        title = "Couleurs du téléphone (Material You)",
-                        subtitle = "Remplace le thème Kyara Expressive par la palette de ton fond d'écran.",
+                        title = stringResource(R.string.shell_device_colors),
+                        subtitle = stringResource(R.string.shell_device_colors_details),
                         checked = state.prefs.dynamicColor,
                         onCheckedChange = { v ->
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -136,34 +157,34 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsSectionCard(title = "Arrière-plan, Batterie & Nothing OS") {
+            SettingsSectionCard(title = stringResource(R.string.shell_background_settings)) {
                 SettingSwitchRow(
-                    title = "Service persistant en arrière-plan",
-                    subtitle = "Survit à la fermeture dans Récents et reste réveillé sous Doze.",
+                    title = stringResource(R.string.shell_persistent_service),
+                    subtitle = stringResource(R.string.shell_persistent_service_details),
                     checked = state.prefs.backgroundServiceEnabled,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(backgroundServiceEnabled = v) } }
                 )
                 SettingSwitchRow(
-                    title = "Mode Éco batterie (recommandé)",
-                    subtitle = "Espace les cycles (120s+) et coupe les mini-jeux en veille.",
+                    title = stringResource(R.string.shell_battery_preset),
+                    subtitle = stringResource(R.string.shell_battery_preset_details),
                     checked = state.prefs.batteryEcoMode,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(batteryEcoMode = v) } }
                 )
                 SettingSwitchRow(
-                    title = "Maintien processeur étendu",
-                    subtitle = "Allonge les fenêtres WakeLock (inactif en mode Éco).",
+                    title = stringResource(R.string.shell_wake_lock),
+                    subtitle = stringResource(R.string.shell_wake_lock_details),
                     checked = state.prefs.keepWakeLock,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(keepWakeLock = v) } }
                 )
                 SettingSwitchRow(
-                    title = "Notifications locales drops rares",
-                    subtitle = "Alerte uniquement pour les drops auto Mythiques & Légendaires (sans spoil manuel).",
+                    title = stringResource(R.string.shell_drop_alerts),
+                    subtitle = stringResource(R.string.shell_drop_alerts_details),
                     checked = state.prefs.localDropAlerts,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(localDropAlerts = v) } }
                 )
                 SettingSwitchRow(
-                    title = "Notifications de ventes & achats",
-                    subtitle = "Alerte à chaque vente, achat ou échange (désactivé par défaut).",
+                    title = stringResource(R.string.shell_market_alerts),
+                    subtitle = stringResource(R.string.shell_market_alerts_details),
                     checked = state.prefs.localMarketAlerts,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(localMarketAlerts = v) } }
                 )
@@ -175,24 +196,24 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     DiagnosticChip(
-                        label = if (state.ignoringBatteryOptimizations) "Batterie : Sans restriction" else "Batterie : Optimisée",
+                        label = if (state.ignoringBatteryOptimizations) stringResource(R.string.shell_battery_unrestricted) else stringResource(R.string.shell_battery_optimized),
                         ok = state.ignoringBatteryOptimizations,
                         onClick = onRequestBatteryExemption
                     )
                     DiagnosticChip(
-                        label = if (state.hasNotificationPermission) "Notifs : OK" else "Notifs : Bloquées",
+                        label = if (state.hasNotificationPermission) stringResource(R.string.shell_notifications_granted) else stringResource(R.string.shell_notifications_blocked),
                         ok = state.hasNotificationPermission,
                         onClick = onOpenAppSettings
                     )
                     DiagnosticChip(
-                        label = if (state.serviceRunning) "Service : Actif" else "Service : Arrêté",
+                        label = if (state.serviceRunning) stringResource(R.string.shell_service_active) else stringResource(R.string.shell_service_stopped),
                         ok = state.serviceRunning,
                         onClick = onOpenAppSettings
                     )
                 }
 
                 Text(
-                    text = "Astuce Nothing OS / Android 15 : dans Infos appli → Batterie, vérifie « Sans restriction » et décoche « Mettre en pause si inutilisée ».",
+                    text = stringResource(R.string.shell_battery_tip),
                     color = cs.onSurfaceVariant,
                     fontSize = 11.5.sp,
                     lineHeight = 15.5.sp
@@ -209,7 +230,7 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = if (state.ignoringBatteryOptimizations) "Batterie OK" else "Désactiver éco",
+                            text = if (state.ignoringBatteryOptimizations) stringResource(R.string.shell_battery_ok) else stringResource(R.string.shell_disable_eco),
                             color = if (state.ignoringBatteryOptimizations) ObsidianColors.Emerald else ObsidianColors.Warning,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -221,23 +242,23 @@ fun SettingsScreen(
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Infos appli (OS)", color = cs.onSurface, fontSize = 12.sp)
+                        Text(stringResource(R.string.shell_app_info), color = cs.onSurface, fontSize = 12.sp)
                     }
                 }
             }
         }
 
         item {
-            SettingsSectionCard(title = "Partage Discord #drop") {
+            SettingsSectionCard(title = stringResource(R.string.shell_discord_share)) {
                 SettingSwitchRow(
-                    title = "Activer les annonces Discord",
-                    subtitle = "Publie uniquement les drops automatisés configurés (jamais de spoil manuel).",
+                    title = stringResource(R.string.shell_discord_enable),
+                    subtitle = stringResource(R.string.shell_discord_drops),
                     checked = discordDraft.enabled,
                     onCheckedChange = { v -> discordDraft = discordDraft.copy(enabled = v) }
                 )
 
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    listOf("webhook" to "Webhook perso", "relay" to "Relais #drop").forEachIndexed { idx, (modeKey, label) ->
+                    listOf("webhook" to stringResource(R.string.shell_discord_webhook), "relay" to stringResource(R.string.shell_discord_relay)).forEachIndexed { idx, (modeKey, label) ->
                         SegmentedButton(
                             selected = discordDraft.mode == modeKey,
                             onClick = { discordDraft = discordDraft.copy(mode = modeKey) },
@@ -260,7 +281,7 @@ fun SettingsScreen(
                         discordDraft = if (discordDraft.mode == "relay") discordDraft.copy(relayUrl = txt)
                         else discordDraft.copy(webhookUrl = txt)
                     },
-                    label = { Text(if (discordDraft.mode == "relay") "URL du relais communautaire" else "URL du Webhook Discord", fontSize = 12.sp) },
+                    label = { Text(if (discordDraft.mode == "relay") stringResource(R.string.shell_discord_relay_url) else stringResource(R.string.shell_discord_webhook_url), fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -269,14 +290,14 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = discordDraft.relayMemberKey,
                         onValueChange = { discordDraft = discordDraft.copy(relayMemberKey = it) },
-                        label = { Text("Clé membre du relais (optionnelle)", fontSize = 12.sp) },
+                        label = { Text(stringResource(R.string.shell_discord_member_key), fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("M" to "Mythique", "L" to "Légend.", "E" to "Épique", "R" to "Rare").forEach { (code, lbl) ->
+                    listOf("M" to stringResource(R.string.shell_rarity_mythic), "L" to stringResource(R.string.shell_rarity_legendary), "E" to stringResource(R.string.shell_rarity_epic), "R" to stringResource(R.string.shell_rarity_rare)).forEach { (code, lbl) ->
                         val active = discordDraft.rarities.contains(code)
                         FilterChip(
                             selected = active,
@@ -296,14 +317,14 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = discordDraft.displayName,
                     onValueChange = { discordDraft = discordDraft.copy(displayName = it) },
-                    label = { Text("Pseudo affiché (optionnel)", fontSize = 12.sp) },
+                    label = { Text(stringResource(R.string.shell_discord_display_name), fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 SettingSwitchRow(
-                    title = "Uniquement les nouvelles cartes",
-                    subtitle = "Ignore les doublons déjà possédés.",
+                    title = stringResource(R.string.shell_discord_only_new),
+                    subtitle = stringResource(R.string.shell_discord_only_new_details),
                     checked = discordDraft.onlyNewCards,
                     onCheckedChange = { discordDraft = discordDraft.copy(onlyNewCards = it) }
                 )
@@ -312,11 +333,11 @@ fun SettingsScreen(
                     ExpressiveButton(
                         onClick = {
                             onSaveDiscord(discordDraft)
-                            discordFeedback = Pair(true, "Configuration Discord enregistrée.")
+                            discordFeedback = Pair(true, context.getString(R.string.shell_discord_saved))
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Enregistrer", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(stringResource(R.string.shell_save), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                     OutlinedButton(
                         onClick = {
@@ -326,7 +347,7 @@ fun SettingsScreen(
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Tester Discord", color = cs.onSurface, fontSize = 13.sp)
+                        Text(stringResource(R.string.shell_discord_test), color = cs.onSurface, fontSize = 13.sp)
                     }
                 }
 

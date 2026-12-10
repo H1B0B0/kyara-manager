@@ -16,6 +16,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.ProfileStore
+import com.kyaramanager.mobile.core.AppLanguage
 import java.io.ByteArrayInputStream
 
 object CockpitWebViewHelper {
@@ -116,7 +117,9 @@ object CockpitWebViewHelper {
 
         // Register before loadUrl so early React chrome.storage calls receive callbacks cleanly.
         onRegister(wv)
-        wv.loadUrl("${ChromeShimScript.EXT_BASE_URL}sidepanel/index.html")
+        val locale = AppLanguage.localizedContext(context).resources.configuration.locales[0]?.language
+        val language = if (locale == "en" || locale == "es") locale else "fr"
+        wv.loadUrl("${ChromeShimScript.EXT_BASE_URL}sidepanel/index.html?uiLang=$language")
         return wv
     }
 

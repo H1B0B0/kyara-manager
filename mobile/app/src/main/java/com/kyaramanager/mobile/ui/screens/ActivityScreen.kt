@@ -1,5 +1,9 @@
 package com.kyaramanager.mobile.ui.screens
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -66,7 +70,7 @@ import com.kyaramanager.mobile.ui.components.FloatingCardPreviewOverlay
 import com.kyaramanager.mobile.ui.components.KyaraFullBleedCard
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.ui.theme.rarityAccentColor
-import java.text.SimpleDateFormat
+import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -110,14 +114,14 @@ fun ActivityScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             // Open-canvas header directly over Aurora (no heavy opaque top banner!)
             val headerTitle = when (sectionIndex) {
-                1 -> "Échanges"
-                0 -> "Trophées"
-                else -> "Journal"
+                1 -> stringResource(R.string.screen_trades)
+                0 -> stringResource(R.string.screen_trophies)
+                else -> stringResource(R.string.screen_journal)
             }
             val headerBadge = when (sectionIndex) {
-                1 -> "${state.autoTradeStatus.cardsTransferredTotal} transférées"
-                0 -> "${state.pulls.size} rares"
-                else -> "${state.journal.size} logs"
+                1 -> stringResource(R.string.screen_activity_cards_transferred, state.autoTradeStatus.cardsTransferredTotal)
+                0 -> pluralStringResource(R.plurals.screen_activity_rare_cards, state.pulls.size, state.pulls.size)
+                else -> pluralStringResource(R.plurals.screen_activity_log_count, state.journal.size, state.journal.size)
             }
             Column(
                 modifier = Modifier
@@ -153,9 +157,9 @@ fun ActivityScreen(
 
                 ExpressiveMorphingSegmentedRow(
                     items = listOf(
-                        1 to "Échanges",
-                        0 to "Trophées",
-                        2 to "Journal"
+                        1 to stringResource(R.string.screen_trades),
+                        0 to stringResource(R.string.screen_trophies),
+                        2 to stringResource(R.string.screen_journal)
                     ),
                     selected = sectionIndex,
                     onSelect = { idx ->
@@ -197,7 +201,7 @@ fun ActivityScreen(
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("ALL" to "Toutes", "M" to "Mythiques", "L" to "Légendaires", "E" to "Épiques").forEach { (code, label) ->
+                    listOf("ALL" to stringResource(R.string.screen_all_rarities), "M" to stringResource(R.string.screen_rarity_mythics), "L" to stringResource(R.string.screen_rarity_legendaries), "E" to stringResource(R.string.screen_rarity_epics)).forEach { (code, label) ->
                         FilterChip(
                             selected = rarityFilter == code,
                             onClick = { rarityFilter = code },
@@ -211,7 +215,7 @@ fun ActivityScreen(
                 }
 
                 if (filteredPulls.isEmpty()) {
-                    EmptyActivityMessage("Aucun drop enregistré pour le moment. Les cartes Mythiques et Légendaires apparaîtront ici automatiquement.")
+                    EmptyActivityMessage(stringResource(R.string.screen_no_rare_drops_yet))
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
@@ -242,10 +246,10 @@ fun ActivityScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            "ALL" to "Tout",
-                            "DROPS" to "Drops & Avent",
-                            "MARKET" to "Marché",
-                            "ALERTS" to "Alertes"
+                            "ALL" to stringResource(R.string.screen_all_activity),
+                            "DROPS" to stringResource(R.string.screen_journal_drops_advent),
+                            "MARKET" to stringResource(R.string.screen_market),
+                            "ALERTS" to stringResource(R.string.screen_alerts)
                         ).forEach { (code, label) ->
                             FilterChip(
                                 selected = journalFilter == code,
@@ -270,7 +274,7 @@ fun ActivityScreen(
                             FilterChip(
                                 selected = journalAccountId == "ALL",
                                 onClick = { journalAccountId = "ALL" },
-                                label = { Text("Tous", fontSize = 11.sp) }
+                                label = { Text(stringResource(R.string.screen_all_accounts_short), fontSize = 11.sp) }
                             )
                             state.snapshots.forEach { snap ->
                                 FilterChip(
@@ -284,11 +288,12 @@ fun ActivityScreen(
 
                     if (filteredJournal.isEmpty()) {
                         EmptyActivityMessage(
-                            if (state.journal.isEmpty()) "Aucune action enregistrée dans le journal pour l'instant."
-                            else "Aucun événement pour ce filtre."
+                            if (state.journal.isEmpty()) stringResource(R.string.screen_no_journal_events)
+                            else stringResource(R.string.screen_no_journal_events_for_filter)
                         )
                     } else {
-                        val fmt = remember { SimpleDateFormat("HH:mm", Locale.FRANCE) }
+                        val locale = LocalConfiguration.current.locales[0]
+                        val fmt = remember(locale) { DateFormat.getTimeInstance(DateFormat.SHORT, locale) }
                         LazyColumn(
                             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 124.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -393,16 +398,17 @@ private fun matchesJournalKeywords(entry: JournalEntry, vararg needles: String):
     return needles.any { hay.contains(it) }
 }
 
+@Composable
 private fun classifyJournalVisual(entry: JournalEntry): Pair<androidx.compose.ui.graphics.Color, String> =
     when {
         matchesJournalKeywords(entry, "erreur", "429", "bloqué", "choix", "error", "warn", "expir") ->
-            ObsidianColors.Warning to "Alerte"
+            ObsidianColors.Warning to stringResource(R.string.screen_journal_badge_alert)
         matchesJournalKeywords(entry, "avent", "noël", "cadeau") ->
-            ObsidianColors.Emerald to "Avent"
+            ObsidianColors.Emerald to stringResource(R.string.screen_journal_badge_advent)
         matchesJournalKeywords(entry, "drop", "mythique", "légendaire") ->
-            ObsidianColors.Gold to "Drop"
+            ObsidianColors.Gold to stringResource(R.string.screen_journal_badge_drop)
         matchesJournalKeywords(entry, "vente", "vendu", "achat", "marché", "recycl") ->
-            ObsidianColors.Rare to "Marché"
+            ObsidianColors.Rare to stringResource(R.string.screen_market)
         else ->
-            ObsidianColors.Vermilion to "Pilote"
+            ObsidianColors.Vermilion to stringResource(R.string.screen_journal_badge_pilot)
     }

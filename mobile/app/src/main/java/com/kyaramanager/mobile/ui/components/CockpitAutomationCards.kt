@@ -1,5 +1,8 @@
 package com.kyaramanager.mobile.ui.components
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,30 +52,31 @@ fun CockpitExpressActionsCard(
     onRunCommand: (commandType: String, label: String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    CockpitCard(title = "Actions Express") {
+    val context = LocalContext.current
+    CockpitCard(title = stringResource(R.string.screen_quick_actions)) {
         ExpressiveConnectedButtonRow(
             items = listOf(
-                ExpressiveConnectedItem("Cycle complet", Icons.Rounded.PlayArrow, enabled = busyAction == null) {
-                    onRunCommand("km:cmd:run-cycle", "Cycle complet")
+                ExpressiveConnectedItem(stringResource(R.string.screen_full_cycle), Icons.Rounded.PlayArrow, enabled = busyAction == null) {
+                    onRunCommand("km:cmd:run-cycle", context.getString(R.string.screen_full_cycle))
                 },
-                ExpressiveConnectedItem("Booster", Icons.Rounded.AutoAwesome, enabled = busyAction == null) {
-                    onRunCommand("km:cmd:open-recommended", "Ouverture booster")
+                ExpressiveConnectedItem(stringResource(R.string.screen_booster), Icons.Rounded.AutoAwesome, enabled = busyAction == null) {
+                    onRunCommand("km:cmd:open-recommended", context.getString(R.string.screen_open_booster))
                 }
             )
         )
         ExpressiveConnectedButtonRow(
             items = listOf(
-                ExpressiveConnectedItem("Vendre", Icons.Rounded.Sell, enabled = busyAction == null) {
-                    onRunCommand("km:cmd:sell-now", "Vente marché")
+                ExpressiveConnectedItem(stringResource(R.string.screen_sell), Icons.Rounded.Sell, enabled = busyAction == null) {
+                    onRunCommand("km:cmd:sell-now", context.getString(R.string.screen_market_sale))
                 },
-                ExpressiveConnectedItem("Recycler", Icons.Rounded.Recycling, enabled = busyAction == null) {
-                    onRunCommand("km:cmd:recycle-now", "Recyclage")
+                ExpressiveConnectedItem(stringResource(R.string.screen_recycle), Icons.Rounded.Recycling, enabled = busyAction == null) {
+                    onRunCommand("km:cmd:recycle-now", context.getString(R.string.screen_recycling))
                 }
             )
         )
         if (busyAction != null) {
             ExpressiveWavyLoadingBar(color = cs.primary, modifier = Modifier.fillMaxWidth())
-            Text("$busyAction en cours...", color = cs.onSurfaceVariant, fontSize = 11.5.sp)
+            Text(stringResource(R.string.screen_action_in_progress, busyAction), color = cs.onSurfaceVariant, fontSize = 11.5.sp)
         }
         feedback?.let { (ok, msg) ->
             Text(
@@ -92,20 +96,23 @@ fun CockpitPilotCadenceCard(settings: JSONObject, onPatch: (JSONObject) -> Unit)
     val dryRun = settings.optBoolean("dryRun", false)
     val safeMode = settings.optBoolean("multiAccountSafeMode", false)
 
-    CockpitCard(title = "Pilote & Cadence") {
-        CockpitSwitchRow("Activer le pilote auto", "Exécute le cycle automatique selon ta configuration.", masterOn) {
+    CockpitCard(title = stringResource(R.string.screen_pilot_and_timing)) {
+        CockpitSwitchRow(stringResource(R.string.screen_enable_pilot), stringResource(R.string.screen_enable_pilot_hint), masterOn) {
             onPatch(JSONObject().put("masterEnabled", it))
         }
-        CockpitSubLabel("Intervalle entre cycles")
+        CockpitSubLabel(stringResource(R.string.screen_cycle_interval))
         ExpressiveMorphingSegmentedRow(
-            items = listOf(45 to "45s", 60 to "60s", 90 to "90s", 120 to "120s"),
+            items = listOf(45 to stringResource(R.string.screen_seconds_short, 45),
+                60 to stringResource(R.string.screen_seconds_short, 60),
+                90 to stringResource(R.string.screen_seconds_short, 90),
+                120 to stringResource(R.string.screen_seconds_short, 120)),
             selected = loopSec,
             onSelect = { sec -> onPatch(JSONObject().put("loopIntervalSec", sec)) }
         )
-        CockpitSwitchRow("Mode simulation (Dry Run)", "Teste la logique sans envoyer d'actions d'écriture.", dryRun) {
+        CockpitSwitchRow(stringResource(R.string.screen_dry_run), stringResource(R.string.screen_dry_run_hint), dryRun) {
             onPatch(JSONObject().put("dryRun", it))
         }
-        CockpitSwitchRow("Mode multi-comptes prudent", "Espace davantage les requêtes pour éviter les 429.", safeMode) {
+        CockpitSwitchRow(stringResource(R.string.screen_safe_multi_account), stringResource(R.string.screen_safe_multi_account_hint), safeMode) {
             onPatch(JSONObject().put("multiAccountSafeMode", it))
         }
     }
@@ -123,32 +130,32 @@ fun CockpitBoostersCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
     val reserve = settings.optInt("autoBoosterReserveFree", 0).coerceIn(0, 10)
     val minBatch = settings.optInt("autoOpenMinBatch", 1).coerceIn(1, 10)
 
-    CockpitCard(title = "Boosters automatiques") {
-        CockpitSwitchRow("Ouverture automatique", "Ouvre les boosters gratuits en live ou API arrière-plan.", autoBooster) {
+    CockpitCard(title = stringResource(R.string.screen_automatic_boosters)) {
+        CockpitSwitchRow(stringResource(R.string.screen_automatic_opening), stringResource(R.string.screen_automatic_opening_hint), autoBooster) {
             onPatch(JSONObject().put("autoBoosterEnabled", it).put("autoOpenEnabled", it))
         }
-        CockpitSwitchRow("Pack du Jour", "Récupère en priorité le booster quotidien gratuit.", dailyPack) {
+        CockpitSwitchRow(stringResource(R.string.screen_daily_pack), stringResource(R.string.screen_daily_pack_hint), dailyPack) {
             onPatch(JSONObject().put("autoOpenDailyPack", it))
         }
-        CockpitSubLabel("Stratégie de choix du booster")
+        CockpitSubLabel(stringResource(R.string.screen_booster_strategy))
         ExpressiveMorphingSegmentedRow(
-            items = listOf("new" to "Nouvelles cartes", "ev" to "Valeur (EV)"),
+            items = listOf("new" to stringResource(R.string.screen_new_cards), "ev" to stringResource(R.string.screen_expected_value)),
             selected = strategy,
             onSelect = { key -> onPatch(JSONObject().put("autoBoosterStrategy", key)) }
         )
-        CockpitSwitchRow("Sniper Golden (10e booster)", "Cible le meilleur pack pour le tirage doré.", goldenSniper) {
+        CockpitSwitchRow(stringResource(R.string.screen_golden_sniper), stringResource(R.string.screen_golden_sniper_hint), goldenSniper) {
             onPatch(JSONObject().put("autoOpenGoldenSniper", it))
         }
-        CockpitSwitchRow("Sniper Pity Mythique (250)", "Cible le meilleur pack à l'approche de la pitié.", pitySniper) {
+        CockpitSwitchRow(stringResource(R.string.screen_pity_sniper), stringResource(R.string.screen_pity_sniper_hint), pitySniper) {
             onPatch(JSONObject().put("autoOpenPitySniper", it))
         }
-        CockpitSwitchRow("Utiliser les boosters bonus", "Consomme aussi les grants/boosters bonus stockés.", useBonus) {
+        CockpitSwitchRow(stringResource(R.string.screen_use_bonus_boosters), stringResource(R.string.screen_use_bonus_boosters_hint), useBonus) {
             onPatch(JSONObject().put("autoOpenUseBonusPacks", it))
         }
-        CockpitStepperRow("Réserve boosters gratuits", reserve, 0, 10) {
+        CockpitStepperRow(stringResource(R.string.screen_free_boosters_reserve), reserve, 0, 10) {
             onPatch(JSONObject().put("autoBoosterReserveFree", it))
         }
-        CockpitStepperRow("Lot minimum à ouvrir", minBatch, 1, 10) {
+        CockpitStepperRow(stringResource(R.string.screen_minimum_opening_batch), minBatch, 1, 10) {
             onPatch(JSONObject().put("autoOpenMinBatch", it))
         }
     }
@@ -161,17 +168,17 @@ fun CockpitMissionsAndGamesCard(settings: JSONObject, onPatch: (JSONObject) -> U
     val games = settings.optBoolean("autoGamesEnabled", true)
     val dedicated = settings.optBoolean("autoGamesDedicatedTab", true)
 
-    CockpitCard(title = "Missions, Avent & Salle de Jeux") {
-        CockpitSwitchRow("Réclamer les missions", "Encaisse automatiquement les quêtes terminées.", claim) {
+    CockpitCard(title = stringResource(R.string.screen_missions_advent_games)) {
+        CockpitSwitchRow(stringResource(R.string.screen_claim_missions), stringResource(R.string.screen_claim_missions_hint), claim) {
             onPatch(JSONObject().put("autoClaimMissionsEnabled", it).put("autoClaimMissions", it))
         }
-        CockpitSwitchRow("Calendrier de l'Avent (Noël)", "Ouvre automatiquement la case du jour (tickets, boosters dorés, etc.).", advent) {
+        CockpitSwitchRow(stringResource(R.string.screen_advent_calendar), stringResource(R.string.screen_advent_calendar_hint), advent) {
             onPatch(JSONObject().put("autoClaimAdventEnabled", it))
         }
-        CockpitSwitchRow("Farm Salle de Jeux auto", "Joue les manches solo & Main du Jour en boucle.", games) {
+        CockpitSwitchRow(stringResource(R.string.screen_auto_game_room), stringResource(R.string.screen_auto_game_room_hint), games) {
             onPatch(JSONObject().put("autoGamesEnabled", it))
         }
-        CockpitSwitchRow("Vue dédiée Mini-Jeux", "Isole les mini-jeux dans une WebView dédiée muette.", dedicated) {
+        CockpitSwitchRow(stringResource(R.string.screen_dedicated_mini_games), stringResource(R.string.screen_dedicated_mini_games_hint), dedicated) {
             onPatch(JSONObject().put("autoGamesDedicatedTab", it))
         }
     }
@@ -186,11 +193,11 @@ fun CockpitRecycleCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
     val keepCopies = settings.optInt("autoRecycleKeepCopies", 1).coerceIn(1, 5)
     val maxNetMap = settings.optJSONObject("autoRecycleMaxNetByRarity") ?: JSONObject()
 
-    CockpitCard(title = "Auto-Recyclage intelligent") {
-        CockpitSwitchRow("Recycler les doublons faibles", "Transforme en Chakra les doubles peu rentables au marché.", enabled) {
+    CockpitCard(title = stringResource(R.string.screen_smart_auto_recycle)) {
+        CockpitSwitchRow(stringResource(R.string.screen_recycle_weak_duplicates), stringResource(R.string.screen_recycle_weak_duplicates_hint), enabled) {
             onPatch(JSONObject().put("autoRecycleEnabled", it))
         }
-        CockpitSubLabel("Raretés éligibles")
+        CockpitSubLabel(stringResource(R.string.screen_eligible_rarities))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("C", "U", "R", "E").forEach { r ->
                 val active = r in selectedRarities
@@ -208,12 +215,12 @@ fun CockpitRecycleCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                 )
             }
         }
-        CockpitStepperRow("Exemplaires à conserver", keepCopies, 1, 5) {
+        CockpitStepperRow(stringResource(R.string.screen_copies_to_keep), keepCopies, 1, 5) {
             onPatch(JSONObject().put("autoRecycleKeepCopies", it))
         }
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-        CockpitSubLabel("Seuil gain net max par rareté (Issue #8)")
-        listOf("C" to "Commune (C)", "U" to "Peu comm. (U)", "R" to "Rare (R)", "E" to "Épique (E)").forEach { (code, label) ->
+        CockpitSubLabel(stringResource(R.string.screen_max_net_gain_per_rarity))
+        listOf("C" to stringResource(R.string.screen_common_short), "U" to stringResource(R.string.screen_uncommon_short), "R" to stringResource(R.string.screen_rare_short), "E" to stringResource(R.string.screen_epic_short)).forEach { (code, label) ->
             val curVal = maxNetMap.optInt(code, 0)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -229,7 +236,7 @@ fun CockpitRecycleCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                         },
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text(if (curVal <= 0) "Auto" else "Reset", fontSize = 11.sp, color = if (curVal <= 0) cs.primary else cs.onSurfaceVariant)
+                        Text(if (curVal <= 0) stringResource(R.string.screen_mode_auto) else stringResource(R.string.screen_reset), fontSize = 11.sp, color = if (curVal <= 0) cs.primary else cs.onSurfaceVariant)
                     }
                     StepMiniButton(Icons.Rounded.Remove, enabled = curVal > 0) {
                         val nextVal = (curVal - 1).coerceAtLeast(0)
@@ -238,7 +245,7 @@ fun CockpitRecycleCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                         onPatch(JSONObject().put("autoRecycleMaxNetByRarity", nextMap))
                     }
                     Text(
-                        text = if (curVal > 0) "$curVal ◆" else "Auto",
+                        text = if (curVal > 0) "$curVal ◆" else stringResource(R.string.screen_mode_auto),
                         color = ObsidianColors.Gold,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
@@ -266,13 +273,13 @@ fun CockpitSellCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
     val turbo = settings.optBoolean("autoSellTurboLiquidity", true)
     val crashProt = settings.optBoolean("autoSellCrashProtection", true)
 
-    CockpitCard(title = "Auto-Vente marché") {
-        CockpitSwitchRow("Mise en vente automatique", "Liste les doublons rentables au prix optimal.", enabled) {
+    CockpitCard(title = stringResource(R.string.screen_market_auto_sale)) {
+        CockpitSwitchRow(stringResource(R.string.screen_auto_listings), stringResource(R.string.screen_auto_listings_hint), enabled) {
             onPatch(JSONObject().put("autoSellEnabled", it))
         }
-        CockpitSubLabel("Profil tarifaire")
+        CockpitSubLabel(stringResource(R.string.screen_pricing_profile))
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            listOf("adaptive" to "Adapt.", "fast" to "Rapide", "normal" to "Normal", "patient" to "Patient")
+            listOf("adaptive" to stringResource(R.string.screen_pricing_adaptive), "fast" to stringResource(R.string.screen_pricing_fast), "normal" to stringResource(R.string.screen_pricing_normal), "patient" to stringResource(R.string.screen_pricing_patient))
                 .forEachIndexed { idx, (key, lbl) ->
                     SegmentedButton(
                         selected = sellMode == key,
@@ -283,7 +290,7 @@ fun CockpitSellCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                     }
                 }
         }
-        CockpitSubLabel("Raretés en vente")
+        CockpitSubLabel(stringResource(R.string.screen_rarities_for_sale))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("C", "U", "R", "E", "L", "M").forEach { r ->
                 val active = r in rarities
@@ -306,10 +313,10 @@ fun CockpitSellCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                 )
             }
         }
-        CockpitStepperRow("Plafond d'annonces actives", maxListings, 1, 10) {
+        CockpitStepperRow(stringResource(R.string.screen_active_listing_limit), maxListings, 1, 10) {
             onPatch(JSONObject().put("autoSellMaxListings", it))
         }
-        CockpitSubLabel("Durée des annonces")
+        CockpitSubLabel(stringResource(R.string.screen_listing_duration))
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             val durations = listOf(12, 24, 48)
             durations.forEachIndexed { idx, hrs ->
@@ -318,14 +325,14 @@ fun CockpitSellCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                     onClick = { onPatch(JSONObject().put("autoSellDurationHours", hrs)) },
                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = durations.size)
                 ) {
-                    Text("${hrs}h", fontSize = 12.sp)
+                    Text(stringResource(R.string.screen_hours_short, hrs), fontSize = 12.sp)
                 }
             }
         }
-        CockpitSwitchRow("Liquidité Turbo", "Favorise la rotation rapide sous faible profit net.", turbo) {
+        CockpitSwitchRow(stringResource(R.string.screen_turbo_liquidity), stringResource(R.string.screen_turbo_liquidity_hint), turbo) {
             onPatch(JSONObject().put("autoSellTurboLiquidity", it))
         }
-        CockpitSwitchRow("Protection anti-krach", "Bloque la vente si le cours actuel s'effondre.", crashProt) {
+        CockpitSwitchRow(stringResource(R.string.screen_crash_protection), stringResource(R.string.screen_crash_protection_hint), crashProt) {
             onPatch(JSONObject().put("autoSellCrashProtection", it))
         }
     }
@@ -339,20 +346,20 @@ fun CockpitBuyAndWishlistCard(settings: JSONObject, onPatch: (JSONObject) -> Uni
     val renaissanceFocus = settings.optBoolean("renaissanceFocusEnabled", false)
     val reserve = settings.optInt("autoMarketReserveChakra", settings.optInt("autoBuyMinChakraReserve", 200)).coerceIn(0, 5000)
 
-    CockpitCard(title = "Auto-Achat & Renaissance") {
-        CockpitSwitchRow("Auto-achat Wishlist", "Achète tes cartes surveillées dans leur budget.", wishlistAuto) {
+    CockpitCard(title = stringResource(R.string.screen_auto_buy_renaissance)) {
+        CockpitSwitchRow(stringResource(R.string.screen_wishlist_auto_buy), stringResource(R.string.screen_wishlist_auto_buy_hint), wishlistAuto) {
             onPatch(JSONObject().put("wishlistAutoBuyEnabled", it))
         }
-        CockpitSwitchRow("Flip marché auto", "Achète les bonnes affaires rentables à la revente.", flipAuto) {
+        CockpitSwitchRow(stringResource(R.string.screen_auto_market_flip), stringResource(R.string.screen_auto_market_flip_hint), flipAuto) {
             onPatch(JSONObject().put("autoMarketEnabled", it).put("autoBuyFlipEnabled", it))
         }
-        CockpitSwitchRow("Complétion cartes manquantes", "Complète ta collection à petit budget.", missingAuto) {
+        CockpitSwitchRow(stringResource(R.string.screen_complete_missing_cards), stringResource(R.string.screen_complete_missing_cards_hint), missingAuto) {
             onPatch(JSONObject().put("autoBuyMissingEnabled", it))
         }
-        CockpitSwitchRow("Priorité Renaissance", "Oriente les boosters et cibles vers la Renaissance.", renaissanceFocus) {
+        CockpitSwitchRow(stringResource(R.string.screen_renaissance_priority), stringResource(R.string.screen_renaissance_priority_hint), renaissanceFocus) {
             onPatch(JSONObject().put("renaissanceFocusEnabled", it))
         }
-        CockpitStepperRow("Réserve minimale Chakra", reserve, 0, 5000, step = 50, suffix = " ◆") {
+        CockpitStepperRow(stringResource(R.string.screen_minimum_chakra_reserve), reserve, 0, 5000, step = 50, suffix = " ◆") {
             onPatch(JSONObject().put("autoMarketReserveChakra", it).put("autoBuyMinChakraReserve", it))
         }
     }

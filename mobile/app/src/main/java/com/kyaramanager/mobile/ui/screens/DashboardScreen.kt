@@ -1,5 +1,9 @@
 package com.kyaramanager.mobile.ui.screens
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -105,9 +109,9 @@ import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.ui.theme.rarityAccentColor
 import com.kyaramanager.mobile.ui.theme.rarityLabel
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
+import java.text.DateFormat
+import java.text.NumberFormat
 import java.util.Date
-import java.util.Locale
 
 private val BentoRadius = 28.dp
 
@@ -413,7 +417,7 @@ private fun OpenTopBar(
                             .background(if (isLive || activePilots > 0) ObsidianColors.Emerald else cs.outline)
                     )
                     Text(
-                        text = if (isLive) "Natif · $activePilots/$totalAccounts" else "Pilotes · $activePilots/$totalAccounts",
+                        text = if (isLive) stringResource(R.string.screen_dashboard_native_activity, activePilots, totalAccounts) else stringResource(R.string.screen_dashboard_pilots_activity, activePilots, totalAccounts),
                         color = pillText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -445,7 +449,7 @@ private fun OpenTopBar(
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Synchroniser",
+                        contentDescription = stringResource(R.string.screen_sync),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -467,23 +471,25 @@ private fun OpenChakraHero(
         animationSpec = tween(durationMillis = 480),
         label = "openChakraCounter"
     )
-    val formattedChakra = remember(animatedChakra) { formatNumberWithSpaces(animatedChakra) }
-    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.FRANCE) }
-    val cycleTime = remember(lastCycleAt) {
+    val locale = LocalConfiguration.current.locales[0]
+    val integerFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val formattedChakra = remember(animatedChakra, integerFormat) { integerFormat.format(animatedChakra) }
+    val timeFmt = remember(locale) { DateFormat.getTimeInstance(DateFormat.SHORT, locale) }
+    val cycleTime = remember(lastCycleAt, timeFmt) {
         if (lastCycleAt > 0L) timeFmt.format(Date(lastCycleAt)) else null
     }
     val statusText = when {
-        activeSnap == null -> "Aucun compte configuré"
-        activeSnap.stats.isGuest && !isAllScope -> "${activeSnap.account.name} · Connecte Discord pour le pilote"
-        activeSnap.needsLogin && !isAllScope -> "${activeSnap.account.name} · Connexion requise"
-        isAllScope -> "Solde cumulé synchronisé"
-        else -> "${activeSnap.account.name} · Session active"
+        activeSnap == null -> stringResource(R.string.screen_no_accounts_configured)
+        activeSnap.stats.isGuest && !isAllScope -> stringResource(R.string.screen_account_link_discord, activeSnap.account.name)
+        activeSnap.needsLogin && !isAllScope -> stringResource(R.string.screen_account_sign_in_required, activeSnap.account.name)
+        isAllScope -> stringResource(R.string.screen_balance_synced)
+        else -> stringResource(R.string.screen_account_session_active, activeSnap.account.name)
     }
     val chipText = when {
-        activeSnap?.stats?.isGuest == true && !isAllScope -> "Session invité"
-        activeSnap?.needsLogin == true && !isAllScope -> "Hors ligne"
-        cycleTime != null -> "Cycle $cycleTime"
-        else -> "Prêt"
+        activeSnap?.stats?.isGuest == true && !isAllScope -> stringResource(R.string.screen_guest_session)
+        activeSnap?.needsLogin == true && !isAllScope -> stringResource(R.string.screen_offline)
+        cycleTime != null -> stringResource(R.string.screen_last_cycle_time, cycleTime)
+        else -> stringResource(R.string.screen_ready)
     }
     val chipBg = if (activeSnap?.needsLogin == true && !isAllScope) ObsidianColors.WarningSoft else cs.tertiaryContainer.copy(alpha = 0.72f)
     val chipFg = if (activeSnap?.needsLogin == true && !isAllScope) ObsidianColors.Warning else cs.tertiary
@@ -509,7 +515,7 @@ private fun OpenChakraHero(
             )
             Icon(
                 imageVector = Icons.Rounded.Diamond,
-                contentDescription = "Chakra",
+                contentDescription = stringResource(R.string.screen_chakra),
                 tint = cs.secondary,
                 modifier = Modifier
                     .size(22.dp)
@@ -594,7 +600,7 @@ private fun AccountSwitcherPillRow(
                         }
                     }
                     Text(
-                        text = "Tous",
+                        text = stringResource(R.string.screen_all_accounts_short),
                         color = activeFg,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
@@ -675,7 +681,7 @@ private fun AccountSwitcherPillRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
-                    contentDescription = "Ajouter un compte",
+                    contentDescription = stringResource(R.string.screen_add_account),
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
@@ -701,9 +707,9 @@ private fun AsymmetricBentoGrid(
     val cs = MaterialTheme.colorScheme
     val boosterProgress = (boostersCount.toFloat() / boostersMax.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     val boosterChip = when {
-        bonusPacks > 0 -> "+$bonusPacks bonus"
-        boostersCount > 0 -> "Prêt"
-        else -> "Recharge"
+        bonusPacks > 0 -> stringResource(R.string.screen_bonus_pack_count, bonusPacks)
+        boostersCount > 0 -> stringResource(R.string.screen_ready)
+        else -> stringResource(R.string.screen_recharging)
     }
     val pityClamped = pity.coerceIn(0, 250)
     val pityTargetFraction = (pityClamped / 250f).coerceIn(0f, 1f)
@@ -776,7 +782,7 @@ private fun AsymmetricBentoGrid(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Boosters prêts",
+                        text = stringResource(R.string.screen_boosters_ready),
                         color = cs.onSurfaceVariant,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
@@ -818,7 +824,7 @@ private fun AsymmetricBentoGrid(
                 ) {
                     Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Ouvrir", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.screen_open), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -851,7 +857,7 @@ private fun AsymmetricBentoGrid(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Pitié Mythique",
+                            text = stringResource(R.string.screen_mythic_pity),
                             color = cs.onSurfaceVariant,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -877,7 +883,7 @@ private fun AsymmetricBentoGrid(
                             )
                         }
                         Text(
-                            text = "$pityRemaining restant(s)",
+                            text = pluralStringResource(R.plurals.screen_mythic_pity_remaining, pityRemaining, pityRemaining),
                             color = cs.secondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -938,7 +944,7 @@ private fun AsymmetricBentoGrid(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             AccountAvatar(
-                                name = firstSnap?.account?.name ?: "P",
+                                name = firstSnap?.account?.name ?: stringResource(R.string.screen_primary_account_initial),
                                 avatarUrl = firstSnap?.stats?.avatarUrl,
                                 size = 24.dp,
                                 containerColor = cs.primaryContainer,
@@ -951,7 +957,7 @@ private fun AsymmetricBentoGrid(
                                 modifier = Modifier.size(15.dp)
                             )
                             AccountAvatar(
-                                name = if (hasMultipleAccounts) secondSnap?.account?.name ?: "S" else "·",
+                                name = if (hasMultipleAccounts) secondSnap?.account?.name ?: stringResource(R.string.screen_secondary_account_initial) else "·",
                                 avatarUrl = if (hasMultipleAccounts) secondSnap?.stats?.avatarUrl else null,
                                 size = 24.dp,
                                 containerColor = if (hasMultipleAccounts) cs.tertiaryContainer else cs.surfaceContainerHighest,
@@ -960,7 +966,7 @@ private fun AsymmetricBentoGrid(
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Ouvrir Échanges",
+                            contentDescription = stringResource(R.string.screen_open_trades),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -968,13 +974,13 @@ private fun AsymmetricBentoGrid(
 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Échanges",
+                            text = stringResource(R.string.screen_trades),
                             color = cs.onSurface,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "$cardsTransferred transf. · $protectedDuplicates prot.",
+                            text = stringResource(R.string.screen_synergy_status_short, cardsTransferred, protectedDuplicates),
                             color = cs.onSurfaceVariant,
                             fontSize = 11.5.sp,
                             maxLines = 1,
@@ -1003,22 +1009,22 @@ private fun PiloteAutoCapsule(
     val cs = MaterialTheme.colorScheme
     val isEnabled = if (isAllScope) activePilots > 0 else snap.stats.masterEnabled
     val modeLabel = when (snap.account.mode) {
-        AccountMode.SILENT -> "Silencieux"
-        AccountMode.HYBRID -> "Hybride"
-        AccountMode.MANUAL -> "Manuel"
+        AccountMode.SILENT -> stringResource(R.string.screen_mode_silent)
+        AccountMode.HYBRID -> stringResource(R.string.screen_mode_hybrid)
+        AccountMode.MANUAL -> stringResource(R.string.screen_mode_manual)
     }
     val title = when {
-        snap.stats.isGuest && !isAllScope -> "Session invité (${snap.account.name})"
-        snap.needsLogin && !isAllScope -> "Connexion requise (${snap.account.name})"
-        isAllScope && isEnabled -> "Pilote actif ($activePilots/$totalAccounts)"
-        isEnabled -> "Pilote actif"
-        else -> "Pilote en pause"
+        snap.stats.isGuest && !isAllScope -> stringResource(R.string.screen_named_guest_session, snap.account.name)
+        snap.needsLogin && !isAllScope -> stringResource(R.string.screen_named_sign_in_required, snap.account.name)
+        isAllScope && isEnabled -> stringResource(R.string.screen_pilot_active_count, activePilots, totalAccounts)
+        isEnabled -> stringResource(R.string.screen_pilot_active)
+        else -> stringResource(R.string.screen_pilot_paused)
     }
     val subtitle = when {
-        snap.stats.isGuest && !isAllScope -> "Connecte un compte Discord dans Kyara Live"
-        snap.needsLogin && !isAllScope -> "Ouvre Kyara Live pour te connecter"
-        isAllScope -> "Synchronisation globale multi-comptes"
-        else -> "Mode $modeLabel · Toucher pour changer"
+        snap.stats.isGuest && !isAllScope -> stringResource(R.string.screen_connect_discord_live)
+        snap.needsLogin && !isAllScope -> stringResource(R.string.screen_sign_in_kyara_live)
+        isAllScope -> stringResource(R.string.screen_multi_account_sync)
+        else -> stringResource(R.string.screen_touch_for_mode, modeLabel)
     }
     val badgeBg = when {
         snap.needsLogin && !isAllScope -> ObsidianColors.WarningSoft
@@ -1100,7 +1106,7 @@ private fun PiloteAutoCapsule(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Supprimer le compte",
+                                contentDescription = stringResource(R.string.screen_delete_account),
                                 tint = cs.onSurfaceVariant.copy(alpha = 0.72f),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1127,7 +1133,7 @@ private fun PiloteAutoCapsule(
                 ) {
                     Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Cockpit", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.screen_cockpit), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 ExpressiveTonalButton(
                     onClick = onOpenKyara,
@@ -1163,7 +1169,7 @@ private fun CollectorTrophyStrip(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Derniers drops rares",
+                text = stringResource(R.string.screen_recent_rare_drops),
                 color = cs.onBackground,
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold
@@ -1176,7 +1182,7 @@ private fun CollectorTrophyStrip(
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = "Voir tout",
+                    text = stringResource(R.string.screen_view_all),
                     color = cs.primary,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold
@@ -1219,13 +1225,13 @@ private fun CollectorTrophyStrip(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Collection prête à briller",
+                            text = stringResource(R.string.screen_collection_ready),
                             color = cs.onSurface,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Les prochaines cartes Mythiques & Légendaires apparaîtront ici.",
+                            text = stringResource(R.string.screen_upcoming_rare_drops),
                             color = cs.onSurfaceVariant,
                             fontSize = 12.sp
                         )
@@ -1257,6 +1263,3 @@ private fun FoilTrophyCard(
         onClick = onClick
     )
 }
-
-private fun formatNumberWithSpaces(value: Int): String =
-    String.format(Locale.FRANCE, "%,d", value).replace('\u00A0', ' ').replace('\u202F', ' ')

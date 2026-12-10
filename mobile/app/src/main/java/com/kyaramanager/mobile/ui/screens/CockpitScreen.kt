@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.ui.screens
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.res.stringResource
 import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -91,14 +93,14 @@ fun CockpitScreen(
             ) {
                 Column {
                     Text(
-                        text = "Cockpit",
+                        text = stringResource(R.string.screen_cockpit),
                         color = cs.onBackground,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp
                     )
                     Text(
-                        text = activeSnap?.let { "Réglages natifs · ${it.account.name}" } ?: "Réglages natifs du pilote",
+                        text = activeSnap?.let { stringResource(R.string.screen_native_settings_for, it.account.name) } ?: stringResource(R.string.screen_native_pilot_settings),
                         color = cs.onSurfaceVariant,
                         fontSize = 12.sp
                     )
@@ -109,7 +111,7 @@ fun CockpitScreen(
                     shape = RoundedCornerShape(999.dp)
                 ) {
                     Text(
-                        text = if (isOnline) "Actif" else "En veille",
+                        text = if (isOnline) stringResource(R.string.screen_active) else stringResource(R.string.screen_standby),
                         color = if (isOnline) cs.tertiary else cs.onSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -178,9 +180,9 @@ fun CockpitScreen(
                 ExpressiveTonalButton(onClick = { showLegacyWebCockpit = false }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Retour au Cockpit natif", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.screen_back_to_native_cockpit), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Text("Outils Web", color = cs.onSurfaceVariant, fontSize = 11.5.sp)
+                Text(stringResource(R.string.screen_web_tools), color = cs.onSurfaceVariant, fontSize = 11.5.sp)
             }
             key(selectedId) {
                 val activeWebView = remember(selectedId) { mutableStateOf<WebView?>(null) }
@@ -258,7 +260,7 @@ fun CockpitScreen(
                     ) {
                         Icon(Icons.Rounded.Web, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Outils web avancés (Extension)", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.screen_advanced_web_tools), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

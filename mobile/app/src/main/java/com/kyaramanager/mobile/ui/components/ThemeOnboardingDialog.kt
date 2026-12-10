@@ -45,11 +45,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 
 /**
@@ -130,13 +132,13 @@ fun ThemeOnboardingDialog(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            text = "Choisis ton style Kyara",
+                            text = stringResource(R.string.shell_theme_choose),
                             color = cs.onSurface,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "Material You est désactivé par défaut. Tu pourras changer d'avis dans Réglages.",
+                            text = stringResource(R.string.shell_theme_choose_intro),
                             color = cs.onSurfaceVariant,
                             fontSize = 12.5.sp,
                             lineHeight = 17.sp
@@ -149,9 +151,9 @@ fun ThemeOnboardingDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ThemeOptionCard(
-                        title = "Kyara Expressive",
-                        badge = "Recommandé",
-                        subtitle = "Vermillon, Or Chakra & Obsidienne",
+                        title = stringResource(R.string.shell_theme_expressive),
+                        badge = stringResource(R.string.shell_theme_recommended),
+                        subtitle = stringResource(R.string.shell_theme_palette),
                         swatches = kyaraSwatches,
                         selected = !selectedDynamic,
                         onClick = {
@@ -163,9 +165,9 @@ fun ThemeOnboardingDialog(
                         modifier = Modifier.weight(1f)
                     )
                     ThemeOptionCard(
-                        title = "Material You",
-                        badge = "Système",
-                        subtitle = "Couleurs de ton fond d'écran",
+                        title = stringResource(R.string.shell_theme_material),
+                        badge = stringResource(R.string.shell_theme_system),
+                        subtitle = stringResource(R.string.shell_theme_system_palette),
                         swatches = materialYouSwatches,
                         selected = selectedDynamic,
                         onClick = {
@@ -190,7 +192,7 @@ fun ThemeOnboardingDialog(
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(7.dp))
                         Text(
-                            text = if (selectedDynamic) "Activer Material You" else "Appliquer Kyara Expressive",
+                            text = if (selectedDynamic) stringResource(R.string.shell_theme_use_material) else stringResource(R.string.shell_theme_use_kyara),
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -200,7 +202,7 @@ fun ThemeOnboardingDialog(
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
                         Text(
-                            text = "Garder Kyara par défaut",
+                            text = stringResource(R.string.shell_theme_keep_kyara),
                             color = cs.onSurfaceVariant,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium

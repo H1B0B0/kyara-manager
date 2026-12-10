@@ -47,7 +47,7 @@ import coil.compose.AsyncImage
 import com.kyaramanager.mobile.core.PullEntry
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.ui.theme.rarityAccentColor
-import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -112,7 +112,7 @@ fun KyaraFullBleedCard(
     }
     val seriesLabel = pull.series.takeIf { it.isNotBlank() } ?: pull.packName.takeIf { it.isNotBlank() } ?: "Kyara"
     val priceOrOwner = if (pull.medianPrice > 0) {
-        "~${String.format(Locale.FRANCE, "%,d", pull.medianPrice).replace('\u00A0', ' ').replace('\u202F', ' ')} ◆"
+        "~${String.format(LocalConfiguration.current.locales[0], "%,d", pull.medianPrice).replace('\u00A0', ' ').replace('\u202F', ' ')} ◆"
     } else {
         pull.accountName
     }

@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.ui.components
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -53,7 +55,7 @@ import com.kyaramanager.mobile.core.PullEntry
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.ui.theme.rarityAccentColor
 import com.kyaramanager.mobile.ui.theme.rarityLabel
-import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
 fun FloatingCardPreviewOverlay(
@@ -190,7 +192,7 @@ fun FloatingCardPreviewOverlay(
                             .size(38.dp)
                             .background(Color(0xD814131D), CircleShape)
                     ) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Précédent", tint = ObsidianColors.TextPrimary)
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.screen_previous), tint = ObsidianColors.TextPrimary)
                     }
                 }
 
@@ -221,7 +223,7 @@ fun FloatingCardPreviewOverlay(
                             )
                         }
                         if (pull.medianPrice > 0) {
-                            val formattedPrice = String.format(Locale.FRANCE, "%,d", pull.medianPrice)
+                            val formattedPrice = String.format(LocalConfiguration.current.locales[0], "%,d", pull.medianPrice)
                                 .replace('\u00A0', ' ')
                                 .replace('\u202F', ' ')
                             Text(
@@ -246,13 +248,13 @@ fun FloatingCardPreviewOverlay(
                             .size(38.dp)
                             .background(Color(0xD814131D), CircleShape)
                     ) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Suivant", tint = ObsidianColors.TextPrimary)
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.screen_next), tint = ObsidianColors.TextPrimary)
                     }
                 }
             }
 
             Text(
-                text = "Glisse sur la carte pour l'incliner · Touche à côté pour fermer",
+                text = stringResource(R.string.screen_card_tilt_hint),
                 color = ObsidianColors.TextMuted,
                 fontSize = 11.sp
             )
@@ -266,7 +268,7 @@ fun FloatingCardPreviewOverlay(
                 .size(40.dp)
                 .background(ObsidianColors.Surface.copy(alpha = 0.85f), CircleShape)
         ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Fermer", tint = ObsidianColors.TextPrimary)
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.screen_close), tint = ObsidianColors.TextPrimary)
         }
     }
 }

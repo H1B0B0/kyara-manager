@@ -20,12 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyaramanager.mobile.BuildConfig
 import com.kyaramanager.mobile.MobileUiState
+import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.core.ExtensionMigrationResult
 import com.kyaramanager.mobile.core.MobileTransferCodec
 import com.kyaramanager.mobile.core.MobileTransferImportResult
@@ -57,12 +60,13 @@ fun TransferAndBackupCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     var importText by remember { mutableStateOf("") }
     var migrationFeedback by remember { mutableStateOf<String?>(null) }
 
-    SettingsSectionCard(title = "Transfert PC ↔ Mobile (QR & JSON)") {
+    SettingsSectionCard(title = stringResource(R.string.shell_transfer_title)) {
         Text(
-            text = "Scanne le QR code affiché dans Kyara Desktop (Préférences → Transfert vers Mobile) pour récupérer tous tes comptes, réglages, favoris, envies et Discord.",
+            text = stringResource(R.string.shell_transfer_details),
             color = cs.onSurfaceVariant,
             fontSize = 12.sp
         )
@@ -70,12 +74,12 @@ fun TransferAndBackupCard(
             onClick = onScanTransferQr,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Scanner un QR code (depuis PC)", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.shell_transfer_scan), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
         }
         OutlinedTextField(
             value = importText,
             onValueChange = { importText = it },
-            label = { Text("Ou colle un code KM-SYNC1 / JSON", fontSize = 12.sp) },
+            label = { Text(stringResource(R.string.shell_transfer_paste), fontSize = 12.sp) },
             singleLine = false,
             maxLines = 4,
             modifier = Modifier.fillMaxWidth()
@@ -87,38 +91,38 @@ fun TransferAndBackupCard(
                     if (trimmed.startsWith(MobileTransferCodec.PREFIX)) {
                         val res = onImportTransferCode(trimmed)
                         migrationFeedback = when {
-                            res.needsMoreChunks -> "QR ${res.chunkIndex}/${res.chunkTotal} enregistré."
+                            res.needsMoreChunks -> context.getString(R.string.shell_transfer_chunk, res.chunkIndex, res.chunkTotal)
                             res.ok -> {
                                 importText = ""
-                                "Transfert réussi : ${res.accountsImported} compte(s), ${res.pinnedCount} favoris, ${res.wishlistCount} envies."
+                                context.getString(R.string.shell_transfer_success, res.accountsImported, res.pinnedCount, res.wishlistCount)
                             }
-                            else -> res.error ?: "Import impossible."
+                            else -> res.error ?: context.getString(R.string.shell_transfer_import_failed)
                         }
                     } else {
                         val res = onImportJson(importText)
                         migrationFeedback = if (res.ok) {
                             importText = ""
-                            "Import réussi (${res.pinnedCount} épinglées, ${res.wishlistCount} envies)."
+                            context.getString(R.string.shell_transfer_import_success, res.pinnedCount, res.wishlistCount)
                         } else {
-                            res.error ?: "Import impossible."
+                            res.error ?: context.getString(R.string.shell_transfer_import_failed)
                         }
                     }
                 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Importer", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.shell_transfer_import), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             OutlinedButton(
                 onClick = {
                     val json = onExportJson()
                     clipboard.setText(AnnotatedString(json))
-                    migrationFeedback = "Configuration copiée dans le presse-papier."
+                    migrationFeedback = context.getString(R.string.shell_transfer_copied)
                 },
                 border = BorderStroke(1.dp, cs.outline),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Exporter", color = cs.onSurface, fontSize = 13.sp)
+                Text(stringResource(R.string.shell_transfer_export), color = cs.onSurface, fontSize = 13.sp)
             }
         }
         migrationFeedback?.let {
@@ -135,9 +139,9 @@ fun AppUpdatesCard(
     onOpenUrl: (String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    SettingsSectionCard(title = "Application & Mises à jour") {
+    SettingsSectionCard(title = stringResource(R.string.shell_updates)) {
         Text(
-            text = "Kyara Manager Mobile v${BuildConfig.VERSION_NAME}",
+            text = stringResource(R.string.shell_app_version, BuildConfig.VERSION_NAME),
             color = cs.onSurface,
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.5.sp
@@ -146,7 +150,7 @@ fun AppUpdatesCard(
         val progress = state.downloadProgress
         if (upd?.hasUpdate == true) {
             Text(
-                text = "Mise à jour disponible : v${upd.latestVersion}",
+                text = stringResource(R.string.shell_update_available, upd.latestVersion),
                 color = ObsidianColors.Gold,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold
@@ -160,7 +164,7 @@ fun AppUpdatesCard(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "Téléchargement de l'APK : $progress %",
+                    text = stringResource(R.string.shell_update_download_progress, progress),
                     color = cs.onSurfaceVariant,
                     fontSize = 12.sp
                 )
@@ -169,7 +173,7 @@ fun AppUpdatesCard(
                     onClick = onInstallUpdate,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Télécharger & Installer v${upd.latestVersion}", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.shell_update_install_version, upd.latestVersion), fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = { onOpenUrl(upd.downloadUrl ?: UpdateChecker.RELEASES_PAGE_URL) },
@@ -177,7 +181,7 @@ fun AppUpdatesCard(
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Ouvrir la page GitHub Release", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                    Text(stringResource(R.string.shell_update_open_release), color = cs.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
         } else {
@@ -187,7 +191,7 @@ fun AppUpdatesCard(
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Vérifier les mises à jour", color = cs.onSurface)
+                Text(stringResource(R.string.shell_update_check), color = cs.onSurface)
             }
         }
     }

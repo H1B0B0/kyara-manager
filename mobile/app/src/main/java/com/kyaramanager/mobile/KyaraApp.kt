@@ -3,6 +3,7 @@ package com.kyaramanager.mobile
 import android.app.Application
 import androidx.compose.runtime.Immutable
 import com.kyaramanager.mobile.core.AccountSnapshot
+import com.kyaramanager.mobile.core.AppLanguage
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.JournalEntry
 import com.kyaramanager.mobile.core.MobileAutoTradeConfig
@@ -48,6 +49,7 @@ class KyaraApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLanguage.migrateLegacyPreference(this)
         runtime = KyaraRuntime(applicationContext)
     }
 }

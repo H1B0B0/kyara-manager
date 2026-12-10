@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.ui.components
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,10 +89,10 @@ fun AccountDashboardCard(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = cs.surfaceContainerHigh,
-            title = { Text("Supprimer ${snap.account.name} ?") },
+            title = { Text(stringResource(R.string.screen_delete_named_profile, snap.account.name)) },
             text = {
                 Text(
-                    "Ce profil mobile et ses réglages locaux seront supprimés (ton compte Kyara.games lui-même reste intact).",
+                    stringResource(R.string.screen_delete_local_profile),
                     color = cs.onSurfaceVariant
                 )
             },
@@ -102,11 +104,11 @@ fun AccountDashboardCard(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = cs.error, contentColor = cs.onError)
                 ) {
-                    Text("Supprimer")
+                    Text(stringResource(R.string.screen_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Annuler") }
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.screen_cancel)) }
             }
         )
     }
@@ -161,9 +163,9 @@ fun AccountDashboardCard(
                                 )
                             }
                             val sub = when {
-                                snap.needsLogin -> "Connexion à kyara.games requise"
-                                !st.pseudo.isNullOrBlank() -> "${st.pseudo} · ${st.ownedCount}/${if (st.totalCatalog > 0) st.totalCatalog else "?"} cartes"
-                                else -> "Session connectée"
+                                snap.needsLogin -> stringResource(R.string.screen_kyara_login_required)
+                                !st.pseudo.isNullOrBlank() -> stringResource(R.string.screen_profile_cards, st.pseudo.orEmpty(), st.ownedCount, if (st.totalCatalog > 0) st.totalCatalog.toString() else "?")
+                                else -> stringResource(R.string.screen_connected_session)
                             }
                             Text(sub, color = cs.onSurfaceVariant, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -188,7 +190,7 @@ fun AccountDashboardCard(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Se connecter à Kyara.games", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.screen_sign_in_to_kyara), fontWeight = FontWeight.SemiBold)
                     }
                 } else {
                     Surface(
@@ -202,9 +204,9 @@ fun AccountDashboardCard(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                                MetricCell(label = "CHAKRA", value = "${st.chakra} ◆", accent = ObsidianColors.Gold, modifier = Modifier.weight(1f))
+                                MetricCell(label = stringResource(R.string.screen_chakra_metric), value = "${st.chakra} ◆", accent = ObsidianColors.Gold, modifier = Modifier.weight(1f))
                                 MetricCell(
-                                    label = "BOOSTERS",
+                                    label = stringResource(R.string.screen_boosters_metric),
                                     value = "${st.boostersCount}/${st.boostersMax}" + if (st.bonusPacks > 0) " +${st.bonusPacks}" else "",
                                     accent = ObsidianColors.Emerald,
                                     progress = st.boostersCount.toFloat() / st.boostersMax.coerceAtLeast(1).toFloat(),
@@ -213,9 +215,9 @@ fun AccountDashboardCard(
                             }
                             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f), thickness = 1.dp)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                                MetricCell(label = "MARCHÉ", value = "${st.marketActive}/${st.marketMax}", accent = ObsidianColors.Rare, modifier = Modifier.weight(1f))
+                                MetricCell(label = stringResource(R.string.screen_market_metric), value = "${st.marketActive}/${st.marketMax}", accent = ObsidianColors.Rare, modifier = Modifier.weight(1f))
                                 MetricCell(
-                                    label = "PITIÉ MYTHIQUE",
+                                    label = stringResource(R.string.screen_mythic_pity_metric),
                                     value = "${st.pity}/250",
                                     accent = ObsidianColors.Mythic,
                                     progress = st.pity.toFloat() / 250f,
@@ -232,16 +234,16 @@ fun AccountDashboardCard(
                     ) {
                         ExpressiveConnectedButtonRow(
                             items = listOf(
-                                ExpressiveConnectedItem("Cockpit", Icons.Rounded.Tune, onClick = onOpenCockpit),
+                                ExpressiveConnectedItem(stringResource(R.string.screen_cockpit), Icons.Rounded.Tune, onClick = onOpenCockpit),
                                 ExpressiveConnectedItem("Kyara", Icons.Rounded.OpenInBrowser, onClick = onOpenKyara)
                             ),
                             modifier = Modifier.weight(1f)
                         )
 
                         val modeLabel = when (snap.account.mode) {
-                            AccountMode.SILENT -> "Auto"
-                            AccountMode.HYBRID -> "Hybride"
-                            AccountMode.MANUAL -> "Manuel"
+                            AccountMode.SILENT -> stringResource(R.string.screen_mode_auto)
+                            AccountMode.HYBRID -> stringResource(R.string.screen_mode_hybrid)
+                            AccountMode.MANUAL -> stringResource(R.string.screen_mode_manual)
                         }
                         AssistChip(
                             onClick = {
@@ -259,12 +261,12 @@ fun AccountDashboardCard(
                             },
                             modifier = Modifier.size(34.dp)
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Synchroniser", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.screen_sync), tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
 
                         if (canDelete) {
                             IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Supprimer", tint = cs.error, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.screen_delete), tint = cs.error, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

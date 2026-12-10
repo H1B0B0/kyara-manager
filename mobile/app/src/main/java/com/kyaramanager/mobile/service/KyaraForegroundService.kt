@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import com.kyaramanager.mobile.KyaraApp
 import com.kyaramanager.mobile.KyaraRuntime
+import com.kyaramanager.mobile.core.AppLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -189,7 +190,8 @@ class KyaraForegroundService : Service() {
         val totalChakra = st.snapshots.sumOf { it.stats.chakra }
         val lastCycleAt = runtime.bridge.lastCompletedCycleAt
         val wasNative = runtime.bridge.lastCycleWasNative
-        val signature = "$activePilots:${st.snapshots.size}:$totalChakra:${st.prefs.batteryEcoMode}:$lastCycleAt:$wasNative"
+        val locale = AppLanguage.current(this).tag.ifEmpty { resources.configuration.locales.toLanguageTags() }
+        val signature = "$activePilots:${st.snapshots.size}:$totalChakra:${st.prefs.batteryEcoMode}:$lastCycleAt:$wasNative:$locale"
         if (signature == lastNotifSignature) return
         lastNotifSignature = signature
 

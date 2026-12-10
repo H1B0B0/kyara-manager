@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.ui.screens
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -99,13 +101,13 @@ fun KyaraLiveScreen(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour", tint = cs.onSurface, modifier = Modifier.size(19.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.screen_back), tint = cs.onSurface, modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = onHome, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Home, contentDescription = "Accueil Kyara", tint = cs.onSurface, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Home, contentDescription = stringResource(R.string.screen_kyara_home), tint = cs.onSurface, modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = onReload, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Recharger", tint = cs.onSurface, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.screen_reload), tint = cs.onSurface, modifier = Modifier.size(19.dp))
                 }
 
                 val statusDotColor = when {

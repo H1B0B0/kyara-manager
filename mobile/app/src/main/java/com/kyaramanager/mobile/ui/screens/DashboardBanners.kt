@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.ui.screens
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,15 +53,15 @@ fun SynergyBannerCard(status: MobileAutoTradeStatus, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = cs.tertiary, modifier = Modifier.size(20.dp))
                 Column {
-                    Text("Synergie Inter-Comptes", color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.screen_cross_account_synergy), color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        text = "${status.cardsTransferredTotal} transférée(s) · ${status.protectedDuplicateCount} protégée(s)",
+                        text = stringResource(R.string.screen_synergy_status, status.cardsTransferredTotal, status.protectedDuplicateCount),
                         color = cs.onSurfaceVariant,
                         fontSize = 11.sp
                     )
                 }
             }
-            Text("Ouvrir →", color = cs.tertiary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.screen_open_arrow), color = cs.tertiary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -81,9 +83,9 @@ fun UpdateAvailableCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = cs.primary, modifier = Modifier.size(22.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Mise à jour v$latestVersion disponible", color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.screen_update_available, latestVersion), color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        text = if (downloadProgress != null) "Téléchargement en cours : $downloadProgress %" else "Installation directe en 1 clic dans l'app.",
+                        text = if (downloadProgress != null) stringResource(R.string.screen_download_progress, downloadProgress) else stringResource(R.string.screen_one_tap_install),
                         color = cs.onSurfaceVariant,
                         fontSize = 11.5.sp
                     )
@@ -99,7 +101,7 @@ fun UpdateAvailableCard(
                 )
             } else {
                 ExpressiveButton(onClick = onInstallClick, modifier = Modifier.fillMaxWidth()) {
-                    Text("Télécharger & Installer v$latestVersion", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(stringResource(R.string.screen_download_and_install, latestVersion), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
             }
             Spacer(Modifier.height(1.dp))
@@ -126,9 +128,9 @@ fun BatteryOptimizationBanner(onClick: () -> Unit) {
         ) {
             Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, tint = ObsidianColors.Warning, modifier = Modifier.size(22.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Autoriser le farming écran éteint", color = cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.screen_allow_screen_off), color = cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    text = "Touchez ici pour passer Kyara Manager en « Sans restriction » sur Android / Nothing OS.",
+                    text = stringResource(R.string.screen_battery_unrestricted),
                     color = cs.onSurfaceVariant,
                     fontSize = 11.5.sp
                 )

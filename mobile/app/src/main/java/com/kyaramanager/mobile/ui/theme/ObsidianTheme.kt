@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.ui.theme
 
+import com.kyaramanager.mobile.R
+import androidx.compose.ui.res.stringResource
 import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -179,11 +181,12 @@ fun rarityAccentColor(rarity: String): Color = when (rarity.uppercase()) {
     else -> ObsidianColors.TextMuted
 }
 
+@Composable
 fun rarityLabel(rarity: String): String = when (rarity.uppercase()) {
-    "M" -> "Mythique"
-    "L" -> "Légendaire"
-    "E" -> "Épique"
-    "R" -> "Rare"
-    "U" -> "Peu commune"
-    else -> "Commune"
+    "M" -> stringResource(R.string.screen_rarity_mythic)
+    "L" -> stringResource(R.string.screen_rarity_legendary)
+    "E" -> stringResource(R.string.screen_rarity_epic)
+    "R" -> stringResource(R.string.screen_rarity_rare)
+    "U" -> stringResource(R.string.screen_rarity_uncommon)
+    else -> stringResource(R.string.screen_rarity_common)
 }

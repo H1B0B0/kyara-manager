@@ -1,6 +1,7 @@
 package com.kyaramanager.mobile.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -87,8 +88,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -102,6 +106,7 @@ import com.kyaramanager.mobile.KyaraApp
 import com.kyaramanager.mobile.KyaraRuntime
 import com.kyaramanager.mobile.MobileTab
 import com.kyaramanager.mobile.R
+import com.kyaramanager.mobile.core.AppLanguage
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
 import com.kyaramanager.mobile.ui.components.AnimatedAuroraBackdrop
 import com.kyaramanager.mobile.ui.components.ExpressiveMotion
@@ -125,6 +130,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) {
         runtime.refreshState()
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.localizedContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -160,6 +169,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 KyaraMobileRoot(
                     runtime = runtime,
+                    onSelectLanguage = { AppLanguage.apply(this@MainActivity, it) },
                     onAttachHostFrame = { frame ->
                         hostFrameRef = frame
                         runtime.webViewPool.attachHostContainer(this@MainActivity, frame)
@@ -197,6 +207,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        KyaraNotificationHelper.ensureChannels(this)
         runtime.onAppForegroundChanged(true)
     }
 
@@ -230,12 +241,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun KyaraMobileRoot(
     runtime: KyaraRuntime,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onAttachHostFrame: (FrameLayout) -> Unit,
     onRequestBatteryExemption: () -> Unit,
     onOpenAppSettings: () -> Unit,
     onOpenExternalUrl: (String) -> Unit
 ) {
     val state by runtime.uiState.collectAsState()
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val language = remember(context, configuration) { AppLanguage.current(context) }
     var showMultiAccountDialog by remember { mutableStateOf(false) }
     var liveViewportBounds by remember { mutableStateOf<IntRect?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -365,7 +380,7 @@ private fun KyaraMobileRoot(
                                     onInstallUpdate = { runtime.downloadAndInstallUpdate() },
                                     onOpenTrades = { runtime.setActiveTab(MobileTab.ACTIVITY, activitySection = 1) },
                                     onOpenBooster = { id ->
-                                        runtime.runCockpitAction(id, "km:cmd:open-recommended", "Ouverture booster") { _, msg ->
+                                        runtime.runCockpitAction(id, "km:cmd:open-recommended", context.getString(R.string.shell_booster_open)) { _, msg ->
                                             runtime.showStatusBanner(msg)
                                         }
                                     },
@@ -390,6 +405,8 @@ private fun KyaraMobileRoot(
 
                                 MobileTab.SETTINGS -> SettingsScreen(
                                     state = state,
+                                    language = language,
+                                    onSelectLanguage = onSelectLanguage,
                                     onUpdatePrefs = { runtime.updatePrefs(it) },
                                     onRequestBatteryExemption = onRequestBatteryExemption,
                                     onOpenAppSettings = onOpenAppSettings,
@@ -398,7 +415,7 @@ private fun KyaraMobileRoot(
                                     onScanTransferQr = {
                                         val opts = ScanOptions().apply {
                                             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                            setPrompt("Scanne le QR code dans Kyara Desktop → Réglages")
+                                            setPrompt(context.getString(R.string.shell_qr_scan_prompt))
                                             setBeepEnabled(false)
                                             setOrientationLocked(true)
                                         }
@@ -469,7 +486,7 @@ private fun KyaraMobileRoot(
 
         if (showMultiAccountDialog) {
             MultiAccountWarningDialog(
-                defaultAccountName = "Compte ${state.snapshots.size + 1}",
+                defaultAccountName = stringResource(R.string.shell_new_account_name, state.snapshots.size + 1),
                 multiProfileSupported = state.multiProfileSupported,
                 onDismiss = { showMultiAccountDialog = false },
                 onConfirm = { name ->
@@ -509,7 +526,7 @@ private fun KyaraMobileRoot(
 
 private data class NavTabSpec(
     val tab: MobileTab,
-    val label: String,
+    val labelRes: Int,
     val selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
     val unselectedIcon: androidx.compose.ui.graphics.vector.ImageVector
 )
@@ -525,10 +542,10 @@ private fun KyaraFloatingExpressiveDock(
     val haptics = LocalHapticFeedback.current
     val pillTabs = remember {
         listOf(
-            NavTabSpec(MobileTab.DASHBOARD, "Accueil", Icons.Rounded.Home, Icons.Outlined.Home),
-            NavTabSpec(MobileTab.ACTIVITY, "Échanges", Icons.Rounded.SwapHoriz, Icons.Outlined.SwapHoriz),
-            NavTabSpec(MobileTab.COCKPIT, "Cockpit", Icons.Rounded.Tune, Icons.Outlined.Tune),
-            NavTabSpec(MobileTab.SETTINGS, "Réglages", Icons.Rounded.Settings, Icons.Outlined.Settings)
+            NavTabSpec(MobileTab.DASHBOARD, R.string.shell_nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
+            NavTabSpec(MobileTab.ACTIVITY, R.string.shell_nav_activity, Icons.Rounded.SwapHoriz, Icons.Outlined.SwapHoriz),
+            NavTabSpec(MobileTab.COCKPIT, R.string.shell_nav_cockpit, Icons.Rounded.Tune, Icons.Outlined.Tune),
+            NavTabSpec(MobileTab.SETTINGS, R.string.shell_nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings)
         )
     }
 
@@ -587,6 +604,7 @@ private fun KyaraFloatingExpressiveDock(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 pillTabs.forEach { item ->
+                    val label = stringResource(item.labelRes)
                     val isSelected = activeTab == item.tab
                     val itemInteraction = remember { MutableInteractionSource() }
                     val itemPressed by itemInteraction.collectIsPressedAsState()
@@ -631,7 +649,7 @@ private fun KyaraFloatingExpressiveDock(
                         ) {
                             Icon(
                                 imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.label,
+                                contentDescription = label,
                                 tint = itemTint,
                                 modifier = Modifier
                                     .size(21.dp)
@@ -653,7 +671,7 @@ private fun KyaraFloatingExpressiveDock(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Spacer(Modifier.width(7.dp))
                                     Text(
-                                        text = item.label,
+                                        text = label,
                                         color = Color.White,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -709,7 +727,7 @@ private fun KyaraFloatingExpressiveDock(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Language,
-                    contentDescription = "Kyara Live",
+                    contentDescription = stringResource(R.string.shell_nav_live),
                     tint = if (isKyaraLiveSelected) Color.White else activeAccent,
                     modifier = Modifier.size(25.dp)
                 )
