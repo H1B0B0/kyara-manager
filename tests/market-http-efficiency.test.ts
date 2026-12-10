@@ -66,7 +66,12 @@ describe('market HTTP efficiency', () => {
   });
 
   it('reprice makes 0 requests for recent (< 15 min) or pinned listings, and at most 1 GET (/market/listings) per eligible listing', async () => {
-    mockChrome({ kmPinnedCards: [202] });
+    mockChrome({
+      kmPinnedCards: [202],
+      kmManagedListings: Object.fromEntries(
+        ['L-recent', 'L-pinned', 'L-mythic', 'L-elig'].map((id) => [id, Date.now() + 3600000])
+      )
+    });
     mocks.api.mockImplementation(async (path: string, opts: any = {}) => {
       if (opts.method === 'POST' && path.endsWith('/cancel')) return {};
       if (path.startsWith('/market/listings?characterId=203')) {

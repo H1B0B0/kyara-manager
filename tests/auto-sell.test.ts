@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mockChrome } from './chrome';
+import { mockChrome, mockLocks } from './chrome';
 import { DEFAULT_SETTINGS } from '../src/types/settings';
 import { resolveSellProfile } from '../src/lib/analytics/sell-profile';
 
@@ -37,9 +37,19 @@ function marketApi(lowest = 25, extra: Record<string, any> = {}) {
 }
 
 describe('auto-sell', () => {
-  beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); mockChrome(); });
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    mockChrome();
+    mockLocks();
+  });
 
-  async function setup(settings: any = {}) {
+  async function setup(settings: any = {}, managedIds: string[] = []) {
+    if (managedIds.length) {
+      await chrome.storage.local.set({
+        kmManagedListings: Object.fromEntries(managedIds.map((id) => [id, Date.now() + 3600000]))
+      });
+    }
     const { state } = await import('../src/content/state');
     state.currentSettings = { ...DEFAULT_SETTINGS, ...settings };
     const { buildCardLedger } = await import('../src/content/safety');
@@ -92,7 +102,7 @@ describe('auto-sell', () => {
 
   it('retires a stalled fast listing and relists it below its previous price', async () => {
     marketApi(25, { '/market/listings/L1/cancel': {} });
-    const { buildCardLedger, executeAutoSell } = await setup({ autoSellMode: 'fast' });
+    const { buildCardLedger, executeAutoSell } = await setup({ autoSellMode: 'fast' }, ['L1']);
     const stalled = { id: 'L1', status: 'active', characterId: 1, character: { id: 1, rarity: 'R' }, price: 20, createdAt: new Date(Date.now() - 2 * 3600000).toISOString() };
     const dup = card(1, { spare: 0, canAutoSell: false, sellProfile: resolveSellProfile({ ...DEFAULT_SETTINGS, autoSellMode: 'fast' }, 22), prices: { minSafe: 13 } });
     const res = await executeAutoSell({ duplicates: [dup] }, buildCardLedger([{ characterId: 1, qty: 3 }], [stalled], []));
@@ -103,9 +113,62 @@ describe('auto-sell', () => {
     expect((await loadRepriceHints()).get(1)?.steps).toBe(1);
   });
 
+  it('remembers the server ID only for a listing Auto-Sell actually created', async () => {
+    marketApi(25, { '/market/listings': { id: 'manager-listing' } });
+    const { buildCardLedger, executeAutoSell, state } = await setup({ autoSellMode: 'fast' });
+    await executeAutoSell({ duplicates: [card(1)] }, buildCardLedger(entries(1), [], []));
+    expect((await chrome.storage.local.get('kmManagedListings')).kmManagedListings).toEqual({
+      'manager-listing': expect.any(Number)
+    });
+
+    state.previousActiveListings.clear();
+    mocks.api.mockClear();
+    const expiredAge = new Date(Date.now() - 3 * 3600000).toISOString();
+    const active = [
+      { id: 'manual-listing', status: 'active', characterId: 1, price: 100, createdAt: expiredAge },
+      { id: 'manager-listing', status: 'active', characterId: 1, price: 100, createdAt: expiredAge }
+    ];
+    await executeAutoSell({ duplicates: [] }, buildCardLedger(entries(1), active, []));
+    expect(posts('/market/listings/manager-listing/cancel')).toHaveLength(1);
+    expect(posts('/market/listings/manual-listing/cancel')).toHaveLength(0);
+  });
+
+  it.each([
+    { title: 'with a free slot', maxSlots: 2, waiting: true, delay: 120, age: 150, rotations: 0 },
+    { title: 'when the only waiting card is queued for recycling', maxSlots: 1, waiting: true, protectedFromSale: new Set([2]), delay: 120, age: 150, rotations: 0 },
+    { title: 'with no backlog', maxSlots: 1, waiting: false, delay: 120, age: 150, rotations: 0 },
+    { title: 'before the configured delay', maxSlots: 1, waiting: true, delay: 120, age: 100, rotations: 0 },
+    { title: 'when rotation is disabled', maxSlots: 1, waiting: true, delay: 0, age: 150, rotations: 0 },
+    { title: 'under pressure after the delay', maxSlots: 1, waiting: true, delay: 120, age: 150, rotations: 1 }
+  ])('handles patient listings $title', async ({ maxSlots, waiting, protectedFromSale, delay, age, rotations }) => {
+    marketApi(70, { '/market/listings/patient/cancel': {} });
+    const { buildCardLedger, state } = await setup({
+      autoSellMode: 'patient',
+      autoSellMaxListings: maxSlots,
+      autoSellPatientRotationMinutes: delay
+    }, ['patient']);
+    const { retireStaleListings } = await import('../src/content/automation/reprice');
+    const active = {
+      id: 'patient', status: 'active', characterId: 1, rarity: 'R', price: 80,
+      createdAt: new Date(Date.now() - age * 60000).toISOString()
+    };
+    const hints = new Map();
+    const result = await retireStaleListings({
+      book: buildCardLedger(entries(1, 2), [active], []),
+      duplicates: waiting ? [card(2)] : [],
+      protectedFromSale,
+      hints,
+      settings: state.currentSettings
+    });
+    expect(result.cancelled).toBe(rotations);
+    expect(result.chars.size).toBe(0);
+    expect(posts('/market/listings/patient/cancel')).toHaveLength(rotations);
+    if (rotations > 0) expect(hints.get(1)?.evictedUntil).toBeGreaterThan(Date.now());
+  });
+
   it('keeps a stalled listing that already sits at the safety floor', async () => {
     marketApi();
-    const { buildCardLedger, executeAutoSell } = await setup({ autoSellMode: 'fast', autoRecycleEnabled: false });
+    const { buildCardLedger, executeAutoSell } = await setup({ autoSellMode: 'fast', autoRecycleEnabled: false }, ['L1']);
     const stalled = { id: 'L1', status: 'active', characterId: 1, character: { id: 1, rarity: 'R' }, price: 13, createdAt: new Date(Date.now() - 5 * 3600000).toISOString() };
     const dup = card(1, { spare: 0, canAutoSell: false, sellProfile: resolveSellProfile({ ...DEFAULT_SETTINGS, autoSellMode: 'fast' }, 22), prices: { minSafe: 13 } });
     const res = await executeAutoSell({ duplicates: [dup] }, buildCardLedger([{ characterId: 1, qty: 3 }], [stalled], []));
@@ -133,7 +196,7 @@ describe('auto-sell', () => {
       autoSellMode: 'fast',
       autoRecycleEnabled: false,
       autoSellMaxListings: 5
-    });
+    }, ['L-evict']);
     const stalledFloor = {
       id: 'L-evict',
       status: 'active',
@@ -271,7 +334,7 @@ describe('auto-sell', () => {
 
   it('retireStaleListings applies fast profile (staleMinutes: 20 and fast floor/discount) when dup was precomputed as patient', async () => {
     marketApi(90, { '/market/listings/L-patient-fast/cancel': {} });
-    await setup({ autoSellMode: 'fast', autoRecycleEnabled: false });
+    await setup({ autoSellMode: 'fast', autoRecycleEnabled: false }, ['L-patient-fast']);
     const { buildCardLedger } = await import('../src/content/safety');
     const { retireStaleListings, loadRepriceHints } = await import('../src/content/automation/reprice');
     const { nextRepriceCeiling } = await import('../src/lib/analytics/sell-profile');

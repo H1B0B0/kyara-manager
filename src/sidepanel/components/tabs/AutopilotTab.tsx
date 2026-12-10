@@ -1,7 +1,13 @@
 import React, { useRef, useState } from 'react';
 import type { DashboardState, AutopilotPullRecord, Rarity } from '../../../types/kyara';
 import { RARITIES } from '../../../lib/analytics/constants';
-import type { KyaraSettings, PricingStrategy, SellMode } from '../../../types/settings';
+import {
+  resolveAdaptiveSellThresholds,
+  resolvePatientRotationMinutes,
+  type KyaraSettings,
+  type PricingStrategy,
+  type SellMode
+} from '../../../types/settings';
 import type { BuyHistoryItem, CumulativeStats, JournalItem } from '../../../types/journal';
 import { t } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
@@ -31,13 +37,6 @@ export interface AutopilotTabProps {
   onNavigateTab?: (tab: TabId) => void;
   onToast: (msg: string) => void;
 }
-
-const rhythmExplanations: Record<SellMode, string> = {
-  adaptive: 'Auto par prix : <12 ◆ Rapide (20m) · 12–60 ◆ Normal (45m) · ≥60 ◆ Patient (90m) · Undercut dès 15 min',
-  fast: 'Rotation 20 min · Reprisage auto (-8%) · Détection undercut dès 15 min',
-  normal: 'Rotation 45 min · Reprisage auto (-6%) · Détection undercut dès 15 min',
-  patient: 'Rotation 90 min · Reprisage auto (-4%) · Détection undercut dès 15 min'
-};
 
 const rhythmModes: Array<{ key: SellMode; label: string }> = [
   { key: 'adaptive', label: 'Adaptatif' },
@@ -81,6 +80,17 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
   const pityTargetPack = dashboard?.boosters?.recommendedPity?.name || recPack?.name || 'Pack avec le plus de Mythiques';
   const activeSellMode: SellMode = settings.autoSellMode || 'adaptive';
   const activeRhythmLabel = rhythmModes.find((m) => m.key === activeSellMode)?.label || 'Adaptatif';
+  const { cheapBelow, premiumAbove } = resolveAdaptiveSellThresholds(settings);
+  const patientMinutes = resolvePatientRotationMinutes(settings);
+  const patientHint = patientMinutes > 0
+    ? `Rotation après ${patientMinutes} min si tous les créneaux sont occupés et qu’un doublon attend`
+    : 'Annonce maintenue jusqu’à expiration';
+  const rhythmExplanations: Record<SellMode, string> = {
+    adaptive: `Rapide sous ${cheapBelow} ◆ · Normal de ${cheapBelow} à ${premiumAbove - 1} ◆ · Patient dès ${premiumAbove} ◆`,
+    fast: 'Rotation 20 min · Baisse du prix de 8 % · Détection d’un concurrent moins cher dès 15 min',
+    normal: 'Rotation 45 min · Détection d’un concurrent moins cher dès 15 min',
+    patient: patientHint
+  };
 
   const handleRunCycle = async () => {
     setRunningCycle(true);

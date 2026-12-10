@@ -12,7 +12,7 @@ import { isRarityAllowedForAutoSell, type SellMode } from '../../types/settings'
 import { isInterrupted, loadCardLedger, type CardLedger } from '../safety';
 import { fetchLiveStats } from './sell-live';
 import { recycleCopies } from './auto-recycle';
-import { HINT_TTL_MS, loadRepriceHints, retireStaleListings, saveRepriceHints } from './reprice';
+import { HINT_TTL_MS, loadRepriceHints, rememberManagedListing, retireStaleListings, saveRepriceHints } from './reprice';
 
 export interface SellOptions {
   /** Overrides the saved sell mode for this run only (e.g. the "sell everything fast" button). */
@@ -93,7 +93,7 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
     ? sourceDuplicates.map((d: any) => evaluateDuplicateFromCache(Number(d.characterId), d, book, recycleMap, settings))
     : sourceDuplicates;
 
-  const stale = await retireStaleListings({ book, duplicates, hints, settings });
+  const stale = await retireStaleListings({ book, duplicates, hints, settings, protectedFromSale: options.protectedFromSale });
   result.repriced = stale.cancelled;
 
   // Ensure cards in stale.chars that are NOT in duplicates are added to duplicates
@@ -231,7 +231,13 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
           createdAt: created?.createdAt || new Date().toISOString()
         };
         book.listingCreated({ id: String(created?.id ?? `local-${cand.characterId}-${Date.now()}`), ...info });
-        if (created?.id) state.previousActiveListings.set(String(created.id), info);
+        if (created?.id) {
+          const listingId = String(created.id);
+          state.previousActiveListings.set(listingId, info);
+          await rememberManagedListing(listingId, durationHours).catch(() =>
+            appendJournal('warn', `Annonce de ${cand.name} créée · suivi automatique indisponible.`)
+          );
+        }
         const saleProb = estimateSaleProbability(stats.sales7d, price, ev.referenceMedian, ev.lowestFixed);
         await appendJournal(
           'sell',
