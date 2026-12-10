@@ -13,72 +13,74 @@
 }
 
 .switch {
-  --switch-width: 36px;
-  --switch-height: 20px;
-  --thumb-size: 14px;
-  --thumb-offset: 2px;
+  --switch-width: 40px;
+  --switch-height: 24px;
+  --thumb-size: 13px;
+  --thumb-size-active: 16px;
+  --thumb-offset: 4px;
 
   appearance: none;
   margin: 0;
   width: var(--switch-width);
   height: var(--switch-height);
-  background-color: var(--raise);
-  border-radius: 999px;
+  background-color: var(--surface-container-highest);
+  border: 2px solid var(--outline);
+  border-radius: var(--shape-full);
   position: relative;
   cursor: pointer;
   flex-shrink: 0;
-  border: 1px solid var(--line3);
 }
 
 .switch--sm {
-  --switch-width: 30px;
-  --switch-height: 17px;
-  --thumb-size: 11px;
+  --switch-width: 34px;
+  --switch-height: 20px;
+  --thumb-size: 10px;
+  --thumb-size-active: 12px;
 }
 
 .switch--lg {
-  --switch-width: 42px;
-  --switch-height: 23px;
-  --thumb-size: 17px;
+  --switch-width: 46px;
+  --switch-height: 28px;
+  --thumb-size: 14px;
+  --thumb-size-active: 19px;
+  --thumb-offset: 5px;
 }
 
 .switch::before {
   content: "";
   position: absolute;
   top: 50%;
-  left: var(--thumb-offset);
-  transform: translate(0, -50%);
+  inset-inline-start: var(--thumb-offset);
+  transform: translateY(-50%);
   width: var(--thumb-size);
   height: var(--thumb-size);
-  background-color: var(--fg2);
+  background-color: var(--outline);
   border-radius: 50%;
 }
 
 .switch:checked {
-  background-color: rgba(63, 191, 127, 0.22);
-  border-color: var(--ok);
-}
-
-.switch--lg:checked {
-  background-color: var(--acc-soft);
-  border-color: var(--acc);
+  background-color: var(--primary);
+  border-color: var(--primary);
 }
 
 .switch:checked::before {
-  background-color: var(--ok);
-  transform: translate(
-    calc(var(--switch-width) - var(--thumb-size) - (var(--thumb-offset) * 2) - 2px),
-    -50%
-  );
+  inset-inline-start: calc(100% - var(--thumb-size-active) - 2px);
+  width: var(--thumb-size-active);
+  height: var(--thumb-size-active);
+  background-color: var(--on-primary);
 }
 
-.switch--lg:checked::before {
-  background-color: var(--acc);
+.switch:hover:not(:disabled)::before {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--outline) 18%, transparent);
 }
 
-.switch:focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 2px;
+.switch:checked:hover:not(:disabled)::before {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-primary) 20%, transparent);
+}
+
+.switch:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -86,13 +88,13 @@
     transition: background-color 0.18s ease, border-color 0.18s ease;
   }
   .switch::before {
-    transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.18s ease;
+    transition: inset-inline-start 0.18s ease, width 0.18s ease, height 0.18s ease;
   }
 }
 
 @media (forced-colors: active) {
   .switch {
-    border: 1px solid ButtonText;
+    border-color: ButtonText;
   }
   .switch::before {
     background-color: ButtonText;
@@ -107,73 +109,75 @@
 }
 
 
-/* Buttons & Inputs */
+/* Material filled, tonal and outlined actions. */
 .btn {
+  --button-fill: var(--secondary-container);
+  --button-ink: var(--on-secondary-container);
+  --button-border: transparent;
+
   appearance: none;
-  border: 1px solid var(--line2);
-  background: var(--raise);
-  color: var(--fg);
+  border: 1px solid var(--button-border);
+  background-color: var(--button-fill);
+  color: var(--button-ink);
   font-family: var(--body);
   font-size: 12px;
   font-weight: 600;
-  padding: 6px 11px;
-  border-radius: 7px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: var(--shape-full);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--line2);
-  border-color: var(--line3);
+  background-color: color-mix(in srgb, var(--button-ink) 8%, var(--button-fill));
+}
+
+.btn:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--button-ink) 12%, var(--button-fill));
 }
 
 .btn:focus-visible {
-  outline: 2px solid var(--acc);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
 .btn--primary {
-  background: var(--acc);
-  border-color: var(--acc2);
-  color: #0e0d12;
+  --button-fill: var(--primary);
+  --button-ink: var(--on-primary);
   font-weight: 700;
 }
 
-.btn--primary:hover:not(:disabled) {
-  background: var(--acc2);
-  border-color: var(--acc2);
-}
-
 .btn--secondary {
-  background: rgba(63, 191, 127, 0.14);
-  border-color: rgba(63, 191, 127, 0.5);
-  color: var(--ok);
+  --button-fill: var(--secondary-container);
+  --button-ink: var(--on-secondary-container);
 }
 
 .btn--ghost {
-  background: var(--panel2);
-  border-color: var(--line2);
-  color: var(--fg2);
+  --button-fill: transparent;
+  --button-ink: var(--fg);
+  --button-border: var(--outline);
 }
 
 .btn--sm {
+  min-height: 30px;
   padding: 5px 10px;
   font-size: 11.5px;
 }
 
 .btn--xs {
+  min-height: 26px;
   padding: 3px 8px;
   font-size: 11px;
-  border-radius: 6px;
 }
 
 .toolbar {
@@ -195,20 +199,31 @@
 
 .input,
 .select {
-  background: var(--panel);
-  border: 1px solid var(--line2);
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline);
   color: var(--fg);
   font-family: var(--body);
-  border-radius: 7px;
-  padding: 6px 9px;
+  border-radius: var(--shape-medium);
+  min-height: 34px;
+  padding: 6px 10px;
   font-size: 12px;
+  caret-color: var(--primary);
+}
+
+.input::placeholder {
+  color: var(--fg2);
+}
+
+.input:hover:not(:disabled),
+.select:hover:not(:disabled) {
+  border-color: var(--fg);
 }
 
 .input:focus-visible,
 .select:focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 1px;
-  border-color: var(--acc);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  border-color: var(--focus-ring);
 }
 
 .input--search {
@@ -222,7 +237,6 @@
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
-
 
 /* Badges & Rarity Pills */
 .rarity-pill {
@@ -446,7 +460,7 @@
   padding-bottom: 16px;
 }
 
-/* Toast Notification */
+/* Transient snackbar on the inverse surface. */
 .toast {
   position: fixed;
   bottom: 14px;
@@ -455,14 +469,13 @@
   max-width: calc(100vw - 24px);
   text-align: center;
   z-index: 100;
-  background: var(--raise);
-  border: 1px solid var(--acc);
-  color: var(--fg);
-  padding: 7px 14px;
-  border-radius: 8px;
+  background: var(--inverse-surface);
+  color: var(--on-inverse-surface);
+  padding: 10px 14px;
+  border-radius: var(--shape-medium);
   font-size: 12px;
   font-weight: 600;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
 }
 
 

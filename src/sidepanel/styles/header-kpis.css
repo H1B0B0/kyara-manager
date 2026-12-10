@@ -1,13 +1,11 @@
-/* 10/10 Sleek Open-Canvas Drawer Header & Telemetry */
+/* Tonal app bar and account indicators */
 .app-header {
   position: sticky;
   top: 0;
   z-index: 40;
   container-type: scroll-state;
   container-name: app-header;
-  background: rgba(13, 12, 20, 0.94);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  background: var(--surface-container-low);
   border-bottom: 1px solid var(--line);
   padding: 12px 14px 10px;
   transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
@@ -19,9 +17,9 @@
 
 @container app-header scroll-state(stuck: top) {
   .app-header {
-    background: rgba(13, 12, 20, 0.98);
+    background: var(--surface-container);
     border-bottom-color: var(--line2);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
   }
 }
 
@@ -120,7 +118,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  transition: transform 0.2s var(--spring-snappy), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .icon-btn--circle,
@@ -133,13 +131,13 @@
 }
 
 .icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.10);
+  background: var(--state-hover);
   border-color: var(--line2);
   color: var(--fg);
 }
 
 .icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
+  background: var(--state-pressed);
 }
 
 .icon-btn:focus-visible {

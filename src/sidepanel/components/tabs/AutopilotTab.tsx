@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { Play } from 'lucide-react';
 import type { DashboardState, AutopilotPullRecord, Rarity } from '../../../types/kyara';
 import { RARITIES } from '../../../lib/analytics/constants';
 import {
@@ -196,7 +197,10 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
                 onClick={() => onUpdateSettings({ loopIntervalSec: seconds })}>{label}</button>)}
             </div>
             <button type="button" className="btn btn--primary drawer-run" disabled={runningCycle || !ready}
-              onClick={handleRunCycle}>{runningCycle ? 'Cycle en cours…' : '▶ Lancer cycle'}</button>
+              onClick={handleRunCycle}>
+              {!runningCycle && <Play size={13} aria-hidden="true" />}
+              {runningCycle ? 'Cycle en cours…' : 'Lancer cycle'}
+            </button>
           </div>
         </section>
         <section className="drawer-card drawer-switches" aria-label="Raccourcis d’automatisation">
