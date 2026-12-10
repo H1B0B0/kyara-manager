@@ -53,11 +53,14 @@ export interface DuplicateCard {
     balanced?: number;
     max?: number;
   };
+  autoRecycleNetCap?: number | null;
   fees?: {
     sellerTax: number;
     depositFee: number;
     netProceeds: number;
     netGainOverRecycle: number;
+    /** Net sale proceeds used for the recycle decision when it differs from the listing price. */
+    recycleSaleNet?: number;
   };
   saleProb?: {
     p12h?: number;

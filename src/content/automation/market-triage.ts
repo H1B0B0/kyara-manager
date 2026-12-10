@@ -88,7 +88,13 @@ export async function triageDuplicatesLive(
       rarity: d.rarity,
       series: d.series
     };
-    const stats = pricesCache.get(charId) || {};
+    // Keep known prices from the snapshot for candidates outside the live probe budget.
+    const stats = pricesCache.get(charId) ?? {
+      median7d: d.referenceMedian ?? null,
+      lowestFixed: d.lowestFixed ?? null,
+      highestFixed: d.highestFixed ?? null,
+      sales7d: d.sales7d ?? null
+    };
     const reEvaluated = evaluateDuplicate(
       card,
       avail.entry || { characterId: charId, qty: d.owned ?? 1 },

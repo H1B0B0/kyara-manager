@@ -178,7 +178,7 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
         if (recQty <= 0 || !book.reserve(cand.characterId, recQty, 'recycle')) continue;
         const done = await recycleCopies(
           book,
-          cand,
+          ev,
           recQty,
           ev.matchesAutoRecycleThreshold ? 'Recyclage Seuil Net' : 'Recyclage Turbo'
         );
@@ -190,11 +190,17 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
       let price = ev.prices.recommended;
       const hint = hints.get(cand.characterId);
       if (hint && Date.now() - hint.at < HINT_TTL_MS) {
-        if (hint.ceiling < ev.prices.minSafe && ev.sellProfile?.recycleStale && canRecycle) {
+        const withinRecycleCap = ev.autoRecycleNetCap == null || ev.fees.netProceeds <= ev.autoRecycleNetCap;
+        if (hint.ceiling < ev.prices.minSafe && ev.sellProfile?.recycleStale && canRecycle && withinRecycleCap) {
           // Stalled below the safety floor: free the slot by recycling instead of dumping.
           hints.delete(cand.characterId);
           if (book.reserve(cand.characterId, 1, 'recycle')) {
-            const done = await recycleCopies(book, cand, 1, 'Recyclé après stagnation');
+            const done = await recycleCopies(
+              book,
+              { ...ev, verdictReason: `Vente estimée à ${ev.prices.recommended} ◆ (${ev.fees.netProceeds} ◆ nets)` },
+              1,
+              'Recyclé après stagnation'
+            );
             if (done) result.recycledCopies += done.qty;
           }
           continue;

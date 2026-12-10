@@ -372,14 +372,14 @@ export function setupMessageListener(): () => void {
         }
 
         if (message.type === 'km:cmd:bulk-recycle') {
-          const { maxNetGain = 4, excludeRarities = ['L', 'M'] } = message;
+          const { excludeRarities = ['L', 'M'] } = message;
           const dashboard = await refreshDashboardSnapshot({ forcePrices: false });
           const candidates = (dashboard.duplicates || []).filter((d: any) => {
             const recQty = d.recyclableSpare ?? d.spare;
             const allowedRarity = d.canAutoRecycle || state.currentSettings.autoRecycleRarities.includes(d.rarity);
             if (d.pinned || recQty <= 0 || !allowedRarity) return false;
             if (excludeRarities.includes(d.rarity)) return false;
-            return d.verdict === 'RECYCLER' || (d.fees?.netGainOverRecycle <= maxNetGain && (d.rarity === 'C' || d.rarity === 'U'));
+            return d.verdict === 'RECYCLER';
           });
           const book = await loadCardLedger();
           const results = await mapLimit(candidates, 4, async (item: any) => {

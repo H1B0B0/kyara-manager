@@ -329,7 +329,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
             Mode Turbo Liquidité
           </h3>
           <p className="form-hint">
-            Désengorge les 10 créneaux face aux backlogs de cartes en recyclant immédiatement les cartes lentes ou à faible marge.
+            Libère des créneaux en recyclant des doublons à faible marge. Le seuil porte sur le montant net après les frais de vente.
           </p>
 
           <label className="check-row" style={{ marginTop: '8px' }}>
@@ -342,7 +342,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           </label>
 
           <div className="form-group" style={{ marginTop: '8px' }}>
-            <label className="form-label">Recyclage direct si gain net de vente ≤ (◆)</label>
+            <label className="form-label">Recyclage direct si montant net après frais ≤ (◆)</label>
             <input
               type="number"
               value={form.autoSellTurboMaxNetProfit}
