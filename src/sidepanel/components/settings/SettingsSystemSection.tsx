@@ -1,6 +1,7 @@
 import React from 'react';
 import type { KyaraSettings } from '../../../types/settings';
 import { UpdateNotice } from '../UpdateNotice';
+import { getReleaseNotesLabels } from '../../../lib/release-notes';
 
 export interface SettingsSystemSectionProps {
   form: KyaraSettings;
@@ -9,6 +10,7 @@ export interface SettingsSystemSectionProps {
   onExportBackup: () => void;
   onImportBackup: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onOpenReleaseNotes?: () => void;
+  releaseNotesLanguage?: string;
 }
 
 export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
@@ -17,7 +19,8 @@ export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
   onChange,
   onExportBackup,
   onImportBackup,
-  onOpenReleaseNotes
+  onOpenReleaseNotes,
+  releaseNotesLanguage
 }) => (
   <>
     <div className="card card--compact">
@@ -94,8 +97,10 @@ export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
     </fieldset>
 
     <fieldset className="settings-group">
-      <legend className="settings-group__legend">Système &amp; Mises à jour</legend>
-      <UpdateNotice alwaysShow onOpenReleaseNotes={onOpenReleaseNotes} />
+      <legend className="settings-group__legend" lang={getReleaseNotesLabels(releaseNotesLanguage).language}>
+        {getReleaseNotesLabels(releaseNotesLanguage).settingsGroup}
+      </legend>
+      <UpdateNotice alwaysShow onOpenReleaseNotes={onOpenReleaseNotes} releaseNotesLanguage={releaseNotesLanguage} />
     </fieldset>
   </>
 );

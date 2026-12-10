@@ -1,3 +1,5 @@
+import { resolveLanguage, type SupportedLanguage } from './i18n/language';
+
 export type ReleaseNotesPlatform = 'desktop' | 'extension';
 
 export interface ReleaseNote {
@@ -5,65 +7,158 @@ export interface ReleaseNote {
   readonly changes: readonly string[];
 }
 
-const marketChanges = [
-  'Le recyclage automatique respecte le seuil défini pour chaque rareté.',
-  'Les annonces manuelles sont préservées et le rythme Patient utilise la durée configurée.',
-  'Les estimations de vente s’appuient davantage sur les transactions quand le marché comporte peu d’annonces.',
-  'Les ordres d’achat impossibles sous le prix minimum de leur rareté sont écartés.'
-] as const;
+interface LocalizedReleaseNote {
+  readonly version: string;
+  readonly changes: Record<SupportedLanguage, readonly string[]>;
+}
 
-const releaseNotes: Record<ReleaseNotesPlatform, readonly ReleaseNote[]> = {
+const marketChanges = {
+  fr: [
+    'Le recyclage automatique respecte le seuil défini pour chaque rareté.',
+    'Les annonces manuelles sont préservées et le rythme Patient utilise la durée configurée.',
+    'Les estimations de vente s’appuient davantage sur les transactions quand le marché comporte peu d’annonces.',
+    'Les ordres d’achat impossibles sous le prix minimum de leur rareté sont écartés.'
+  ],
+  en: [
+    'Automatic recycling respects the threshold set for each rarity.',
+    'Manual listings are preserved, and Patient selling uses the configured duration.',
+    'Sale estimates rely more on transaction history when there are few listings.',
+    'Buy orders below the minimum price for their rarity are skipped.'
+  ],
+  es: [
+    'El reciclaje automático respeta el umbral configurado para cada rareza.',
+    'Se conservan los anuncios manuales y el ritmo de venta Paciente usa la duración configurada.',
+    'Las estimaciones de venta dan más peso al historial de transacciones cuando hay pocos anuncios.',
+    'Se descartan las órdenes de compra por debajo del precio mínimo de su rareza.'
+  ]
+} as const;
+
+const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]> = {
   desktop: [
     {
       version: '1.3.8',
-      changes: [
-        'Les fonds, dégradés, couleurs et effets des thèmes Kyara retrouvent leur apparence initiale.',
-        'Les boutons et les jauges gardent des animations discrètes qui respectent la réduction des animations.',
-        'L’historique des versions reste accessible depuis le numéro de version.'
-      ]
+      changes: {
+        fr: [
+          'Les fonds, dégradés, couleurs et effets des thèmes Kyara retrouvent leur apparence initiale.',
+          'Les boutons et les jauges gardent des animations discrètes qui respectent la réduction des animations.',
+          'L’historique des versions reste accessible depuis le numéro de version.'
+        ],
+        en: [
+          'The Kyara themes are back to their original backgrounds, gradients, colors, and effects.',
+          'Buttons and gauges retain subtle animations that respect reduced-motion preferences.',
+          'Release history remains accessible from the version number.'
+        ],
+        es: [
+          'Los temas de Kyara recuperan sus fondos, degradados, colores y efectos originales.',
+          'Los botones e indicadores mantienen animaciones discretas que respetan la preferencia de movimiento reducido.',
+          'Puedes seguir consultando el historial desde el número de versión.'
+        ]
+      }
     },
     {
       version: '1.3.7',
-      changes: [
-        'Le cockpit et les préférences adoptent les surfaces et commandes Material 3.',
-        'Les mises à jour sont téléchargées en arrière-plan. L’installation et le redémarrage se font sur demande.',
-        'L’historique des mises à jour est accessible à tout moment depuis le numéro de version.',
-        ...marketChanges
-      ]
+      changes: {
+        fr: [
+          'Le cockpit et les préférences adoptent les surfaces et commandes Material 3.',
+          'Les mises à jour sont téléchargées en arrière-plan. L’installation et le redémarrage se font sur demande.',
+          'L’historique des mises à jour est accessible à tout moment depuis le numéro de version.',
+          ...marketChanges.fr
+        ],
+        en: [
+          'The cockpit and preferences use Material 3 surfaces and controls.',
+          'Updates download in the background. Installation and restart happen on request.',
+          'Release history is always available from the version number.',
+          ...marketChanges.en
+        ],
+        es: [
+          'El panel y las preferencias adoptan las superficies y los controles de Material 3.',
+          'Las actualizaciones se descargan en segundo plano. La instalación y el reinicio se realizan cuando los solicitas.',
+          'Puedes consultar el historial de actualizaciones desde el número de versión en cualquier momento.',
+          ...marketChanges.es
+        ]
+      }
     },
     {
       version: '1.3.6',
-      changes: [
-        'Le cockpit et les vues des comptes ont été redessinés.',
-        'Le nouveau K corail s’affiche dans l’application et sur son icône.',
-        'Les cartes de collection affichent de nouveaux visuels et effets de rareté.'
-      ]
+      changes: {
+        fr: [
+          'Le cockpit et les vues des comptes ont été redessinés.',
+          'Le nouveau K corail s’affiche dans l’application et sur son icône.',
+          'Les cartes de collection affichent de nouveaux visuels et effets de rareté.'
+        ],
+        en: [
+          'The cockpit and account views have been redesigned.',
+          'The new coral K appears in the app and on its icon.',
+          'Collection cards feature new artwork and rarity effects.'
+        ],
+        es: [
+          'Se han rediseñado el panel y las vistas de las cuentas.',
+          'La nueva K de color coral aparece en la aplicación y en su icono.',
+          'Las cartas de la colección muestran nuevos diseños y efectos de rareza.'
+        ]
+      }
     }
   ],
   extension: [
     {
       version: '2.8.26',
-      changes: [
-        'Le panneau Chrome retrouve ses fonds, ses couleurs et ses effets Kyara.',
-        'Les boutons et les jauges gardent des animations discrètes qui respectent la réduction des animations.',
-        'Les notes restent accessibles dans Système & Mises à jour.'
-      ]
+      changes: {
+        fr: [
+          'Le panneau Chrome retrouve ses fonds, ses couleurs et ses effets Kyara.',
+          'Les boutons et les jauges gardent des animations discrètes qui respectent la réduction des animations.',
+          'Les notes restent accessibles dans Système & Mises à jour.'
+        ],
+        en: [
+          'The Chrome panel returns to its Kyara backgrounds, colors, and effects.',
+          'Buttons and gauges retain subtle animations that respect reduced-motion preferences.',
+          'Release notes remain available under System & Updates.'
+        ],
+        es: [
+          'El panel de Chrome recupera sus fondos, colores y efectos de Kyara.',
+          'Los botones e indicadores mantienen animaciones discretas que respetan la preferencia de movimiento reducido.',
+          'Las notas siguen disponibles en Sistema y actualizaciones.'
+        ]
+      }
     },
     {
       version: '2.8.25',
-      changes: [
-        'Le panneau Chrome adopte une interface Material 3 pensée pour rester lisible dans le tiroir.',
-        'Les notes de mise à jour restent consultables dans Système & Mises à jour.',
-        ...marketChanges
-      ]
+      changes: {
+        fr: [
+          'Le panneau Chrome adopte une interface Material 3 pensée pour rester lisible dans le tiroir.',
+          'Les notes de mise à jour restent consultables dans Système & Mises à jour.',
+          ...marketChanges.fr
+        ],
+        en: [
+          'The Chrome panel uses a Material 3 interface designed for the drawer.',
+          'Release notes are available under System & Updates.',
+          ...marketChanges.en
+        ],
+        es: [
+          'El panel lateral de Chrome adopta una interfaz Material 3 diseñada para facilitar la lectura.',
+          'Puedes consultar las notas de actualización en Sistema y actualizaciones.',
+          ...marketChanges.es
+        ]
+      }
     },
     {
       version: '2.8.24',
-      changes: [
-        'Le cockpit Chrome a été redessiné avec le nouveau logo corail.',
-        'Le panneau intégré présente plus clairement l’état du pilote et ses commandes.',
-        'Les derniers tirages rares reprennent les visuels des cartes Kyara.'
-      ]
+      changes: {
+        fr: [
+          'Le cockpit Chrome a été redessiné avec le nouveau logo corail.',
+          'Le panneau intégré présente plus clairement l’état du pilote et ses commandes.',
+          'Les derniers tirages rares reprennent les visuels des cartes Kyara.'
+        ],
+        en: [
+          'The Chrome cockpit has been redesigned with the new coral logo.',
+          'The embedded panel makes autopilot status and controls clearer.',
+          'Recent rare pulls use the artwork from Kyara cards.'
+        ],
+        es: [
+          'El panel de Chrome se ha rediseñado con el nuevo logotipo coral.',
+          'El panel integrado muestra con más claridad el estado y los controles del piloto automático.',
+          'Las últimas cartas raras obtenidas muestran el arte de las cartas de Kyara.'
+        ]
+      }
     }
   ]
 };
@@ -80,14 +175,21 @@ function compareVersions(a: readonly number[], b: readonly number[]): number {
   return 0;
 }
 
-export function getReleaseNotes(platform: ReleaseNotesPlatform, installedVersion: string): readonly ReleaseNote[] {
+export function getReleaseNotes(
+  platform: ReleaseNotesPlatform,
+  installedVersion: string,
+  language = 'fr'
+): readonly ReleaseNote[] {
   const installed = versionParts(installedVersion);
   if (!installed) return [];
 
-  return releaseNotes[platform].filter(({ version }) => {
-    const entry = versionParts(version);
-    return entry !== null && compareVersions(entry, installed) <= 0;
-  });
+  const locale = resolveLanguage(language);
+  return releaseNotes[platform]
+    .filter(({ version }) => {
+      const entry = versionParts(version);
+      return entry !== null && compareVersions(entry, installed) <= 0;
+    })
+    .map(({ version, changes }) => ({ version, changes: changes[locale] }));
 }
 
 export function hasUnreadReleaseNotes(notes: readonly ReleaseNote[], seenVersion: string | null | undefined): boolean {
@@ -96,4 +198,72 @@ export function hasUnreadReleaseNotes(notes: readonly ReleaseNote[], seenVersion
 
   const seen = seenVersion && versionParts(seenVersion);
   return !seen || compareVersions(latest, seen) > 0;
+}
+
+interface ReleaseNotesLabels {
+  readonly language: SupportedLanguage;
+  readonly title: string;
+  readonly unreadTitle: string;
+  readonly empty: string;
+  readonly close: string;
+  readonly closeNotes: string;
+  readonly history: string;
+  readonly closeUpdateConfirmation: string;
+  readonly settingsGroup: string;
+  readonly version: (version: string) => string;
+  readonly installedVersion: (version: string) => string;
+  readonly installedStatus: (version?: string) => string;
+  readonly whatsNew: (version: string) => string;
+}
+
+const releaseNotesLabels: Record<SupportedLanguage, ReleaseNotesLabels> = {
+  fr: {
+    language: 'fr',
+    title: 'Notes de mise à jour',
+    unreadTitle: 'Notes de mise à jour non lues',
+    empty: 'Aucune note disponible pour cette version.',
+    close: 'Fermer',
+    closeNotes: 'Fermer les notes de mise à jour',
+    history: 'Historique des versions',
+    closeUpdateConfirmation: 'Fermer la confirmation de mise à jour',
+    settingsGroup: 'Système & Mises à jour',
+    version: (version) => `Version ${version}`,
+    installedVersion: (version) => `Version installée · v${version}`,
+    installedStatus: (version) => version ? `Version v${version} installée` : 'Mise à jour installée',
+    whatsNew: (version) => `Nouveautés de la v${version}`
+  },
+  en: {
+    language: 'en',
+    title: 'Release notes',
+    unreadTitle: 'Unread release notes',
+    empty: 'No release notes are available for this version.',
+    close: 'Close',
+    closeNotes: 'Close release notes',
+    history: 'Release history',
+    closeUpdateConfirmation: 'Dismiss update confirmation',
+    settingsGroup: 'System & Updates',
+    version: (version) => `Version ${version}`,
+    installedVersion: (version) => `Installed version · v${version}`,
+    installedStatus: (version) => version ? `Version v${version} installed` : 'Update installed',
+    whatsNew: (version) => `What’s new in v${version}`
+  },
+  es: {
+    language: 'es',
+    title: 'Notas de actualización',
+    unreadTitle: 'Notas de actualización sin leer',
+    empty: 'No hay notas de actualización disponibles para esta versión.',
+    close: 'Cerrar',
+    closeNotes: 'Cerrar las notas de actualización',
+    history: 'Historial de versiones',
+    closeUpdateConfirmation: 'Cerrar la confirmación de actualización',
+    settingsGroup: 'Sistema y actualizaciones',
+    version: (version) => `Versión ${version}`,
+    installedVersion: (version) => `Versión instalada · v${version}`,
+    installedStatus: (version) => version ? `Versión v${version} instalada` : 'Actualización instalada',
+    whatsNew: (version) => `Novedades de la v${version}`
+  }
+};
+
+export function getReleaseNotesLabels(language = 'fr'): ReleaseNotesLabels {
+  return releaseNotesLabels[resolveLanguage(language)];
 }

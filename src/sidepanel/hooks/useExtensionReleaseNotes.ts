@@ -3,11 +3,11 @@ import { getReleaseNotes, hasUnreadReleaseNotes } from '../../lib/release-notes'
 
 const SEEN_VERSION_KEY = 'kmExtensionReleaseNotesSeenVersion';
 
-export function useExtensionReleaseNotes() {
+export function useExtensionReleaseNotes(language = 'fr') {
   const runtime = chrome.runtime;
   const isExtension = runtime.id !== 'kyara-manager-desktop' && runtime.id !== 'kyara-manager-mobile';
   const installedVersion = isExtension ? runtime.getManifest().version : '';
-  const notes = getReleaseNotes('extension', installedVersion);
+  const notes = getReleaseNotes('extension', installedVersion, language);
   // Undefined means that we have not read storage yet. Avoid flashing an unread notice on each startup.
   const [seenVersion, setSeenVersion] = useState<string | null | undefined>(undefined);
 
