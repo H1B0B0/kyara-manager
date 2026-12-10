@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react';
 import type { WishlistItem } from '../../../types/kyara';
 import type { KyaraSettings, Language, PricingStrategy, SellMode } from '../../../types/settings';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../../types/settings';
-import { t } from '../../../lib/i18n';
+import { getLanguage, t } from '../../../lib/i18n';
+import { getHostedLanguage } from '../../hooks/useSettings';
 import { RARITIES } from '../../../lib/analytics/constants';
 import type { Rarity } from '../../../types/kyara';
 import { SettingsSystemSection } from '../settings/SettingsSystemSection';
@@ -43,11 +44,11 @@ export function parseSettingsBackup(raw: unknown): {
   pinnedCards?: number[];
 } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error('Format JSON invalide : objet attendu.');
+    throw new Error(t('shellBackupInvalidObject'));
   }
   const obj = raw as Record<string, unknown>;
   if (!obj.settings || typeof obj.settings !== 'object' || Array.isArray(obj.settings)) {
-    throw new Error('Fichier invalide : section "settings" manquante.');
+    throw new Error(t('shellBackupMissingSettings'));
   }
   const settings = normalizeSettings(obj.settings as Partial<KyaraSettings>);
   const wishlist = Array.isArray(obj.wishlist)
@@ -120,9 +121,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      onToast('Configuration exportée (kyara-manager-backup.json)');
+      onToast(t('shellBackupExported'));
     } catch (err: any) {
-      onToast(err?.message || 'Erreur lors de l’export');
+      onToast(err?.message || t('shellBackupExportFailed'));
     }
   };
 
@@ -142,49 +143,50 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
       if (Object.keys(storagePatch).length > 0 && chrome.storage?.local?.set) {
         await chrome.storage.local.set(storagePatch);
       }
-      onToast('Sauvegarde importée et appliquée !');
+      onToast(t('shellBackupImported'));
     } catch (err: any) {
-      onToast(err?.message || 'Fichier JSON invalide');
+      onToast(err?.message || t('shellBackupInvalidJson'));
     }
   };
 
   return (
     <section className="tab-panel is-active">
       <form onSubmit={handleSave} className="settings-form">
-        {/* Language */}
-        <div className="card card--compact">
+        {!getHostedLanguage() && <div className="card card--compact">
           <div className="form-group">
-            <label className="form-label">{t('optLangTitle')}</label>
+            <label htmlFor="km-set-language" className="form-label">{t('optLangTitle')}</label>
             <p className="form-hint">{t('optLangDesc')}</p>
             <select
+              id="km-set-language"
               value={form.language}
               onChange={(e) => handleChange('language', e.target.value as Language)}
               className="select"
             >
+              <option value="auto">{t('shellAutoLanguage')}</option>
               <option value="fr">FR — Français</option>
               <option value="en">EN — English</option>
               <option value="es">ES — Español</option>
             </select>
           </div>
-        </div>
+        </div>}
 
         {/* Pricing Strategy */}
         <div className="card card--compact">
-          <h3 className="card__title">Stratégie de Vente &amp; Anti-Krach</h3>
+          <h3 className="card__title">{t('shellPricingTitle')}</h3>
 
           <div className="form-group" style={{ marginTop: '8px' }}>
-            <label className="form-label">Stratégie de tarification</label>
+            <label className="form-label">{t('shellPricingStrategy')}</label>
             <select
               value={form.autoSellStrategy}
               onChange={(e) => handleChange('autoSellStrategy', e.target.value as PricingStrategy)}
               className="select"
             >
-              <option value="recent20_median">Médiane des 20 offres live (Recommandé - Anti-krach)</option>
-              <option value="recent20_avg">Moyenne des 20 offres live</option>
-              <option value="flash">Vente Flash (Lowest - 1 ◆)</option>
-              <option value="quick">Rapide standard (Undercut - 1 ◆)</option>
-              <option value="balanced">Équilibrée (Médiane 7j)</option>
-              <option value="max">Maximiser le prix (Haut de fourchette)</option>
+              <option value="recent20_median">{t('shellRecent20Median')}</option>
+              <option value="recent20_avg">{t('shellRecent20Average')}</option>
+              <option value="flash">{t('shellFlashSale')}</option>
+              <option value="quick">{t('shellQuickSale')}</option>
+              <option value="balanced">{t('shellBalancedSale')}</option>
+              <option value="max">{t('shellMaxSale')}</option>
             </select>
           </div>
 
@@ -194,12 +196,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               checked={form.autoSellCrashProtection}
               onChange={(e) => handleChange('autoSellCrashProtection', e.target.checked)}
             />
-            <span>Protection Krach Live (débraye le garde-fou 70% si krach détecté)</span>
+            <span>{t('shellCrashProtection')}</span>
           </label>
 
           <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
             <div className="form-group" style={{ flex: 1 }}>
-              <label htmlFor="km-set-max-listings" className="form-label">Créneaux max</label>
+              <label htmlFor="km-set-max-listings" className="form-label">{t('shellMaxListings')}</label>
               <input
                 id="km-set-max-listings"
                 type="number"
@@ -211,27 +213,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               />
             </div>
             <div className="form-group" style={{ flex: 1 }}>
-              <label htmlFor="km-set-duration" className="form-label">Durée d&apos;annonce</label>
+              <label htmlFor="km-set-duration" className="form-label">{t('shellListingDuration')}</label>
               <select
                 id="km-set-duration"
                 value={form.autoSellDurationHours ?? 12}
                 onChange={(e) => handleChange('autoSellDurationHours', Number(e.target.value) as 12 | 24 | 48)}
                 className="select"
               >
-                <option value={12}>12 heures</option>
-                <option value={24}>24 heures</option>
-                <option value={48}>48 heures</option>
+                <option value={12}>{t('opt12h')}</option>
+                <option value={24}>{t('opt24h')}</option>
+                <option value={48}>{t('opt48h')}</option>
               </select>
             </div>
           </div>
 
           <div className="rarity-checks" style={{ marginTop: '8px' }}>
-            <span className="rarity-checks__label">Raretés auto-vendues :</span>
+            <span className="rarity-checks__label">{t('shellSalesRarities')}</span>
             {(RARITIES as Rarity[]).map((r) => {
               const list = form.autoSellRarities || ['C', 'U', 'R', 'E'];
               const checked = r === 'L' ? Boolean(form.autoSellIncludeL) : r === 'M' ? Boolean(form.autoSellIncludeM) : list.includes(r);
               return (
-                <label key={r} className="chip-check" title={`Inclure les doublons [${r}] dans la vente auto`}>
+                <label key={r} className="chip-check" title={t('shellAutoSellRarity', { rarity: r })}>
                   <input
                     type="checkbox"
                     checked={checked}
@@ -247,35 +249,34 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               );
             })}
           </div>
-          <p className="form-hint" style={{ marginTop: '4px' }}>Décochez [E] pour garder vos Épiques pour les échanges ([L]/[M] exclus par défaut).</p>
+          <p className="form-hint" style={{ marginTop: '4px' }}>{t('shellEpicTradingHint')}</p>
         </div>
 
         {/* Sell pace */}
         <div className="card card--compact">
           <h3 className="card__title" style={{ display: 'flex', alignItems: 'center' }}>
-            <BoltIcon /> Rythme de vente
+            <BoltIcon /> {t('shellSellPace')}
           </h3>
           <p className="form-hint">
-            Le mode adaptatif vend vite les cartes bon marché et laisse les cartes chères attendre un meilleur prix.
-            Le pilote ne retire que les annonces qu’il a créées.
+            {t('shellSellPaceHint')}
           </p>
           <div className="form-group" style={{ marginTop: '8px' }}>
-            <label className="form-label">Mode</label>
+            <label className="form-label">{t('shellSellPaceMode')}</label>
             <select
               value={form.autoSellMode}
               onChange={(e) => handleChange('autoSellMode', e.target.value as SellMode)}
               className="select"
             >
-              <option value="adaptive">Adaptatif (recommandé)</option>
-              <option value="fast">Rapide : tout écouler au plus vite</option>
-              <option value="normal">Normal : mes réglages de stratégie</option>
-              <option value="patient">Patient : viser le meilleur prix</option>
+              <option value="adaptive">{t('shellModeAdaptive')}</option>
+              <option value="fast">{t('shellModeFast')}</option>
+              <option value="normal">{t('shellModeNormal')}</option>
+              <option value="patient">{t('shellModePatient')}</option>
             </select>
           </div>
           {form.autoSellMode === 'adaptive' && (
             <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
               <div className="form-group" style={{ flex: 1 }}>
-                <label className="form-label">Vente rapide sous (◆)</label>
+                <label className="form-label">{t('shellFastBelow')}</label>
                 <input
                   type="number"
                   value={form.autoSellCheapBelow}
@@ -286,7 +287,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
                 />
               </div>
               <div className="form-group" style={{ flex: 1 }}>
-                <label className="form-label">Vente patiente dès (◆)</label>
+                <label className="form-label">{t('shellPatientAbove')}</label>
                 <input
                   type="number"
                   value={form.autoSellPremiumAbove}
@@ -300,7 +301,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           )}
           {(form.autoSellMode === 'adaptive' || form.autoSellMode === 'patient') && (
             <div className="form-group" style={{ marginTop: '8px' }}>
-              <label htmlFor="km-set-patient-rotation" className="form-label">Délai avant rotation des ventes patientes (min)</label>
+              <label htmlFor="km-set-patient-rotation" className="form-label">{t('shellPatientRotation')}</label>
               <input
                 id="km-set-patient-rotation"
                 type="number"
@@ -310,7 +311,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
                 onChange={(e) => handleChange('autoSellPatientRotationMinutes', Number(e.target.value))}
                 className="input input--num"
               />
-              <p className="form-hint">Rotation uniquement si tous les créneaux sont pris et qu’un doublon attend. 0 laisse l’annonce expirer.</p>
+              <p className="form-hint">{t('shellPatientRotationHint')}</p>
             </div>
           )}
           <label className="check-row" style={{ marginTop: '8px' }}>
@@ -319,7 +320,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               checked={form.autoSellRecycleExpired !== false}
               onChange={(e) => handleChange('autoSellRecycleExpired', e.target.checked)}
             />
-            <span>Recycler une carte rapide qui ne trouve pas preneur au prix plancher</span>
+            <span>{t('shellRecycleStale')}</span>
           </label>
         </div>
 
@@ -327,10 +328,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
         <div className="card card--compact">
           <h3 className="card__title" style={{ display: 'flex', alignItems: 'center' }}>
             <span className="kanji-box kanji-box--sm kanji-box--acc" style={{ marginRight: '6px' }} aria-hidden="true">速</span>
-            Mode Turbo Liquidité
+            {t('shellTurboTitle')}
           </h3>
           <p className="form-hint">
-            Libère des créneaux en recyclant des doublons à faible marge. Le seuil porte sur le montant net après les frais de vente.
+            {t('shellTurboHint')}
           </p>
 
           <label className="check-row" style={{ marginTop: '8px' }}>
@@ -339,11 +340,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               checked={form.autoSellTurboLiquidity}
               onChange={(e) => handleChange('autoSellTurboLiquidity', e.target.checked)}
             />
-            <span>Activer le mode Turbo Liquidité</span>
+            <span>{t('shellTurboEnabled')}</span>
           </label>
 
           <div className="form-group" style={{ marginTop: '8px' }}>
-            <label className="form-label">Recyclage direct si montant net après frais ≤ (◆)</label>
+            <label className="form-label">{t('shellTurboThreshold')}</label>
             <input
               type="number"
               value={form.autoSellTurboMaxNetProfit}
@@ -359,12 +360,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
 
         {/* Wishlist Auto-Buy */}
         <div className="card card--compact">
-          <h3 className="card__title">Mes Envies &amp; Marché</h3>
+          <h3 className="card__title">{t('shellMarketSettings')}</h3>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
               <div className="form-group">
-                <label htmlFor="km-set-reserve" className="form-label">Réserve (◆)</label>
+                <label htmlFor="km-set-reserve" className="form-label">{t('shellReserve')}</label>
                 <input
                   id="km-set-reserve"
                   type="number"
@@ -377,7 +378,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="km-set-margin" className="form-label">Marge flip %</label>
+                <label htmlFor="km-set-margin" className="form-label">{t('shellFlipMargin')}</label>
                 <input
                   id="km-set-margin"
                   type="number"
@@ -390,7 +391,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="km-set-profit" className="form-label">Profit min (◆)</label>
+                <label htmlFor="km-set-profit" className="form-label">{t('shellMinimumProfit')}</label>
                 <input
                   id="km-set-profit"
                   type="number"
@@ -410,7 +411,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
                 checked={form.wishlistAutoBuyEnabled}
                 onChange={(e) => handleChange('wishlistAutoBuyEnabled', e.target.checked)}
               />
-              <span>Auto-achat des cartes en wishlist dès qu&apos;une offre respecte le budget</span>
+              <span>{t('shellWishlistAutoBuy')}</span>
             </label>
 
             <label className="check-row" style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}>
@@ -419,28 +420,28 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
                 checked={form.autoSellVelocityFirst}
                 onChange={(e) => handleChange('autoSellVelocityFirst', e.target.checked)}
               />
-              <span>Prioriser la vélocité de vente (ne lister que les cartes fluides)</span>
+              <span>{t('shellPrioritizeVelocity')}</span>
             </label>
           </div>
         </div>
 
         {/* Boosters */}
         <div className="card card--compact">
-          <h3 className="card__title">Boosters &amp; Ouverture Auto</h3>
+          <h3 className="card__title">{t('shellBoosterSettings')}</h3>
           <label
             className="check-row"
             style={{ marginTop: '8px' }}
-            title="Désactivé : garde tes boosters bonus et tickets de côté pour les drops d'Éveil"
+            title={t('shellBonusPacksHint')}
           >
             <input
               type="checkbox"
               checked={Boolean(form.autoOpenUseBonusPacks)}
               onChange={(e) => handleChange('autoOpenUseBonusPacks', e.target.checked)}
             />
-            <span>Utiliser les boosters bonus / tickets en réserve</span>
+            <span>{t('shellUseBonusPacks')}</span>
           </label>
           <p className="form-hint" style={{ marginTop: '4px' }}>
-            Désactivé : garde tes boosters bonus et tickets de côté pour les drops d&apos;Éveil
+            {t('shellBonusPacksHint')}
           </p>
         </div>
 
@@ -451,7 +452,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
           onOpenReleaseNotes={onOpenReleaseNotes}
-          releaseNotesLanguage={settings.language}
+          releaseNotesLanguage={getLanguage()}
         />
 
         {/* Actions */}

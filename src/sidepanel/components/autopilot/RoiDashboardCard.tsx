@@ -1,6 +1,6 @@
 import React from 'react';
 import type { CumulativeStats } from '../../../types/journal';
-import { t } from '../../../lib/i18n';
+import { t, formatNumber } from '../../../lib/i18n';
 
 export interface RoiDashboardCardProps {
   stats: CumulativeStats;
@@ -26,10 +26,10 @@ export const RoiDashboardCard: React.FC<RoiDashboardCardProps> = ({ stats, onRes
   })();
 
   const roiBoxes = [
-    { cls: 'roi-stat-box--chakra', label: 'Chakra total généré', iconCls: 'roi-icon--gold', icon: <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />, val: `+${new Intl.NumberFormat('fr-FR').format(totalRoiChakra)} ◆` },
-    { cls: '', label: 'Ventes marché', iconCls: 'roi-icon--acc', icon: <><line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" /></>, val: `${stats.cardsSold || 0} vendue(s)`, sub: `+${stats.chakraFromSales || 0} ◆ net` },
-    { cls: '', label: 'Recyclage', iconCls: 'roi-icon--ok', icon: <><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></>, val: `${stats.cardsRecycled || 0} recyclée(s)`, sub: `+${stats.chakraFromRecycle || 0} ◆` },
-    { cls: '', label: 'Boosters & Tirages', iconCls: 'roi-icon--purple', icon: <><polyline points="21 8 21 21 3 21 3 8" /><rect x="1" y="3" width="22" height="5" /><line x1="10" y1="12" x2="14" y2="12" /></>, val: `${stats.boostersOpenedCount || 0} ouverts`, sub: `${(stats.mythicsPulledCount || 0) + (stats.legendariesPulledCount || 0)} L/M tirées` }
+    { cls: 'roi-stat-box--chakra', label: t('panelRoiDashboardTotalChakraEarned'), iconCls: 'roi-icon--gold', icon: <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />, val: `+${formatNumber(totalRoiChakra)} ◆` },
+    { cls: '', label: t('panelRoiDashboardMarketSales'), iconCls: 'roi-icon--acc', icon: <><line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" /></>, val: t('panelRoiCardsSold', { count: stats.cardsSold || 0 }), sub: t('panelRoiNetGain', { chakra: stats.chakraFromSales || 0 }) },
+    { cls: '', label: t('panelRoiDashboardRecycling'), iconCls: 'roi-icon--ok', icon: <><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></>, val: t('panelRoiDashboardRecycled', { p1: stats.cardsRecycled || 0 }), sub: `+${formatNumber(stats.chakraFromRecycle || 0)} ◆` },
+    { cls: '', label: t('panelRoiBoostersAndPulls'), iconCls: 'roi-icon--purple', icon: <><polyline points="21 8 21 21 3 21 3 8" /><rect x="1" y="3" width="22" height="5" /><line x1="10" y1="12" x2="14" y2="12" /></>, val: t('panelRoiBoostersOpened', { count: stats.boostersOpenedCount || 0 }), sub: t('panelRoiDashboardLMPulled', { p1: (stats.mythicsPulledCount || 0) + (stats.legendariesPulledCount || 0) }) }
   ];
 
   return (
@@ -60,11 +60,11 @@ export const RoiDashboardCard: React.FC<RoiDashboardCardProps> = ({ stats, onRes
 
       <div className="roi-yield-strip font-mono">
         <span>
-          Rendement : <strong>{hourlyRate.toLocaleString('fr-FR')} ◆/h</strong> · Projection 8h :{' '}
-          <strong className="roi-yield-strip__proj">~{projected8h.toLocaleString('fr-FR')} ◆</strong>
+          {t('panelRoiDashboardYield')} <strong>{formatNumber(hourlyRate)} ◆/h</strong> {t('panelRoiDashboard8hProjection')}{' '}
+          <strong className="roi-yield-strip__proj">~{formatNumber(projected8h)} ◆</strong>
         </span>
         {sparklineCoords && (
-          <svg className="roi-sparkline" viewBox="0 0 240 34" preserveAspectRatio="none" aria-label="Historique de rendement horaire 24h">
+          <svg className="roi-sparkline" viewBox="0 0 240 34" preserveAspectRatio="none" aria-label={t('panelRoiDashboardHourlyEarningsHistoryOver24Hours')}>
             <defs>
               <linearGradient id="roiSparkGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#f5c518" stopOpacity="0.32" />

@@ -17,6 +17,7 @@ import { useWishlist } from './hooks/useWishlist';
 import { useBestPulls } from './hooks/useBestPulls';
 import { UpdateNotice } from './components/UpdateNotice';
 import { ReleaseNotesHistory } from './components/ReleaseNotesHistory';
+import { t } from '../lib/i18n';
 import { useExtensionReleaseNotes } from './hooks/useExtensionReleaseNotes';
 import { DesktopPromoBanner, openDesktopReleaseUrl } from './components/DesktopPromoBanner';
 
@@ -32,8 +33,8 @@ export const App: React.FC = () => {
   const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set([resolveInitialTab()]));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const drawer = new URLSearchParams(window.location.search).get('mode') === 'overlay';
-  const { settings, updateSettings } = useSettings();
-  const releaseNotes = useExtensionReleaseNotes(settings.language);
+  const { settings, language, updateSettings } = useSettings();
+  const releaseNotes = useExtensionReleaseNotes(language);
   const releaseNotesDialog = React.useRef<HTMLDialogElement>(null);
   const releaseNotesTrigger = React.useRef<Element | null>(null);
   const openReleaseNotes = releaseNotes.installedVersion ? () => {
@@ -121,21 +122,21 @@ export const App: React.FC = () => {
         <UpdateNotice
           onOpenReleaseNotes={openReleaseNotes}
           unreadReleaseNotesVersion={releaseNotes.unreadVersion}
-          releaseNotesLanguage={settings.language}
+          releaseNotesLanguage={language}
         />
         {!drawer && <DesktopPromoBanner />}
         {(error || dashboard?.error) && <div className="connection-notice" role="alert">
           <p>{error || dashboard?.error}</p>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            <button className="btn btn--ghost btn--xs" onClick={() => void chrome.runtime.sendMessage({ type: 'km:open-kyara-tab' })}>Ouvrir Kyara</button>
+            <button className="btn btn--ghost btn--xs" onClick={() => void chrome.runtime.sendMessage({ type: 'km:open-kyara-tab' })}>{t('openKyara')}</button>
             {chrome.runtime?.id !== 'kyara-manager-desktop' && (
               <button className="btn btn--ghost btn--xs" onClick={openDesktopReleaseUrl}>
-                Ou utiliser l'app Desktop sans onglet →
+                {t('shellOpenDesktop')}
               </button>
             )}
           </div>
         </div>}
-        {settings.dryRun && <p className="connection-notice" role="status">Mode simulation actif : aucune modification envoyée à Kyara.</p>}
+        {settings.dryRun && <p className="connection-notice" role="status">{t('shellSimulation')}</p>}
         {visitedTabs.has('autopilot') && (
           <div
             key="autopilot"
@@ -285,7 +286,7 @@ export const App: React.FC = () => {
           dialogRef={releaseNotesDialog}
           installedVersion={releaseNotes.installedVersion}
           notes={releaseNotes.notes}
-          language={settings.language}
+          language={language}
           onClose={() => {
             if (releaseNotesTrigger.current && !releaseNotesTrigger.current.isConnected) {
               document.getElementById('km-tab-settings')?.focus();

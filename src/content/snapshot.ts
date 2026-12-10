@@ -10,6 +10,7 @@ import { fetchArcadeSummary } from './automation/games';
 import { scanMarketDealsInternal, scanProfitableTrades } from './scanner';
 import { computeNetProceeds } from '../lib/analytics/fees';
 import { evaluateDuplicate } from '../lib/analytics/duplicates';
+import { dashboardCopy } from '../lib/analytics/dashboard-copy';
 import { rankBoostersForCollection } from '../lib/analytics/boosters';
 import { computeRenaissanceSummary } from '../lib/analytics/renaissance';
 import { computeSeriesProgress } from '../lib/analytics/series';
@@ -152,6 +153,7 @@ async function buildDashboardSnapshot({
   focusRarities
 }: RefreshSnapshotOptions = {}): Promise<any> {
   await loadSettings();
+  const label = dashboardCopy(state.currentSettings.language);
 
   const commitUnauth = async (error: string, opts?: { isGuest?: boolean; guestPseudo?: string | null }) => {
     const unauth = buildUnauthenticatedSnapshot(error, opts);
@@ -170,18 +172,18 @@ async function buildDashboardSnapshot({
   } catch (err: any) {
     return commitUnauth(
       err?.status === 401
-        ? 'Session expirée ou non connectée sur kyara.games.'
-        : `Connexion à kyara.games en cours (${err?.message || "vérifie l'onglet"})…`
+        ? label('expired')
+        : label('connecting', err?.message || label('checkTab'))
     );
   }
 
   const me = bootstrap?.me || bootstrap;
   if (!me || !me.id) {
-    return commitUnauth('Connecte-toi à ton compte sur kyara.games pour activer Kyara Manager.');
+    return commitUnauth(label('signIn'));
   }
   if (isGuestKyaraAccount(me)) {
     return commitUnauth(
-      'Session invité détectée sur kyara.games — connecte-toi à ton vrai compte Discord avant d’activer le pilote.',
+      label('guest'),
       { isGuest: true, guestPseudo: me.pseudo || null }
     );
   }

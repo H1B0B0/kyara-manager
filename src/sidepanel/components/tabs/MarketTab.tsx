@@ -6,7 +6,7 @@ import { RenaissancePanel } from '../market/RenaissancePanel';
 import { BatchBuyPanel } from '../market/BatchBuyPanel';
 import { SeriesSniperPanel } from '../market/SeriesSniperPanel';
 import { BuyOrdersPanel } from '../market/BuyOrdersPanel';
-import { t } from '../../../lib/i18n';
+import { t, formatNumber } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
 
 export interface MarketTabProps {
@@ -26,12 +26,12 @@ type DealCategory = 'ALL' | 'RENAISSANCE' | 'MISSING' | 'FLIP' | 'WISHLIST';
 type DealSort = 'profit' | 'price_asc' | 'discount' | 'missing';
 
 const RARITY_CHIPS: Array<'ALL' | Rarity> = ['ALL', 'C', 'U', 'R', 'E', 'L', 'M'];
-const CATEGORY_CHIPS: Array<{ key: DealCategory; label: string }> = [
-  { key: 'ALL', label: 'Tous' },
-  { key: 'RENAISSANCE', label: 'Renaissance' },
-  { key: 'MISSING', label: 'Manquantes' },
-  { key: 'FLIP', label: 'Flips' },
-  { key: 'WISHLIST', label: 'Envies' }
+const getCategoryChips = (): Array<{ key: DealCategory; label: string }> => [
+  { key: 'ALL', label: t('panelMarketAll') },
+  { key: 'RENAISSANCE', label: t('panelBuyOrdersRebirth') },
+  { key: 'MISSING', label: t('panelMarketMissing') },
+  { key: 'FLIP', label: t('panelMarketFlips') },
+  { key: 'WISHLIST', label: t('panelMarketWishlist') }
 ];
 
 const SwapArrow: React.FC = () => (
@@ -56,7 +56,7 @@ const ExternalIcon: React.FC = () => (
 const formatChakra = (val: number | null | undefined, signed = false): string => {
   if (val === null || val === undefined || !Number.isFinite(val)) return '—';
   const prefix = signed && val > 0 ? '+' : '';
-  return `${prefix}${val} ◆`;
+  return `${prefix}${formatNumber(val)} ◆`;
 };
 
 export const MarketTab: React.FC<MarketTabProps> = ({
@@ -81,11 +81,11 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
   const runDealsScan = async () => {
     setScanning(true);
-    onToast('Scan des annonces du marché en cours…');
+    onToast(t('panelMarketScanningMarketListings'));
     try {
       if (onScanDeals) {
         const res = await onScanDeals();
-        onToast(`${(res?.dashboard?.deals || []).length} opportunité(s) trouvée(s)`);
+        onToast(t('panelMarketOpportunitiesFound', { p1: (res?.dashboard?.deals || []).length }));
       } else {
         onRefresh();
       }
@@ -136,7 +136,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
       });
       if (res?.ok) added += 1;
     }
-    onToast(`${added} carte(s) de ${s.series} ajoutée(s) aux envies`);
+    onToast(t('panelMarketCardsFromAddedToTheWishlist', { p1: added, p2: s.series }));
     onRefresh();
   };
 
@@ -165,16 +165,16 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
   const handleBuy = async (deal: MarketDeal) => {
     setBuyingId(deal.listingId);
-    onToast(`Achat de ${deal.name} en cours…`);
+    onToast(t('panelMarketPurchasing', { p1: deal.name }));
     const res = await sendCommand({
       type: 'km:cmd:buy-listing', listingId: deal.listingId, price: deal.buyPrice, name: deal.name
     });
     setBuyingId(null);
     if (res?.ok) {
-      onToast(`Acheté avec succès : ${deal.name} (${deal.buyPrice} ◆)`);
+      onToast(t('panelMarketPurchased', { p1: deal.name, p2: deal.buyPrice }));
       onRefresh();
     } else {
-      onToast(res?.error || 'Erreur lors de l’achat');
+      onToast(res?.error || t('panelMarketCouldNotCompleteThePurchase'));
     }
   };
 
@@ -191,12 +191,12 @@ export const MarketTab: React.FC<MarketTabProps> = ({
         />
 
         <div className="market-cockpit-main">
-          <div className="market-subtabs" role="tablist" aria-label="Vues du marché">
+          <div className="market-subtabs" role="tablist" aria-label={t('panelMarketMarketViews')}>
         {([
-          ['deals', `Offres (${deals.length})`],
-          ['batch', 'Lots'],
-          ['series', `Séries (${seriesCount})`],
-          ['orders', 'Ordres']
+          ['deals', t('panelMarketOffersCount', { count: deals.length })],
+          ['batch', t('panelMarketBatches')],
+          ['series', t('panelMarketSeries', { p1: seriesCount })],
+          ['orders', t('panelMarketOrders')]
         ] as Array<[MarketSubTab, string]>).map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={subTab === key} className={`market-subtab ${subTab === key ? 'is-active' : ''}`} onClick={() => setSubTab(key)}>
             {label}
@@ -206,9 +206,9 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
       {subTab === 'deals' && (
         <>
-          <div className="offers-subswitch" role="group" aria-label="Type d'offres">
-            <button type="button" className={`offers-subswitch__pill ${offersView === 'listings' ? 'is-active' : ''}`} onClick={() => setOffersView('listings')}>Annonces ({deals.length})</button>
-            <button type="button" className={`offers-subswitch__pill ${offersView === 'trades' ? 'is-active' : ''}`} onClick={() => setOffersView('trades')}>Échanges ({trades.length})</button>
+          <div className="offers-subswitch" role="group" aria-label={t('panelMarketOfferType')}>
+            <button type="button" className={`offers-subswitch__pill ${offersView === 'listings' ? 'is-active' : ''}`} onClick={() => setOffersView('listings')}>{t('panelMarketListings')}{deals.length})</button>
+            <button type="button" className={`offers-subswitch__pill ${offersView === 'trades' ? 'is-active' : ''}`} onClick={() => setOffersView('trades')}>{t('panelMarketTrades')}{trades.length})</button>
           </div>
 
           {offersView === 'listings' ? (
@@ -218,8 +218,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
               <div className="tile-head tile-head--sm">
                 <span className="kanji-box kanji-box--sm kanji-box--acc" aria-hidden="true">市</span>
                 <div>
-                  <h2 className="card__title">Scanner d'Opportunités</h2>
-                  <p className="card__desc">Annonces sous la médiane live &amp; cartes manquantes ciblées.</p>
+                  <h2 className="card__title">{t('panelMarketOpportunityScanner')}</h2>
+                  <p className="card__desc">{t('panelMarketListingsBelowTheLiveMedianAndTargeted')}</p>
                 </div>
               </div>
               <button
@@ -227,37 +227,37 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 onClick={() => void runDealsScan()}
               >
                 <ScanIcon />
-                <span>{scanning ? 'Scan…' : 'Scanner'}</span>
+                <span>{scanning ? t('panelBuyOrdersScanning') : t('panelBuyOrdersScan')}</span>
               </button>
             </div>
 
             <div className="market-filter-bar">
               <input
                 type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher carte ou série…" className="input input--search" aria-label="Rechercher dans les opportunités"
+                placeholder={t('panelMarketSearchCardsOrSeries')} className="input input--search" aria-label={t('panelMarketSearchOpportunities')}
               />
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as DealSort)} className="select market-sort-select" aria-label="Trier les opportunités">
-                <option value="profit">Meilleur profit</option>
-                <option value="price_asc">Prix croissant</option>
-                <option value="discount">Remise %</option>
-                <option value="missing">Manquantes</option>
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as DealSort)} className="select market-sort-select" aria-label={t('panelMarketSortOpportunities')}>
+                <option value="profit">{t('panelMarketBestProfit')}</option>
+                <option value="price_asc">{t('panelMarketLowestPriceFirst')}</option>
+                <option value="discount">{t('panelMarketDiscount')}</option>
+                <option value="missing">{t('panelMarketMissing')}</option>
               </select>
               <div className="view-toggle">
-                <button type="button" className={`view-toggle__btn ${viewMode === 'cards' ? 'is-active' : ''}`} onClick={() => setViewMode('cards')}>Fiches</button>
-                <button type="button" className={`view-toggle__btn ${viewMode === 'table' ? 'is-active' : ''}`} onClick={() => setViewMode('table')}>Table</button>
+                <button type="button" className={`view-toggle__btn ${viewMode === 'cards' ? 'is-active' : ''}`} onClick={() => setViewMode('cards')}>{t('panelDuplicatesCards')}</button>
+                <button type="button" className={`view-toggle__btn ${viewMode === 'table' ? 'is-active' : ''}`} onClick={() => setViewMode('table')}>{t('panelDuplicatesTable')}</button>
               </div>
             </div>
 
-            <div className="capsule-pills market-chip-row" aria-label="Filtrer par rareté">
+            <div className="capsule-pills market-chip-row" aria-label={t('panelMarketFilterByRarity')}>
               {RARITY_CHIPS.map((r) => (
                 <button key={r} type="button" onClick={() => setRarityFilter(r)} className={`capsule-pill capsule-pill--xs ${rarityFilter === r ? 'is-active' : ''}`}>
-                  {r === 'ALL' ? 'Toutes' : r}
+                  {r === 'ALL' ? t('panelMarketAll2') : r}
                 </button>
               ))}
             </div>
 
-            <div className="capsule-pills market-chip-row" aria-label="Filtrer par catégorie">
-              {CATEGORY_CHIPS.map((c) => (
+            <div className="capsule-pills market-chip-row" aria-label={t('panelMarketFilterByCategory')}>
+              {getCategoryChips().map((c) => (
                 <button key={c.key} type="button" onClick={() => setCategoryFilter(c.key)} className={`capsule-pill capsule-pill--xs ${categoryFilter === c.key ? 'is-active' : ''}`}>
                   {c.label}
                 </button>
@@ -268,10 +268,10 @@ export const MarketTab: React.FC<MarketTabProps> = ({
           {filteredDeals.length === 0 ? (
             <div className="empty-state-box">
               <span className="empty-state-box__icon">市</span>
-              <strong className="empty-state-box__title">Aucune opportunité correspondante</strong>
+              <strong className="empty-state-box__title">{t('panelMarketNoMatchingOpportunities')}</strong>
               <p className="empty-state-box__text">{t('noDeals')}</p>
               <button type="button" disabled={scanning} onClick={() => void runDealsScan()} className="btn btn--ghost btn--sm" style={{ marginTop: '8px' }}>
-                {scanning ? 'Scan en cours…' : 'Scanner le marché maintenant'}
+                {scanning ? t('panelMarketScanning') : t('panelMarketScanTheMarketNow')}
               </button>
             </div>
           ) : viewMode === 'cards' ? (
@@ -288,22 +288,22 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                     </div>
                     <div className="deal-card__badge-stack">
                       {d.discountPct > 0 && <span className="discount-pill">-{d.discountPct}%</span>}
-                      {d.isRenaissanceNeed && <span className="renaissance-badge">Renaissance</span>}
-                      {d.isMissing && !d.isRenaissanceNeed && <span className="missing-badge">Manquante</span>}
+                      {d.isRenaissanceNeed && <span className="renaissance-badge">{t('panelBuyOrdersRebirth')}</span>}
+                      {d.isMissing && !d.isRenaissanceNeed && <span className="missing-badge">{t('panelMarketMissing2')}</span>}
                     </div>
                   </div>
 
                   <div className="deal-card__metrics">
                     <div className="metric-cell">
-                      <span className="metric-cell__label">Prix Achat</span>
+                      <span className="metric-cell__label">{t('panelMarketPurchasePrice')}</span>
                       <strong className="metric-cell__val metric-cell__val--buy">{d.buyPrice} ◆</strong>
                     </div>
                     <div className="metric-cell">
-                      <span className="metric-cell__label">Revente Cible</span>
+                      <span className="metric-cell__label">{t('panelMarketTargetResale')}</span>
                       <strong className="metric-cell__val">{formatChakra(d.targetResalePrice)}</strong>
                     </div>
                     <div className="metric-cell">
-                      <span className="metric-cell__label">Gain Net</span>
+                      <span className="metric-cell__label">{t('panelMarketNetProceeds')}</span>
                       <strong className={`metric-cell__val ${d.flipProfit != null && d.flipProfit > 0 ? 'metric-cell__val--gain' : ''}`}>
                         {formatChakra(d.flipProfit, true)}
                       </strong>
@@ -312,10 +312,10 @@ export const MarketTab: React.FC<MarketTabProps> = ({
 
                   <div className="deal-card__footer">
                     <span className="deal-card__roi">
-                      {d.roiPct != null ? `ROI : +${d.roiPct}%` : 'ROI : —'} · {d.sales7d} ventes/7j
+                      {d.roiPct != null ? `ROI : +${d.roiPct}%` : 'ROI : —'} · {formatNumber(d.sales7d)} {t('panelMarketSales7d')}
                     </span>
                     <button type="button" onClick={() => handleBuy(d)} disabled={buyingId === d.listingId} className="btn btn--primary btn--xs">
-                      {buyingId === d.listingId ? 'Achat…' : `Acheter (${d.buyPrice} ◆)`}
+                      {buyingId === d.listingId ? t('panelBatchBuyBuying') : t('panelBuyWithPrice', { price: d.buyPrice })}
                     </button>
                   </div>
                 </div>
@@ -340,8 +340,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       <td data-label={t('thCard')}>
                         <RarityPill rarity={d.rarity} />
                         <strong>{d.name}</strong>
-                        {d.isRenaissanceNeed && <span className="renaissance-badge" style={{ marginLeft: '4px' }}>Ren.</span>}
-                        {d.isMissing && !d.isRenaissanceNeed && <span className="missing-badge" style={{ marginLeft: '4px' }}>Manq.</span>}
+                        {d.isRenaissanceNeed && <span className="renaissance-badge" style={{ marginLeft: '4px' }}>{t('panelMarketRebirth')}</span>}
+                        {d.isMissing && !d.isRenaissanceNeed && <span className="missing-badge" style={{ marginLeft: '4px' }}>{t('panelMarketMissing3')}</span>}
                       </td>
                       <td data-label={t('thBuy')} className="num font-mono">{d.buyPrice} ◆</td>
                       <td data-label={t('thMedian7d')} className="num font-mono">{formatChakra(d.refMedian)}</td>
@@ -367,8 +367,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 <div className="tile-head tile-head--sm">
                   <span className="kanji-box kanji-box--sm kanji-box--cyan" aria-hidden="true">換</span>
                   <div>
-                    <h3 className="card__title">Échanges Rentables</h3>
-                    <p className="card__desc">Propositions d&apos;échange du marché où vous gagnez de la valeur.</p>
+                    <h3 className="card__title">{t('panelMarketProfitableTrades')}</h3>
+                    <p className="card__desc">{t('panelMarketMarketTradesThatOfferYouAGain')}</p>
                   </div>
                 </div>
                 <span className="badge font-mono">{trades.length}</span>
@@ -376,7 +376,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
               {trades.length === 0 ? (
                 <div className="empty-state-box">
                   <span className="empty-state-box__icon">換</span>
-                  <p className="empty-state-box__text">Aucun échange avantageux disponible sur le marché pour l&apos;instant.</p>
+                  <p className="empty-state-box__text">{t('panelMarketNoProfitableTradesOnTheMarketRight')}</p>
                 </div>
               ) : (
                 <div className="trades-list">
@@ -385,14 +385,14 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       <div className="trade-item__row">
                         <div className="trade-item__col">
                           <span className="trade-item__label">
-                            Offert {tr.offered.isMissing && <span className="missing-badge" style={{ marginLeft: '4px' }}>Manquante</span>}
+                            {t('panelMarketOffered')} {tr.offered.isMissing && <span className="missing-badge" style={{ marginLeft: '4px' }}>{t('panelMarketMissing2')}</span>}
                           </span>
                           <strong><RarityPill rarity={tr.offered.rarity} />{tr.offered.name}</strong>
                           <span className="trade-item__val font-mono">{tr.offered.median7d} ◆</span>
                         </div>
                         <div className="trade-item__arrow"><SwapArrow /></div>
                         <div className="trade-item__col">
-                          <span className="trade-item__label">Demandé</span>
+                          <span className="trade-item__label">{t('panelMarketRequested')}</span>
                           <strong><RarityPill rarity={tr.wanted.rarity} />{tr.wanted.name}</strong>
                           <span className="trade-item__val font-mono">{tr.wanted.median7d} ◆</span>
                         </div>
@@ -401,7 +401,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                       <div className="trade-item__actions">
                         <button type="button" className="btn btn--ghost btn--xs" onClick={() => void chrome.tabs?.create({ url: 'https://kyara.games/marche?onglet=echanges' })}>
                           <ExternalIcon />
-                          <span>Voir sur Kyara</span>
+                          <span>{t('panelMarketViewOnKyara')}</span>
                         </button>
                       </div>
                     </div>

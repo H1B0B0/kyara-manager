@@ -1,3 +1,4 @@
+import { t } from '../../../lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { BatchMissingPreview, Rarity } from '../../../types/kyara';
 import type { KyaraSettings } from '../../../types/settings';
@@ -17,8 +18,8 @@ export interface BatchBuyPanelProps {
 
 const DEFAULT_MAX_PRICES: Record<Rarity, number> = { C: 5, U: 6, R: 10, E: 35, L: 140, M: 600 };
 
-const RARITY_OPTIONS: Array<{ value: Rarity | 'RENAISSANCE'; label: string }> = [
-  { value: 'RENAISSANCE', label: 'Focus' }, { value: 'C', label: 'C' }, { value: 'U', label: 'U' },
+const getRarityOptions = (): Array<{ value: Rarity | 'RENAISSANCE'; label: string }> => [
+  { value: 'RENAISSANCE', label: t('panelBatchBuyFocus') }, { value: 'C', label: 'C' }, { value: 'U', label: 'U' },
   { value: 'R', label: 'R' }, { value: 'E', label: 'E' }, { value: 'L', label: 'L' }, { value: 'M', label: 'M' }
 ];
 
@@ -119,14 +120,14 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
       } as any) as Promise<any>);
       if (res?.ok && res.preview) {
         setPreview(res.preview as BatchMissingPreview);
-        if (res.preview.totalFound === 0) onToast(`Aucune carte manquante trouvée ≤ ${maxUnitPrice} ◆ (augmente le prix max).`);
-      } else onToast(res?.error || 'Erreur lors de la prévisualisation du lot');
+        if (res.preview.totalFound === 0) onToast(t('panelBatchBuyNoMissingCardsFoundAtOrBelow', { p1: maxUnitPrice }));
+      } else onToast(res?.error || t('panelBatchBuyCouldNotPreviewTheBatch'));
     } finally { setPreviewing(false); }
   };
 
   const handleExecute = async () => {
     setBuying(true);
-    onToast('Exécution de l’achat par lot en cours…');
+    onToast(t('panelBatchBuyBuyingBatch'));
     try {
       const res = await (sendCommand({
         type: 'km:cmd:execute-batch-buy',
@@ -143,13 +144,13 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
         const totalSpent = res.result?.totalSpent ?? res.totalSpent ?? 0;
         const stoppedReason = res.result?.stoppedReason;
         if (boughtCount > 0) {
-          onToast(`Lot acheté : ${boughtCount} carte(s) manquante(s) pour ${totalSpent} ◆${stoppedReason ? ` (${stoppedReason})` : ''}`);
+          onToast(t('panelBatchBuyBatchPurchasedMissingCardsFor', { p1: boughtCount, p2: totalSpent, p3: stoppedReason ? ` (${stoppedReason})` : '' }));
         } else {
-          onToast(`Aucun achat effectué : ${stoppedReason || `aucune carte manquante en vente ≤ ${maxUnitPrice} ◆`}`);
+          onToast(t('panelBatchBuyNoPurchaseMade', { p1: stoppedReason || t('panelBatchBuyNoMissingBelow', { price: maxUnitPrice }) }));
         }
         setPreview(null);
         onRefresh();
-      } else onToast(res?.error || "Erreur lors de l'achat par lot");
+      } else onToast(res?.error || t('panelBatchBuyCouldNotBuyTheBatch'));
     } finally { setBuying(false); }
   };
 
@@ -161,8 +162,8 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
         <div className="tile-head">
           <span className="kanji-box kanji-box--gold" aria-hidden="true">買</span>
           <div>
-            <h2 className="card__title">Achat par Lot (Manquantes)</h2>
-            <p className="card__desc">Achète uniquement des cartes que tu ne possèdes pas (0 doublon).</p>
+            <h2 className="card__title">{t('panelBatchBuyBatchBuyMissingCards')}</h2>
+            <p className="card__desc">{t('panelBatchBuyBuyOnlyCardsYouDonTOwn')}</p>
           </div>
         </div>
       </div>
@@ -170,15 +171,15 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
       {seriesContext && (
         <div className="batch-series-banner" role="status">
           <span className="batch-series-banner__text">
-            Série ciblée : <strong>{seriesContext.series}</strong>{' '}
-            <span className="font-mono">({seriesContext.characterIds.length} manquantes)</span>
+            {t('panelBatchBuyTargetSeries')} <strong>{seriesContext.series}</strong>{' '}
+            <span className="font-mono">({seriesContext.characterIds.length} {t('panelBatchBuyMissing')}</span>
           </span>
           {onClearSeriesContext && (
             <button
               type="button"
               className="batch-series-banner__close"
               onClick={() => { setPreview(null); onClearSeriesContext(); }}
-              aria-label="Retirer le ciblage de série"
+              aria-label={t('panelBatchBuyClearTheTargetSeries')}
             >
               <CloseIcon />
             </button>
@@ -187,9 +188,9 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
       )}
 
       <div className="batch-section">
-        <span className="batch-label">Rareté cible</span>
+        <span className="batch-label">{t('panelBatchBuyTargetRarity')}</span>
         <div className="capsule-pills batch-pills">
-          {RARITY_OPTIONS.map((opt) => (
+          {getRarityOptions().map((opt) => (
             <button key={opt.value} type="button" onClick={() => handleSelectRarity(opt.value)} className={`capsule-pill ${rarity === opt.value ? 'is-active' : ''}`}>
               {opt.label}
             </button>
@@ -199,7 +200,7 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
 
       <div className="batch-section">
         <div className="batch-qty-row">
-          <span className="batch-label">Quantité</span>
+          <span className="batch-label">{t('panelBatchBuyQuantity')}</span>
           <div className="batch-qty-controls">
             <div className="capsule-pills batch-pills batch-pills--inline">
               {QTY_PRESETS.map((preset) => (
@@ -211,7 +212,7 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
             <input
               type="number" min={1} max={150} value={qty}
               onChange={(e) => { setQty(Math.max(1, Math.min(150, Number(e.target.value) || 1))); setPreview(null); }}
-              className="input input--num batch-qty-input" aria-label="Quantité personnalisée"
+              className="input input--num batch-qty-input" aria-label={t('panelBatchBuyCustomQuantity')}
             />
           </div>
         </div>
@@ -219,7 +220,7 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
 
       <div className="batch-inputs-row">
         <label className="batch-field">
-          <span className="batch-label">Prix max / carte (◆)</span>
+          <span className="batch-label">{t('panelBatchBuyMaxPricePerCard')}</span>
           <input
             type="number" min={1} max={5000} value={maxUnitPrice}
             onChange={(e) => { setCustomPriceEdited(true); setMaxUnitPrice(Math.max(1, Number(e.target.value) || 1)); setPreview(null); }}
@@ -227,9 +228,9 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
           />
         </label>
         <label className="batch-field">
-          <span className="batch-label">Budget max (◆, optionnel)</span>
+          <span className="batch-label">{t('panelBatchBuyMaxBudgetOptional')}</span>
           <input
-            type="number" min={1} max={999999} placeholder="Illimité" value={maxTotalBudget}
+            type="number" min={1} max={999999} placeholder={t('panelBatchBuyUnlimited')} value={maxTotalBudget}
             onChange={(e) => { setMaxTotalBudget(e.target.value); setPreview(null); }}
             className="input input--num batch-field__input"
           />
@@ -237,30 +238,30 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
       </div>
 
       <div className="batch-budget-info font-mono">
-        Solde : <strong>{userChakra} ◆</strong> · Réserve protégée : {minReserve} ◆ · Disponible :{' '}
+        {t('panelBatchBuyBalance')} <strong>{userChakra} ◆</strong> {t('panelBatchBuyProtectedReserve')} {minReserve} {t('panelBatchBuyAvailable')}{' '}
         <strong className={spendable > 0 ? 'text-gain' : ''}>{spendable} ◆</strong>
       </div>
 
       <div className="batch-actions">
         <button type="button" onClick={handlePreview} disabled={previewing || buying} className="btn btn--ghost btn--sm">
           <SearchIcon />
-          <span>{previewing ? 'Recherche…' : 'Prévisualiser le lot'}</span>
+          <span>{previewing ? t('panelBatchBuySearching') : t('panelBatchBuyPreviewBatch')}</span>
         </button>
         <button type="button" onClick={handleExecute} disabled={!canBuy} className="btn btn--primary btn--sm">
           <BagIcon />
-          <span>{buying ? 'Achat…' : preview ? `Acheter (${preview.items.length} · ${preview.totalCost} ◆)` : `Acheter (×${qty})`}</span>
+          <span>{buying ? t('panelBatchBuyBuying') : preview ? t('panelBatchBuySelection', { count: preview.items.length, price: preview.totalCost }) : t('panelBatchBuyCount', { count: qty })}</span>
         </button>
       </div>
 
       {preview && (
         <div className="batch-preview-box">
           <div className="batch-preview-summary font-mono">
-            <span>{preview.totalFound} trouvée(s)</span>
-            <span>Total : <strong>{preview.totalCost} ◆</strong></span>
-            <span>Moy. : {preview.avgPrice} ◆/carte</span>
+            <span>{preview.totalFound} {t('panelBatchBuyFound')}</span>
+            <span>{t('panelBatchBuyTotal')} <strong>{preview.totalCost} ◆</strong></span>
+            <span>{t('panelBatchBuyAvg')} {preview.avgPrice} {t('panelBatchBuyCard')}</span>
           </div>
           {preview.items.length === 0 ? (
-            <p className="batch-preview-empty">Aucune carte manquante disponible dans ces critères.</p>
+            <p className="batch-preview-empty">{t('panelBatchBuyNoMissingCardsMatchTheseCriteria')}</p>
           ) : (
             <div className="batch-preview-list">
               {preview.items.map((item) => (

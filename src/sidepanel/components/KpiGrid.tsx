@@ -1,6 +1,6 @@
 import React from 'react';
 import type { DashboardState } from '../../types/kyara';
-import { t } from '../../lib/i18n';
+import { formatNumber, t } from '../../lib/i18n';
 
 export interface KpiGridProps {
   dashboard: DashboardState | null;
@@ -11,7 +11,7 @@ export interface KpiGridProps {
 export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer }) => {
   const me = dashboard?.me as any;
   const chakra = me?.chakra ?? 0;
-  const chakraFmt = me?.chakra !== undefined ? new Intl.NumberFormat('fr-FR').format(me.chakra) : '0';
+  const chakraFmt = me?.chakra !== undefined ? formatNumber(me.chakra) : '0';
   const chakraHeld = typeof me?.chakraHeld === 'number' ? me.chakraHeld : 0;
 
   const freePacks = me?.freePacks ?? 0;
@@ -30,7 +30,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
   const chakraPct = (chakra + chakraHeld) > 0 ? Math.min(100, Math.max(15, Math.round((chakra / (chakra + chakraHeld)) * 100))) : 100;
 
   const indicators = (
-    <section className="kpi-bar" aria-label="Indicateurs clés">
+    <section className="kpi-bar" aria-label={t('shellKpiLabel')}>
       <div className="kpi-card kpi-card--chakra">
         <div className="kpi-card__head">
           <span className="kpi-card__label">{t('kpiChakra')}</span>
@@ -38,7 +38,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
         </div>
         <strong className="kpi-card__value kpi-card__value--chakra">{chakraFmt} ◆</strong>
         <span className="kpi-card__sub">
-          {chakraHeld > 0 ? `+${chakraHeld} ◆ en vente` : 'Solde disponible'}
+          {chakraHeld > 0 ? t('shellKpiHeld', { amount: formatNumber(chakraHeld) }) : t('shellKpiBalance')}
         </span>
         <div className="kpi-progress" aria-hidden="true">
           <div className="kpi-progress__bar kpi-progress__bar--chakra" style={{ width: `${chakraPct}%` }} />
@@ -53,8 +53,8 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
         <strong className="kpi-card__value">{freePacks} / {freeMax}{bonus}</strong>
         <span className={`kpi-card__sub ${me?.goldenIn !== null && me?.goldenIn !== undefined && me.goldenIn <= 1 ? 'kpi-card__sub--gold' : ''}`}>
           {me?.goldenIn !== null && me?.goldenIn !== undefined
-            ? (me.goldenIn <= 1 ? 'Pack Doré prêt !' : `Doré dans ${me.goldenIn}`)
-            : (freePacks >= freeMax ? 'Stock plein' : 'Ouverture auto prête')}
+            ? (me.goldenIn <= 1 ? t('shellKpiGolden') : t('shellKpiGoldenIn', { count: me.goldenIn }))
+            : (freePacks >= freeMax ? t('shellKpiFull') : t('shellKpiAutoReady'))}
         </span>
         <div className="kpi-progress" aria-hidden="true">
           <div className="kpi-progress__bar kpi-progress__bar--packs" style={{ width: `${boosterPct}%` }} />
@@ -68,7 +68,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
         </div>
         <strong className="kpi-card__value">{listingsCount} / {listingsMax}</strong>
         <span className="kpi-card__sub">
-          {freeSlots} emplacement{freeSlots > 1 ? 's' : ''} libre{freeSlots > 1 ? 's' : ''}
+          {t(freeSlots === 1 ? 'shellKpiFreeSlot' : 'shellKpiFreeSlots', { count: freeSlots })}
         </span>
         <div className="kpi-progress" aria-hidden="true">
           <div className="kpi-progress__bar kpi-progress__bar--listings" style={{ width: `${marketPct}%` }} />
@@ -82,7 +82,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
         </div>
         <strong className="kpi-card__value">{pity} / 250</strong>
         <span className="kpi-card__sub">
-          {pity >= 240 ? 'Seuil Mythique imminent' : '250 = Mythique garantie'}
+          {pity >= 240 ? t('shellKpiPitySoon') : t('shellKpiPityGuaranteed')}
         </span>
         <div className="kpi-progress" aria-hidden="true">
           <div className="kpi-progress__bar kpi-progress__bar--pity" style={{ width: `${pityPct}%` }} />
@@ -95,13 +95,13 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
 
   return (
     <details className="ext-kpi-details">
-      <summary className="ext-kpi-hero" aria-label="Détails des indicateurs">
+      <summary className="ext-kpi-hero" aria-label={t('shellKpiDetails')}>
         <div className="ext-kpi-hero__main">
           <div className="ext-kpi-chakra" aria-label={`${t('kpiChakra')} ${me ? chakraFmt : '—'}`}>
             <strong className="ext-kpi-chakra__val">{me ? chakraFmt : '—'}</strong>
             <span className="ext-kpi-chakra__gem" aria-hidden="true">◆</span>
           </div>
-          {me && <span className="ext-kpi-summary-pill">Pitié {pity} / 250 · {freePacks}/{freeMax} Boosters</span>}
+          {me && <span className="ext-kpi-summary-pill">{t('shellKpiPitySummary', { pity, free: freePacks, max: freeMax })}</span>}
         </div>
       </summary>
       {indicators}

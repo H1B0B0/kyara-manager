@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import type { BuyHistoryItem, JournalItem, JournalType } from '../../../types/journal';
-import { t } from '../../../lib/i18n';
+import { t, getLanguage } from '../../../lib/i18n';
 
 export interface AutopilotJournalProps {
   journal: JournalItem[];
@@ -19,10 +19,10 @@ function formatJournalTimestamp(ts: number): string {
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate();
   if (sameDay) {
-    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return d.toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' +
-    d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(getLanguage(), { day: '2-digit', month: '2-digit' }) + ' ' +
+    d.toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit' });
 }
 
 function escapeCsvCell(val: unknown): string {
@@ -31,7 +31,7 @@ function escapeCsvCell(val: unknown): string {
 }
 
 function downloadCsvFile(filename: string, rows: Array<JournalItem | BuyHistoryItem>): void {
-  const header = ['Date', 'Type', 'Message', 'Carte', 'Rarete', 'Prix'].map(escapeCsvCell).join(';');
+  const header = [t('panelAutopilotJournalDate'), t('panelAutopilotJournalType'), t('panelAutopilotJournalMessage'), t('panelAutopilotJournalCard'), t('panelAutopilotJournalRarity'), t('panelAutopilotJournalPrice')].map(escapeCsvCell).join(';');
   const lines = rows.map((item) => {
     const anyItem = item as any;
     const type = 'type' in item ? item.type : 'buy';
@@ -129,21 +129,21 @@ const normalizeCategory = (type: JournalType): JournalType => {
   return type;
 };
 
-const badgeLabelMap: Record<JournalType, string> = {
-  sell: 'VENTE',
-  sold: 'VENDU',
-  recycle: 'RECYCL.',
-  booster: 'PACK',
-  open: 'PACK',
-  market: 'MARCHÉ',
-  buy: 'ACHAT',
-  mission: 'MISSION',
-  claim: 'MISSION',
+const badgeLabelKeys: Record<JournalType, string> = {
+  sell: 'panelJournalBadgeSell',
+  sold: 'panelJournalBadgeSold',
+  recycle: 'panelJournalBadgeRecycle',
+  booster: 'panelJournalBadgePack',
+  open: 'panelJournalBadgePack',
+  market: 'panelAutopilotJournalMarket',
+  buy: 'panelJournalBadgeBuy',
+  mission: 'panelJournalBadgeMission',
+  claim: 'panelJournalBadgeMission',
   afk: 'AFK',
-  error: 'ERREUR',
-  warn: 'AVIS',
+  error: 'panelJournalBadgeError',
+  warn: 'panelJournalBadgeWarning',
   info: 'INFO',
-  success: 'SUCCÈS'
+  success: 'panelAutopilotJournalAchievement'
 };
 
 export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, buyHistory = [], onClear, onClearBuys }) => {
@@ -185,12 +185,12 @@ export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, buy
   }, [journal, buyItemsAsJournal, filter]);
 
   const filterButtons: Array<{ key: JournalFilterKey; label: string }> = [
-    { key: 'all', label: 'Tout' },
-    { key: 'buy', label: 'Achats' },
-    { key: 'sell', label: 'Ventes' },
-    { key: 'recycle', label: 'Recyclage' },
-    { key: 'booster', label: 'Boosters' },
-    { key: 'market', label: 'Marché' }
+    { key: 'all', label: t('panelAutopilotJournalAll') },
+    { key: 'buy', label: t('panelAutopilotJournalPurchases') },
+    { key: 'sell', label: t('panelAutopilotJournalSales') },
+    { key: 'recycle', label: t('panelRoiDashboardRecycling') },
+    { key: 'booster', label: t('panelAutopilotJournalBoosters') },
+    { key: 'market', label: t('panelAutopilotJournalMarket2') }
   ];
 
   const hasAnyRows = journal.length > 0 || buyItemsAsJournal.length > 0;
@@ -212,7 +212,7 @@ export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, buy
                 type="button"
                 onClick={() => downloadCsvFile(`kyara-${filter === 'buy' ? 'achats' : 'journal'}.csv`, filteredJournal)}
                 className="btn btn--ghost btn--xs"
-                title="Exporter l'historique affiché en CSV"
+                title={t('panelAutopilotJournalExportTheDisplayedHistoryToCsv')}
               >
                 CSV
               </button>
@@ -229,7 +229,7 @@ export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, buy
       </div>
 
       {hasAnyRows && (
-        <div className="journal-filters" role="group" aria-label="Filtrer le journal d'activité">
+        <div className="journal-filters" role="group" aria-label={t('panelAutopilotJournalFilterTheActivityLog')}>
           {filterButtons.map(({ key, label }) => {
             const count = counts[key];
             const isActive = filter === key;
@@ -249,19 +249,19 @@ export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, buy
 
       {filter === 'buy' && buyHistory.length > 0 && (
         <div className="mono-stat" style={{ fontSize: '10.5px', color: 'var(--mut)', padding: '0 2px 6px' }}>
-          Historique persistant : {buyHistory.length} achat(s) · Total : {totalSpent} ◆
+          {t('panelAutopilotJournalSavedHistory')} {buyHistory.length} {t('panelAutopilotJournalPurchasesTotal')} {totalSpent} ◆
         </div>
       )}
 
       <ul className="journal-list">
         {filteredJournal.length === 0 ? (
           <li className="journal-empty">
-            {!hasAnyRows ? t('journalEmpty') : 'Aucune entrée dans cette catégorie.'}
+            {!hasAnyRows ? t('journalEmpty') : t('panelAutopilotJournalNoActivityInThisCategory')}
           </li>
         ) : (
           filteredJournal.slice(0, 200).map((item, idx) => {
             const cat = normalizeCategory(item.type);
-            const badgeLabel = badgeLabelMap[item.type] || badgeLabelMap[cat] || 'INFO';
+            const badgeLabel = t(badgeLabelKeys[item.type] || badgeLabelKeys[cat] || 'INFO');
             return (
               <li key={`${item.id || item.ts}-${idx}`} className={`journal-item journal-item--${cat}`}>
                 <div className="journal-item__lead">
@@ -271,7 +271,7 @@ export const AutopilotJournal: React.FC<AutopilotJournalProps> = ({ journal, buy
                   </span>
                   <span className="journal-item__msg">{item.message}</span>
                 </div>
-                <time className="journal-time" title={new Date(item.ts).toLocaleString('fr-FR')}>
+                <time className="journal-time" title={new Date(item.ts).toLocaleString(getLanguage())}>
                   {formatJournalTimestamp(item.ts)}
                 </time>
               </li>

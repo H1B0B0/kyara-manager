@@ -1,7 +1,7 @@
 import React from 'react';
 import brandIcon from '../../../icons/icon-48.png';
 import type { DashboardState } from '../../types/kyara';
-import { t } from '../../lib/i18n';
+import { formatNumber, t } from '../../lib/i18n';
 
 export interface HeaderProps {
   dashboard: DashboardState | null;
@@ -18,10 +18,10 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
   const statusText =
     dashboard?.authenticated && me
       ? t('accountStatusConnected', {
-          pseudo: me.pseudo || 'Joueur',
-          owned: stats?.uniqueOwned ?? 0,
-          total: stats?.catalogSize ?? 0,
-          pct: stats?.completionPct ?? 0
+          pseudo: me.pseudo || t('shellPlayer'),
+          owned: formatNumber(stats?.uniqueOwned ?? 0),
+          total: formatNumber(stats?.catalogSize ?? 0),
+          pct: formatNumber(stats?.completionPct ?? 0, { maximumFractionDigits: 2 })
         })
       : t('accountStatusDefault');
 
@@ -55,29 +55,29 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
         <div className="header-actions">
           {drawer && <span className={`status-live-pill${autopilotEnabled && dashboard?.authenticated ? '' : ' is-paused'}`}>
             <span className="status-live-pill__dot" aria-hidden="true" />
-            {dashboard?.authenticated ? (autopilotEnabled ? 'Actif' : 'En pause') : 'Hors ligne'}
+            {dashboard?.authenticated ? (autopilotEnabled ? t('shellStatusActive') : t('shellStatusPaused')) : t('shellStatusOffline')}
           </span>}
           {drawer ? (
             <button
               type="button"
               onClick={closeOverlay}
               className="icon-btn icon-btn--close"
-              aria-label="Fermer le Cockpit"
-              title="Fermer le Cockpit (Échap)"
+              aria-label={t('shellCloseCockpit')}
+              title={t('shellCloseCockpitHint')}
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
-              <span className="icon-btn__text">Fermer</span>
+              <span className="icon-btn__text">{t('shellCloseCockpit')}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={openFullscreen}
               className="icon-btn icon-btn--square"
-              aria-label="Ouvrir en plein écran"
-              title="Ouvrir le cockpit plein écran dans un onglet dédié"
+              aria-label={t('shellFullscreen')}
+              title={t('shellFullscreenHint')}
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
@@ -90,8 +90,8 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
             onClick={onRefresh}
             disabled={loading}
             className={`icon-btn${drawer ? ' icon-btn--drawer-sync' : ''}`}
-            aria-label="Rafraîchir les données et cours (Sync)"
-            title="Rafraîchir les données et cours (Sync)"
+            aria-label={t('shellSyncData')}
+            title={t('shellSyncData')}
           >
             <svg
               width="13"
@@ -110,7 +110,7 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
               <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
               <path d="M16 16h5v5" />
             </svg>
-            <span className="icon-btn__text">{loading ? '…' : 'Sync'}</span>
+            <span className="icon-btn__text">{loading ? '…' : t('shellSyncLabel')}</span>
           </button>
         </div>
       </div>

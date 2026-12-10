@@ -1,3 +1,4 @@
+import { t } from '../../../lib/i18n';
 import React from 'react';
 import type { KyaraSettings } from '../../../types/settings';
 import {
@@ -6,10 +7,22 @@ import {
   type PlaystylePresetId
 } from '../../../lib/presets';
 
-const SHORT_LABELS: Record<PlaystylePresetId, string> = {
-  farm_chakra: 'Farm Chakra',
-  rush_renaissance: 'Renaissance',
-  zen_collector: 'Mode Zen'
+const getShortLabels = (): Record<PlaystylePresetId, string> => ({
+  farm_chakra: t('panelPresetsChakraFarming'),
+  rush_renaissance: t('panelBuyOrdersRebirth'),
+  zen_collector: t('panelPresetsZenMode')
+});
+
+const presetNames: Record<PlaystylePresetId, string> = {
+  farm_chakra: 'panelPresetFarmName',
+  rush_renaissance: 'panelPresetRebirthName',
+  zen_collector: 'panelPresetZenName'
+};
+
+const presetDescriptions: Record<PlaystylePresetId, string> = {
+  farm_chakra: 'panelPresetFarmDesc',
+  rush_renaissance: 'panelPresetRebirthDesc',
+  zen_collector: 'panelPresetZenDesc'
 };
 
 export interface PresetsBarProps {
@@ -27,7 +40,7 @@ export const PresetsBar: React.FC<PresetsBarProps> = ({
   const activePreset = PLAYSTYLE_PRESETS.find((p) => p.id === activeId) || null;
 
   return (
-    <div className="presets-bar" role="region" aria-label="Profil rapide">
+    <div className="presets-bar" role="region" aria-label={t('panelPresetsQuickProfile')}>
       <div className="presets-bar__head">
         <span className="presets-bar__label">
           <svg
@@ -51,14 +64,14 @@ export const PresetsBar: React.FC<PresetsBarProps> = ({
             <line x1="9" y1="8" x2="15" y2="8" />
             <line x1="17" y1="16" x2="23" y2="16" />
           </svg>
-          <span>Profil rapide</span>
+          <span>{t('panelPresetsQuickProfile')}</span>
         </span>
         {activePreset && (
-          <span className="presets-bar__badge font-mono">Actif</span>
+          <span className="presets-bar__badge font-mono">{t('panelPresetsActive')}</span>
         )}
       </div>
 
-      <div className="presets-bar__pills" role="group" aria-label="Préréglages de style de jeu">
+      <div className="presets-bar__pills" role="group" aria-label={t('panelPresetsPlaystylePresets')}>
         {PLAYSTYLE_PRESETS.map((preset) => {
           const isActive = preset.id === activeId;
           return (
@@ -66,21 +79,21 @@ export const PresetsBar: React.FC<PresetsBarProps> = ({
               key={preset.id}
               type="button"
               aria-pressed={isActive}
-              title={preset.label}
+              title={t(presetNames[preset.id])}
               className={`presets-bar__pill ${isActive ? 'is-active' : ''}`}
               onClick={() => {
                 onUpdateSettings(preset.patch);
-                onToast(`Profil « ${preset.label} » appliqué`);
+                onToast(t('panelPresetsProfileApplied', { p1: t(presetNames[preset.id]) }));
               }}
             >
-              {SHORT_LABELS[preset.id] || preset.label}
+              {getShortLabels()[preset.id]}
             </button>
           );
         })}
       </div>
 
       {activePreset && (
-        <p className="presets-bar__desc">{activePreset.shortDesc}</p>
+        <p className="presets-bar__desc">{t(presetDescriptions[activePreset.id])}</p>
       )}
     </div>
   );

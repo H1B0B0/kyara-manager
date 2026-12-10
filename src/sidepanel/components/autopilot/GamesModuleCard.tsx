@@ -1,3 +1,4 @@
+import { t } from '../../../lib/i18n';
 import React, { useState } from 'react';
 import type { DashboardState } from '../../../types/kyara';
 import type { KyaraGameId, KyaraSettings } from '../../../types/settings';
@@ -13,20 +14,20 @@ export interface GamesModuleCardProps {
   onToast: (msg: string) => void;
 }
 
-const GAME_OPTIONS: Array<{ id: KyaraGameId; label: string }> = [
-  { id: 'all', label: 'Tous les jeux (Rotation auto)' },
-  { id: 'main-du-jour', label: 'Main du Jour (Poker quotidien)' },
-  { id: 'raid-du-jour', label: 'Raid du Jour (Équipe quotidienne)' },
-  { id: 'expedition', label: 'L\'Expédition (Donjon tactique)' },
-  { id: 'trois-arcs', label: 'Les Trois Arcs (Duel 3 lignes)' },
-  { id: 'main-kyara', label: 'Main Kyara (Poker solo)' },
-  { id: 'raid', label: 'Kyara Raid (Combat d\'équipe)' },
-  { id: 'kyara-21', label: 'Kyara 21 (Blackjack IA)' },
-  { id: 'qui-est-ce', label: 'Qui est-ce ? (4 choix)' },
-  { id: 'serie-express', label: 'Série Express (4 choix)' },
-  { id: 'blind-test', label: 'Blind Test (Musiques anime)' },
-  { id: 'memoire', label: 'Mémoire (8 paires)' },
-  { id: 'plus-aime', label: 'Plus aimé (Rang # · Rapide)' }
+const getGameOptions = (): Array<{ id: KyaraGameId; label: string }> => [
+  { id: 'all', label: t('panelGamesModuleAllGamesAutoRotation') },
+  { id: 'main-du-jour', label: t('panelGamesModuleDailyHandDailyPoker') },
+  { id: 'raid-du-jour', label: t('panelGamesModuleDailyRaidDailyTeamBattle') },
+  { id: 'expedition', label: t('panelGamesModuleTheExpeditionTacticalDungeon') },
+  { id: 'trois-arcs', label: t('panelGamesModuleTheThreeArcsThreeLaneDuel') },
+  { id: 'main-kyara', label: t('panelGamesModuleKyaraHandSoloPoker') },
+  { id: 'raid', label: t('panelGamesModuleKyaraRaidTeamBattle') },
+  { id: 'kyara-21', label: t('panelGamesModuleKyara21AiBlackjack') },
+  { id: 'qui-est-ce', label: t('panelGamesModuleWhoIsIt4Choices') },
+  { id: 'serie-express', label: t('panelGamesModuleSeriesExpress4Choices') },
+  { id: 'blind-test', label: t('panelGamesModuleBlindTestAnimeMusic') },
+  { id: 'memoire', label: t('panelGamesModuleMemory8Pairs') },
+  { id: 'plus-aime', label: t('panelGamesModuleMostLikedRankQuick') }
 ];
 
 /** Cockpit module controlling the Salle de Jeux (`/jouer`) ticket farmer and live visual solver. */
@@ -42,14 +43,14 @@ export const GamesModuleCard: React.FC<GamesModuleCardProps> = ({
   const balance = arcade?.balance ?? 0;
 
   const summary = arcade?.blocked === 'guest'
-    ? 'Discord requis pour /jouer'
-    : `${today}/${dayCap} 🎟 · Solde ${balance} 🎟${arcade?.bestLotLabel ? ` · ${arcade.bestLotLabel}` : ''}`;
+    ? t('panelGamesModuleDiscordRequiredForJouer')
+    : t('panelGamesOverview', { today, cap: dayCap, balance }) + (arcade?.bestLotLabel ? ` · ${arcade.bestLotLabel}` : '');
 
   const dedicatedTab = settings.autoGamesDedicatedTab !== false;
 
   const handleCloseGamesTab = async () => {
     const res = await (sendCommand({ type: 'km:cmd:close-games-tab' } as any) as Promise<any>);
-    onToast(res?.closed ? 'Onglet dédié Salle de Jeux fermé.' : 'Aucun onglet dédié Salle de Jeux ouvert.');
+    onToast(res?.closed ? t('panelGamesModuleDedicatedGameRoomTabClosed') : t('panelGamesModuleNoDedicatedGameRoomTabIsOpen'));
   };
 
   const handleFocusGamesTab = async () => {
@@ -58,13 +59,13 @@ export const GamesModuleCard: React.FC<GamesModuleCardProps> = ({
 
   const handleFarmNow = async () => {
     setFarming(true);
-    onToast('Farm Salle de Jeux en cours…');
+    onToast(t('panelGamesModulePlayingInTheGameRoom'));
     const res = await (sendCommand({ type: 'km:cmd:run-games-farm', gameId: settings.autoGamesTargetGame || 'all' } as any) as Promise<any>);
     setFarming(false);
     if (res?.ok) {
       const played = res.playedGames ?? 0;
       const earned = res.ticketsEarned ?? 0;
-      onToast(`Salle de Jeux : ${played} partie(s)${earned > 0 ? `, +${earned} 🎟` : ''}`);
+      onToast(t('panelGamesModuleGameRoomGames', { p1: played, p2: earned > 0 ? `, +${earned} 🎟` : '' }));
     } else if (res?.error) {
       onToast(res.error);
     }
@@ -73,22 +74,22 @@ export const GamesModuleCard: React.FC<GamesModuleCardProps> = ({
   return (
     <CollapsibleModuleCard
       id="games" variant="games" kanji="遊" kanjiTone="purple"
-      title="Salle de Jeux & Lot" summary={summary} switchId="sw-autogames"
+      title={t('panelGamesModuleGameRoomAndRewards')} summary={summary} switchId="sw-autogames"
       checked={Boolean(settings.autoGamesEnabled)} expanded={expanded}
       onToggleExpand={onToggleExpand} onToggleSwitch={(v) => onUpdateSettings({ autoGamesEnabled: v })}
     >
       <p className="module-card__desc">
-        Joue les quotidiens (Main &amp; Raid du Jour) et les 12 mini-jeux jusqu&apos;à {dayCap} 🎟/jour. Enchaîne réponses, boutons «&nbsp;Suivant&nbsp;» et temporisations humaines anti-détection (~15–25s/partie) pour valider les tickets arcade sans blocage (Boosters Dorés, Lot Légendaire 200 🎟, Sceau Mythique 1000 🎟).
+        {t('panelGamesModulePlayTheDailyGamesDailyHandAnd')} {dayCap} {t('panelGamesModulePerDayPlayRoundsToEarnArcade')}
       </p>
 
       {arcade?.blocked === 'guest' && (
         <p className="form-hint" style={{ color: 'var(--warn)', margin: '4px 0 0', fontSize: '11px' }}>
-          Compte Discord requis : lie Discord sur kyara.games pour débloquer la Salle de Jeux.
+          {t('panelGamesModuleLinkDiscordOnKyaraGamesToUnlock')}
         </p>
       )}
 
       <div className="switch-row switch-row--compact">
-        <label htmlFor="sw-autogames-daily" className="module-card__sublabel">Main du Jour automatique (+10 🎟/jour)</label>
+        <label htmlFor="sw-autogames-daily" className="module-card__sublabel">{t('panelGamesModulePlayDailyHandAutomatically10Day')}</label>
         <input
           type="checkbox" role="switch" id="sw-autogames-daily" className="switch switch--sm"
           checked={settings.autoGamesDailyEnabled !== false}
@@ -97,7 +98,7 @@ export const GamesModuleCard: React.FC<GamesModuleCardProps> = ({
       </div>
 
       <div className="switch-row switch-row--compact">
-        <label htmlFor="sw-autogames-solver" className="module-card__sublabel">Solveur visuel en direct sur /jouer/*</label>
+        <label htmlFor="sw-autogames-solver" className="module-card__sublabel">{t('panelGamesModuleLiveVisualSolverOnJouer')}</label>
         <input
           type="checkbox" role="switch" id="sw-autogames-solver" className="switch switch--sm"
           checked={settings.autoGamesSolverOverlay !== false}
@@ -106,7 +107,7 @@ export const GamesModuleCard: React.FC<GamesModuleCardProps> = ({
       </div>
 
       <div className="switch-row switch-row--compact">
-        <label htmlFor="sw-autogames-dedicated" className="module-card__sublabel">Onglet dédié silencieux (arrière-plan, ne bloque pas Kyara)</label>
+        <label htmlFor="sw-autogames-dedicated" className="module-card__sublabel">{t('panelGamesModuleDedicatedBackgroundTabKeepsKyaraResponsive')}</label>
         <input
           type="checkbox" role="switch" id="sw-autogames-dedicated" className="switch switch--sm"
           checked={dedicatedTab}
@@ -115,13 +116,13 @@ export const GamesModuleCard: React.FC<GamesModuleCardProps> = ({
       </div>
 
       <div className="strategy-selector-row">
-        <label htmlFor="sel-games-target" className="strategy-selector-label">Mini-jeu farmé :</label>
+        <label htmlFor="sel-games-target" className="strategy-selector-label">{t('panelGamesModuleMinigameToPlay')}</label>
         <select
           id="sel-games-target" value={settings.autoGamesTargetGame || 'all'}
           onChange={(e) => onUpdateSettings({ autoGamesTargetGame: e.target.value as KyaraGameId })}
-          className="select select--xs" title="Mini-jeu solo farmé automatiquement pour les tickets"
+          className="select select--xs" title={t('panelGamesModuleSoloMinigamePlayedAutomaticallyForTickets')}
         >
-          {GAME_OPTIONS.map((opt) => (
+          {getGameOptions().map((opt) => (
             <option key={opt.id} value={opt.id}>{opt.label}</option>
           ))}
         </select>
@@ -129,23 +130,23 @@ export const GamesModuleCard: React.FC<GamesModuleCardProps> = ({
 
       <div className="module-card__footer" style={{ flexWrap: 'wrap', gap: '6px' }}>
         <span className="mono-stat">
-          Semaine : {week}/{weekCap} 🎟 · {arcade?.canBuyLot ? `✓ ${arcade.bestLotLabel} dispo !` : `${arcade?.bestLotLabel || 'Lot Lég.'} (${arcade?.bestLotPrice ?? 200} 🎟)`}
+          {t('panelGamesModuleWeek')} {week}/{weekCap} 🎟 · {arcade?.canBuyLot ? t('panelGamesLotAvailable', { lot: arcade.bestLotLabel }) : `${arcade?.bestLotLabel || t('panelGamesModuleLegendaryBundle')} (${arcade?.bestLotPrice ?? 200} 🎟)`}
         </span>
         <div style={{ display: 'flex', gap: '5px', flexShrink: 0, flexWrap: 'nowrap' }}>
           <button
             type="button" onClick={handleFocusGamesTab}
             className="btn btn--xs btn--ghost" style={{ whiteSpace: 'nowrap' }}
-            title={dedicatedTab ? "Afficher l'onglet dédié Salle de Jeux" : 'Ouvrir /jouer dans un onglet'}
+            title={dedicatedTab ? t('panelGamesModuleShowTheDedicatedGameRoomTab') : t('panelGamesModuleOpenJouerInATab')}
           >
-            {dedicatedTab ? 'Voir onglet' : 'Ouvrir /jouer'}
+            {dedicatedTab ? t('panelGamesModuleShowTab') : t('panelGamesModuleOpenJouer')}
           </button>
           {dedicatedTab && (
             <button
               type="button" onClick={handleCloseGamesTab}
               className="btn btn--xs btn--ghost" style={{ whiteSpace: 'nowrap' }}
-              title="Fermer l'onglet dédié Salle de Jeux"
+              title={t('panelGamesModuleCloseTheDedicatedGameRoomTab')}
             >
-              Fermer
+              {t('panelGamesModuleClose')}
             </button>
           )}
           <button
@@ -153,7 +154,7 @@ export const GamesModuleCard: React.FC<GamesModuleCardProps> = ({
             disabled={farming || arcade?.blocked === 'guest'}
             className="btn btn--xs btn--primary" style={{ whiteSpace: 'nowrap' }}
           >
-            {farming ? 'Farm…' : 'Farmer la Salle'}
+            {farming ? t('panelGamesModulePlaying') : t('panelGamesModulePlayInTheGameRoom')}
           </button>
         </div>
       </div>

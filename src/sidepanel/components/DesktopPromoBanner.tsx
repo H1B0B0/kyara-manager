@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { t } from '../../lib/i18n';
 
 export const DESKTOP_RELEASE_URL = 'https://github.com/H1B0B0/kyara-manager/releases/tag/desktop-latest';
 export const DESKTOP_BANNER_STORAGE_KEY = 'kmDesktopBannerDismissed';
@@ -123,14 +124,14 @@ export const DesktopPromoBanner: React.FC = () => {
       <div className="desktop-promo-mini" role="region" aria-label="Kyara Manager Desktop">
         <span className="desktop-promo-mini__left">
           <span className="desktop-promo-mini__icon"><MonitorIcon /></span>
-          <span className="desktop-promo-mini__label"><b>Kyara Desktop</b> · Farm sans onglet</span>
+          <span className="desktop-promo-mini__label"><b>Kyara Desktop</b> · {t('shellDesktopFarm')}</span>
         </span>
         <span className="desktop-promo-mini__actions">
           <button type="button" className="btn btn--ghost btn--xs" onClick={openDesktopReleaseUrl}>
-            Télécharger
+            {t('shellDesktopDownload')}
           </button>
           <button type="button" className="btn btn--ghost btn--xs" onClick={() => setDismissedState(false)}>
-            Afficher
+            {t('shellDesktopExpand')}
           </button>
         </span>
       </div>
@@ -140,7 +141,7 @@ export const DesktopPromoBanner: React.FC = () => {
   const platform = detectDesktopPlatformLabel();
 
   return (
-    <section className="desktop-promo-card" role="region" aria-label="Découvrir Kyara Manager Desktop">
+    <section className="desktop-promo-card" role="region" aria-label={t('shellDesktopDiscover')}>
       <div className="desktop-promo-card__head">
         <div className="desktop-promo-card__identity">
           <span className="desktop-promo-card__icon"><MonitorIcon /></span>
@@ -150,7 +151,7 @@ export const DesktopPromoBanner: React.FC = () => {
         <button
           type="button"
           className="desktop-promo-card__close"
-          aria-label="Réduire l'annonce Desktop"
+          aria-label={t('shellDesktopCollapse')}
           onClick={() => setDismissedState(true)}
         >
           ×
@@ -158,9 +159,9 @@ export const DesktopPromoBanner: React.FC = () => {
       </div>
 
       <div className="desktop-promo-card__copy">
-        <h2 className="desktop-promo-card__title">Laisse farmer en arrière-plan, Chrome fermé.</h2>
+        <h2 className="desktop-promo-card__title">{t('shellDesktopTitle')}</h2>
         <p className="desktop-promo-card__desc">
-          Multi-comptes isolés, échanges auto entre tes comptes, stats 24h et alertes Discord #drop.
+          {t('shellDesktopDesc')}
         </p>
       </div>
 
@@ -171,29 +172,29 @@ export const DesktopPromoBanner: React.FC = () => {
             <i />
             <i />
           </span>
-          <span className="desktop-promo-preview__caption">Mode silencieux · 0 onglet Chrome</span>
+          <span className="desktop-promo-preview__caption">{t('shellDesktopSilent')}</span>
         </div>
         <div className="desktop-promo-preview__row">
           <span className="desktop-promo-preview__accounts">
-            <span className="desktop-promo-chip"><i />Principal</span>
-            <span className="desktop-promo-chip"><i />Smurf</span>
+            <span className="desktop-promo-chip"><i />{t('shellDesktopAccount', { n: 1 })}</span>
+            <span className="desktop-promo-chip"><i />{t('shellDesktopAccount', { n: 2 })}</span>
           </span>
-          <span className="desktop-promo-preview__meta">Anti-veille ON</span>
+          <span className="desktop-promo-preview__meta">{t('shellDesktopKeepAwake')}</span>
         </div>
       </div>
 
       <div className="desktop-promo-card__actions">
         <button type="button" className="desktop-promo-cta" onClick={openDesktopReleaseUrl}>
           <DownloadIcon />
-          <span>Télécharger ({platform})</span>
+          <span>{t('shellDesktopDownloadPlatform', { platform })}</span>
         </button>
         <button
           type="button"
           className={`desktop-promo-export ${copied ? 'is-copied' : ''}`}
           onClick={() => void handleExportConfig()}
-          title="Copie tes réglages, cartes protégées et envies pour les coller dans Kyara Manager Desktop"
+          title={t('shellDesktopCopyHint')}
         >
-          {copied ? '✓ Copiée' : 'Copier ma config'}
+          {copied ? t('shellDesktopCopied') : t('shellDesktopCopy')}
         </button>
       </div>
     </section>

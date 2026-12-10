@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import type { WishlistItem, WishlistSuggestion, DuplicateCard, MarketDeal } from '../../../types/kyara';
 import { RarityPill } from '../common/RarityPill';
-import { t } from '../../../lib/i18n';
+import { t, formatNumber } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
 
 export interface WishlistTabProps {
@@ -84,10 +84,10 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
   };
 
   const handleAdd = async () => {
-    if (!selectedChar) { onToast('Sélectionne une carte dans les résultats'); return; }
+    if (!selectedChar) { onToast(t('panelWishlistSelectACardFromTheResults')); return; }
     const budgetNum = Number(budget);
     if (!Number.isSafeInteger(budgetNum) || budgetNum <= 0) {
-      onToast('Indique un budget entier supérieur à zéro');
+      onToast(t('panelWishlistEnterAWholeNumberBudgetAboveZero'));
       return;
     }
     setSubmitting(true);
@@ -101,19 +101,19 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
     });
     setSubmitting(false);
     if (res?.ok) {
-      onToast(`${selectedChar.name} ajouté aux envies !`);
+      onToast(t('panelWishlistAddedToYourWishlist', { p1: selectedChar.name }));
       setSearch('');
       setBudget('');
       setAutoBuy(false);
       setSelectedChar(null);
       onRefresh();
-    } else { onToast(res?.error || "Erreur d'ajout"); }
+    } else { onToast(res?.error || t('panelWishlistCouldNotAddTheCard')); }
   };
 
   const handleBuyWish = async (item: WishlistItem) => {
     if (!item.bestListingId || !item.lowestMarketPrice) return;
     setBuyingId(item.bestListingId);
-    onToast(`Achat de ${item.name}…`);
+    onToast(t('panelWishlistPurchasing', { p1: item.name }));
     const res = await sendCommand({
       type: 'km:cmd:buy-listing',
       listingId: item.bestListingId,
@@ -122,9 +122,9 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
     });
     setBuyingId(null);
     if (res?.ok) {
-      onToast(`Acheté avec succès : ${item.name} (${item.lowestMarketPrice} ◆)`);
+      onToast(t('panelMarketPurchased', { p1: item.name, p2: item.lowestMarketPrice }));
       onRefresh();
-    } else { onToast(res?.error || 'Erreur lors de l’achat'); }
+    } else { onToast(res?.error || t('panelMarketCouldNotCompleteThePurchase')); }
   };
 
   return (
@@ -141,17 +141,17 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                 type="button"
                 className={`view-toggle__btn ${viewMode === 'cards' ? 'is-active' : ''}`}
                 onClick={() => setViewMode('cards')}
-                title="Vue Cartes"
+                title={t('panelWishlistCardView')}
               >
-                Fiches
+                {t('panelDuplicatesCards')}
               </button>
               <button
                 type="button"
                 className={`view-toggle__btn ${viewMode === 'table' ? 'is-active' : ''}`}
                 onClick={() => setViewMode('table')}
-                title="Vue Tableau"
+                title={t('panelDuplicatesTableView')}
               >
-                Table
+                {t('panelDuplicatesTable')}
               </button>
             </div>
           )}
@@ -181,7 +181,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
 
         <label className="check-row" style={{ marginTop: 8 }}>
           <input type="checkbox" checked={autoBuy} onChange={(e) => setAutoBuy(e.target.checked)} />
-          <span>Autoriser l'achat automatique dans le budget (si module Envies actif).</span>
+          <span>{t('panelWishlistAllowAutoBuyingWithinTheBudgetWhen')}</span>
         </label>
 
         {showAuto && autocompleteList.length > 0 && (
@@ -205,7 +205,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
       {wishlist.length === 0 ? (
         <div className="empty-state-box">
           <span className="empty-state-box__icon">札</span>
-          <strong className="empty-state-box__title">Aucune carte dans tes envies</strong>
+          <strong className="empty-state-box__title">{t('panelWishlistNoCardsInYourWishlist')}</strong>
           <p className="empty-state-box__text">{t('wishlistEmpty')}</p>
         </div>
       ) : viewMode === 'cards' ? (
@@ -230,8 +230,8 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                     type="button"
                     onClick={() => onRemoveWish(w.characterId)}
                     className="btn-trash"
-                    title="Retirer cette carte"
-                    aria-label="Supprimer"
+                    title={t('panelWishlistRemoveThisCard')}
+                    aria-label={t('panelWishlistRemove')}
                   >
                     ✕
                   </button>
@@ -239,13 +239,13 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
 
                 <div className="wishlist-card__metrics">
                   <div className="metric-cell">
-                    <span className="metric-cell__label">Budget Fixé</span>
-                    <strong className="metric-cell__val">{hasBudget ? `${w.budgetChakra} ◆` : 'Illimité'}</strong>
+                    <span className="metric-cell__label">{t('panelWishlistBudgetLimit')}</span>
+                    <strong className="metric-cell__val">{hasBudget ? `${formatNumber(w.budgetChakra ?? 0)} ◆` : t('panelBatchBuyUnlimited')}</strong>
                   </div>
                   <div className="metric-cell">
-                    <span className="metric-cell__label">Plancher Marché</span>
+                    <span className="metric-cell__label">{t('panelWishlistMarketFloor')}</span>
                     <strong className={`metric-cell__val ${canBuy ? 'metric-cell__val--gain' : ''}`}>
-                      {hasPrice ? `${w.lowestMarketPrice} ◆` : 'Aucune offre'}
+                      {hasPrice ? `${formatNumber(w.lowestMarketPrice ?? 0)} ◆` : t('panelWishlistNoOffers')}
                     </strong>
                   </div>
                 </div>
@@ -254,8 +254,8 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                 {hasPrice && hasBudget && budgetPct !== null && (
                   <div className="wishlist-budget-bar">
                     <div className="wishlist-budget-bar__labels">
-                      <span>Marché : {w.lowestMarketPrice} ◆</span>
-                      <span>Budget : {w.budgetChakra} ◆ ({budgetPct}%)</span>
+                      <span>{t('panelWishlistMarket')} {w.lowestMarketPrice} ◆</span>
+                      <span>{t('panelWishlistBudget')} {w.budgetChakra} ◆ ({budgetPct}%)</span>
                     </div>
                     <div className="wishlist-budget-bar__track">
                       <div
@@ -271,13 +271,13 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                     {hasPrice ? (
                       canBuy ? (
                         <>
-                          <FlameIcon /> Offre disponible dans le budget !
+                          <FlameIcon /> {t('panelWishlistOfferWithinBudget')}
                         </>
                       ) : (
-                        'Offre au-dessus du budget'
+                        t('panelWishlistOfferAboveBudget')
                       )
                     ) : (
-                      'En attente d’offres'
+                      t('panelWishlistWaitingForOffers')
                     )}
                   </span>
                   {canBuy && (
@@ -287,7 +287,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                       disabled={buyingId === w.bestListingId}
                       className="btn btn--primary btn--xs"
                     >
-                      {buyingId === w.bestListingId ? 'Achat…' : `Acheter (${w.lowestMarketPrice} ◆)`}
+                      {buyingId === w.bestListingId ? t('panelBatchBuyBuying') : t('panelBuyWithPrice', { price: w.lowestMarketPrice ?? 0 })}
                     </button>
                   )}
                 </div>
@@ -324,13 +324,13 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                       {hasPrice ? <strong>{w.lowestMarketPrice} ◆</strong> : <span style={{ color: 'var(--mut)' }}>—</span>}
                     </td>
                     <td data-label={t('thWishBudget')} className="num font-mono">
-                      {hasBudget ? `${w.budgetChakra} ◆` : <span style={{ color: 'var(--mut)' }}>Illimité</span>}
+                      {hasBudget ? `${formatNumber(w.budgetChakra ?? 0)} ◆` : <span style={{ color: 'var(--mut)' }}>{t('panelBatchBuyUnlimited')}</span>}
                     </td>
                     <td data-label={t('thWishStatus')}>
                       {hasPrice ? (
-                        canBuy ? <span className="verdict-badge verdict-badge--sell">Disponible !</span> : <span className="verdict-badge verdict-badge--hold">Trop cher</span>
+                        canBuy ? <span className="verdict-badge verdict-badge--sell">{t('panelWishlistAvailable')}</span> : <span className="verdict-badge verdict-badge--hold">{t('panelWishlistTooExpensive')}</span>
                       ) : (
-                        <span className="verdict-badge">Aucune offre</span>
+                        <span className="verdict-badge">{t('panelWishlistNoOffers')}</span>
                       )}
                     </td>
                     <td data-label={t('thWishAction')}>
@@ -349,8 +349,8 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                           type="button"
                           onClick={() => onRemoveWish(w.characterId)}
                           className="btn btn--ghost btn--xs"
-                          title="Supprimer"
-                          aria-label="Supprimer"
+                          title={t('panelWishlistRemove')}
+                          aria-label={t('panelWishlistRemove')}
                         >
                           ✕
                         </button>
@@ -370,7 +370,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
           <div>
             <h3 className="card__title">{t('wishlistDailySuggestions')}</h3>
             <p className="card__desc" style={{ fontSize: '11px', color: 'var(--fg2)' }}>
-              Cartes pour finir vos albums les plus avancés au meilleur coût.
+              {t('panelWishlistCardsThatCompleteYourMostAdvancedAlbums')}
             </p>
           </div>
           <span className="badge font-mono">{suggestions.length}</span>
@@ -379,7 +379,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
           {suggestions.length === 0 ? (
             <div className="empty-state-box" style={{ padding: '16px 10px' }}>
               <p className="empty-state-box__text">
-                Toutes vos séries avancées sont complètes ou en cours d'analyse !
+                {t('panelWishlistAllAdvancedSeriesAreCompleteOrBeing')}
               </p>
             </div>
           ) : (
@@ -390,11 +390,11 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                     <RarityPill rarity={s.rarity} />
                     <strong>{s.name}</strong>
                   </div>
-                  <span className="badge font-mono">{s.completionPct}% série</span>
+                  <span className="badge font-mono">{s.completionPct}{t('panelWishlistOfSeries')}</span>
                 </div>
                 <div className="wishlist-suggestion-card__meta">
-                  <span>Série : {s.series || '—'}</span>
-                  <span>Cote : ~{s.refMedian} ◆</span>
+                  <span>{t('panelWishlistSeries')} {s.series || '—'}</span>
+                  <span>{t('panelWishlistEstValue')}{s.refMedian} ◆</span>
                 </div>
                 <button
                   type="button"
@@ -410,7 +410,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                   className="btn btn--ghost btn--xs"
                   style={{ marginTop: '6px', width: '100%' }}
                 >
-                  + Ajouter aux envies
+                  {t('panelWishlistAddToWishlist')}
                 </button>
               </div>
             ))

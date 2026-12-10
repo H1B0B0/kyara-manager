@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { t } from '../../lib/i18n';
 import type { DashboardState } from '../../types/kyara';
 import type { ExtensionCommand, CommandResponse } from '../../types/messages';
 
@@ -21,7 +22,7 @@ export function sendCommand(cmd: ExtensionCommand): Promise<CommandResponse> {
   const mutation = cmd.type.startsWith('km:cmd:') && !READ_ONLY_COMMANDS.has(cmd.type);
   const lockKey = getCommandLockKey(cmd);
   if (mutation && pendingCommandKeys.has(lockKey)) {
-    return Promise.resolve({ ok: false, error: 'Cette action est déjà en cours. Patiente jusqu’à sa confirmation.' });
+    return Promise.resolve({ ok: false, error: t('shellActionPending') });
   }
   if (mutation) pendingCommandKeys.add(lockKey);
   return new Promise<CommandResponse>((resolve) => {
@@ -29,7 +30,7 @@ export function sendCommand(cmd: ExtensionCommand): Promise<CommandResponse> {
       if (chrome.runtime.lastError) {
         resolve({ ok: false, error: chrome.runtime.lastError.message });
       } else {
-        resolve(response || { ok: false, error: 'Réponse vide' });
+        resolve(response || { ok: false, error: t('shellEmptyResponse') });
       }
     }); } catch (err: any) { resolve({ ok: false, error: String(err?.message || err) }); }
   }).finally(() => { if (mutation) pendingCommandKeys.delete(lockKey); });
@@ -39,7 +40,7 @@ export function useDashboard() {
   const [dashboard, setDashboard] = useState<DashboardState | null>(null);
   const [pinnedCards, setPinnedCards] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ fallback: string; detail?: string } | null>(null);
   const pending = useRef(0);
 
   const refresh = useCallback(async (forcePrices = false, scanMarketDeals = false) => {
@@ -47,7 +48,7 @@ export function useDashboard() {
     pending.current += 1;
     const res = await sendCommand({ type: 'km:cmd:refresh', forcePrices, scanMarketDeals });
     setLoading(--pending.current > 0);
-    setError(res.ok ? null : res.error || 'Synchronisation impossible');
+    setFailure(res.ok ? null : { detail: res.error, fallback: 'shellSyncError' });
     if (res?.dashboard) {
       setDashboard(res.dashboard);
     }
@@ -59,7 +60,7 @@ export function useDashboard() {
     pending.current += 1;
     const res = await sendCommand({ type: 'km:cmd:scan-deals' });
     setLoading(--pending.current > 0);
-    setError(res.ok ? null : res.error || 'Scan impossible');
+    setFailure(res.ok ? null : { detail: res.error, fallback: 'shellScanError' });
     if (res?.dashboard) {
       setDashboard(res.dashboard);
     }
@@ -117,7 +118,7 @@ export function useDashboard() {
     dashboard,
     pinnedCards,
     loading,
-    error,
+    error: failure ? failure.detail || t(failure.fallback) : null,
     refresh,
     scanDeals,
     togglePin,

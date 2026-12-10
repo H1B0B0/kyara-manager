@@ -1,5 +1,6 @@
 import React from 'react';
-import { RARITIES, RARITY_LABELS } from '../../../lib/analytics/constants';
+import { t } from '../../../lib/i18n';
+import { RARITIES } from '../../../lib/analytics/constants';
 import type { Rarity } from '../../../types/kyara';
 import type { KyaraSettings } from '../../../types/settings';
 
@@ -37,15 +38,15 @@ export const AutoRecycleSettingsSection: React.FC<AutoRecycleSettingsSectionProp
 
   return (
     <div className="card card--compact">
-      <h3 className="card__title">Smart Auto-Recycle</h3>
+      <h3 className="card__title">{t('shellSmartRecycle')}</h3>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
         <div className="rarity-checks">
-          <span className="rarity-checks__label">Raretés auto-recyclées :</span>
+          <span className="rarity-checks__label">{t('shellAutoRecycleRarities')}</span>
           {RECYCLE_RARITIES.map((r) => {
             const checked = recycleList.includes(r);
             return (
-              <label key={r} className="chip-check" title={`Autoriser l'auto-recyclage pour [${r}] ${RARITY_LABELS[r] || r}`}>
+              <label key={r} className="chip-check" title={t('shellEnableAutoRecycle', { rarity: r, name: t(`shellRarity${r}`) })}>
                 <input
                   type="checkbox"
                   checked={checked}
@@ -63,7 +64,7 @@ export const AutoRecycleSettingsSection: React.FC<AutoRecycleSettingsSectionProp
         </div>
 
         <div className="form-group">
-          <span className="form-label">Seuil de recyclage auto (gain net de vente ≤ ◆)</span>
+          <span className="form-label">{t('shellAutoRecycleThreshold')}</span>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '6px', marginTop: '4px' }}>
             {RECYCLE_RARITIES.map((r) => {
               const enabled = recycleList.includes(r);
@@ -75,8 +76,8 @@ export const AutoRecycleSettingsSection: React.FC<AutoRecycleSettingsSectionProp
                   style={{ opacity: enabled ? 1 : 0.5 }}
                   title={
                     enabled
-                      ? `Recycler les [${r}] dont le gain net de vente est ≤ au seuil`
-                      : `Cochez [${r}] dans les raretés auto-recyclées pour activer ce seuil`
+                      ? t('shellAutoRecycleEnabledTip', { rarity: r })
+                      : t('shellAutoRecycleDisabledTip', { rarity: r })
                   }
                 >
                   <label htmlFor={`km-set-recycle-net-${r}`} className="form-label" style={{ fontSize: '11px' }}>
@@ -99,13 +100,12 @@ export const AutoRecycleSettingsSection: React.FC<AutoRecycleSettingsSectionProp
             })}
           </div>
           <p className="form-hint" style={{ marginTop: '4px' }}>
-            Recycle immédiatement les doublons dont le gain net de vente est ≤ au seuil (indépendant du mode de vente et des
-            créneaux). Vide ou 0 = désactivé · ex. R ≤ 5 ◆ recycle les R ≤ 7 ◆ et vend dès 8 ◆.
+            {t('shellAutoRecycleHint')}
           </p>
         </div>
 
         <div className="field-row">
-          <label htmlFor="km-set-keep-copies" className="form-label">Exemplaires gardés avant vente/recyclage</label>
+          <label htmlFor="km-set-keep-copies" className="form-label">{t('shellRetainCopies')}</label>
           <input
             id="km-set-keep-copies"
             type="number"

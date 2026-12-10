@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { AutopilotPullRecord } from '../../../types/kyara';
-import { t } from '../../../lib/i18n';
+import { t, formatNumber } from '../../../lib/i18n';
 
 export interface BestPullsShowcaseProps {
   pulls: AutopilotPullRecord[];
@@ -44,8 +44,8 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
   return (
     <div ref={detailsRef} tabIndex={detailsRef ? -1 : undefined} className={`card card--best-pulls${compact ? ' card--best-pulls-compact' : ''}`}>
       {compact ? <div className="drawer-pulls-heading">
-        <h3>Derniers drops rares</h3>
-        <button type="button" className="drawer-text-button" onClick={onExpand}>Voir tout</button>
+        <h3>{t('panelBestPullsRecentRarePulls')}</h3>
+        <button type="button" className="drawer-text-button" onClick={onExpand}>{t('panelBestPullsSeeAll')}</button>
       </div> : <>
       <div className="card__header">
         <div className="best-pulls-title-wrap">
@@ -67,7 +67,7 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
 
       {/* Filter Chips */}
       {pulls.length > 0 && (
-        <div className="best-pulls-filters" role="group" aria-label="Filtrer les tirages">
+        <div className="best-pulls-filters" role="group" aria-label={t('panelBestPullsFilterPulls')}>
           <button
             type="button"
             className={`chip-filter ${filter === 'all' ? 'is-active' : ''}`}
@@ -116,7 +116,7 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
               key={`${pull.characterId}-${pull.pulledAt}-${idx}`}
               className={`pull-card pull-card--${pull.rarity}`}
               onClick={() => openWiki(pull.characterId)}
-              title={`${pull.name} (${pull.series || 'Kyara'}) — Cliquer pour ouvrir sur Kyara`}
+              title={t('panelBestPullsOpenOnKyara', { p1: pull.name, p2: pull.series || 'Kyara' })}
             >
               <div className="pull-card__img-placeholder" aria-hidden="true">{pull.rarity}</div>
               {pull.image && (
@@ -145,7 +145,7 @@ export const BestPullsShowcase: React.FC<BestPullsShowcaseProps> = ({ pulls, onC
               <span className="pull-card__bottom">
                 <span className="pull-card__series">{pull.series || 'Kyara'}</span>
                 {Number.isFinite(Number(pull.medianPrice)) && Number(pull.medianPrice) > 0 && (
-                  <span className="pull-card__val">~{Math.round(Number(pull.medianPrice)).toLocaleString('fr-FR')} ◆</span>
+                  <span className="pull-card__val">~{formatNumber(Math.round(Number(pull.medianPrice)))} ◆</span>
                 )}
               </span>
             </button>

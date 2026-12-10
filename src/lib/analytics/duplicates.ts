@@ -4,6 +4,7 @@ import { DEFAULT_RECYCLE_VALUES, RARITY_PRICE_FLOORS, RARITY_LABELS } from './co
 import { computeSpareCopies, computeRecyclableCopies, computeNetProceeds, computeListingFee, computeSaleTax } from './fees';
 import { LiveMarketDepth, computeLiveMarketDepth, estimateSaleProbability } from './market-depth';
 import { resolveSellProfile } from './sell-profile';
+import { dashboardCopy } from './dashboard-copy';
 
 export function evaluateDuplicate(
   card: any,
@@ -14,6 +15,7 @@ export function evaluateDuplicate(
   activeListedQty = 0,
   pinnedCardIds: Set<number> | number[] | null = null
 ): DuplicateCard {
+  const label = dashboardCopy(settings.language);
   const charId = Number(card?.id ?? collectionEntry?.characterId);
   const rarity: Rarity = card?.rarity || collectionEntry?.rarity || 'C';
   const recycleValue = Number(recycleMap[rarity] ?? DEFAULT_RECYCLE_VALUES[rarity] ?? 1);
@@ -189,7 +191,7 @@ export function evaluateDuplicate(
   const isSlowMover = sales7d !== null && (sales7d < 3 || saleProb.p12h < minVelocity12h);
 
   let verdict: 'VENDRE' | 'RECYCLER' | 'CONSERVER' | 'PROTÉGÉ' = 'VENDRE';
-  let verdictReason = `Net ${netProceeds} ◆ (+${netGainOverRecycle} ◆ vs recyclage ${recycleValue} ◆)`;
+  let verdictReason = label('net', netProceeds, netGainOverRecycle, recycleValue);
 
   const allowedRecycleRarities = Array.isArray(settings?.autoRecycleRarities)
     ? settings.autoRecycleRarities
@@ -210,11 +212,11 @@ export function evaluateDuplicate(
 
   if (isPinned) {
     verdict = 'PROTÉGÉ';
-    verdictReason = "Carte favorite protégée (exclue de l'auto-vente et de l'auto-recyclage)";
+    verdictReason = label('pinned');
   } else if (matchesAutoRecycleThreshold) {
     verdict = 'RECYCLER';
     recycleSaleNet = actualMarketNet;
-    verdictReason = `Seuil Auto-Recycle (${rarity}) : marché ${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net ≤ ${customMaxNet} ◆ · Recyclage immédiat (+${recycleValue} ◆)`;
+    verdictReason = label('threshold', rarity, actualMarketPrice, actualMarketNet, customMaxNet, recycleValue);
   } else if (
     recycleAtMarketNet &&
     rarity !== 'L' &&
@@ -222,23 +224,23 @@ export function evaluateDuplicate(
   ) {
     verdict = 'RECYCLER';
     recycleSaleNet = actualMarketNet;
-    verdictReason = `Vente (${actualMarketPrice} ◆ → ${actualMarketNet} ◆ net après commission) ≤ recyclage sans frais (+${recycleValue} ◆) · Recyclage direct`;
+    verdictReason = label('lessThanRecycle', actualMarketPrice, actualMarketNet, recycleValue);
   } else if (isSurging && settings?.speculateHoldSurging !== false) {
     verdict = 'CONSERVER';
-    verdictReason = `📈 En forte hausse (+${trendPct}% sur 7j vs 30j) · Conservation conseillée`;
+    verdictReason = label('surge', trendPct);
   } else if (referenceMedian === null && lowestFixed === null) {
     if (withinRecycleCap && allowedRecycleRarities.includes(rarity) && rarity !== 'E' && rarity !== 'L' && rarity !== 'M') {
       verdict = 'RECYCLER';
-      verdictReason = `Aucune demande marché (0 vente 30j) · Recyclage immédiat (+${recycleValue} ◆)`;
+      verdictReason = label('noDemand', recycleValue);
     } else {
       verdict = 'CONSERVER';
-      verdictReason = 'Prix de marché inconnu';
+      verdictReason = label('unknownPrice');
     }
   } else if (rarity === 'L') {
     verdict = 'VENDRE';
-    verdictReason = `Légendaire en surplus : mise en vente conseillée à ${recommendedPrice} ◆ (net ${netProceeds} ◆)`;
+    verdictReason = label('legendary', recommendedPrice, netProceeds);
   } else if (!withinRecycleCap) {
-    verdictReason = `Vente estimée à ${recommendedPrice} ◆ (${netProceeds} ◆ nets), au-dessus du seuil de recyclage de ${recycleCap} ◆ nets`;
+    verdictReason = label('aboveThreshold', recommendedPrice, netProceeds, recycleCap);
     if ((actualMarketNet !== null && actualMarketNet <= recycleValue) || (velocityFirst && isSlowMover && netProceeds > 15)) {
       verdict = 'CONSERVER';
     }
@@ -248,25 +250,25 @@ export function evaluateDuplicate(
     (rarity === 'C' || rarity === 'U' || isSlowMover)
   ) {
     verdict = 'RECYCLER';
-    verdictReason = `⚡ Turbo Liquidité : vente estimée à ${recommendedPrice} ◆ (${netProceeds} ◆ nets) · Seuil de recyclage ${Math.min(turboMaxNet, recycleCap ?? turboMaxNet)} ◆ nets`;
+    verdictReason = label('turbo', recommendedPrice, netProceeds, Math.min(turboMaxNet, recycleCap ?? turboMaxNet));
   } else if (isCrash && strategy === 'flash' && netGainOverRecycle >= minNetDiff) {
     verdict = 'VENDRE';
-    verdictReason = `⚡ Vente Flash Krach (-${crashDiscountPct}% vs 7j) : placé à ${recommendedPrice} ◆ · Net ${netProceeds} ◆ (+${netGainOverRecycle} ◆ vs recyclage)`;
+    verdictReason = label('flash', crashDiscountPct, recommendedPrice, netProceeds, netGainOverRecycle);
   } else if (isCrash && netGainOverRecycle < minNetDiff) {
     verdict = 'RECYCLER';
-    verdictReason = `Krach boursier (${lowestFixed} ◆) : vente nette (${netProceeds} ◆) trop proche du recyclage (${recycleValue} ◆)`;
+    verdictReason = label('crash', lowestFixed, netProceeds, recycleValue);
   } else if (velocityFirst && isSlowMover && (rarity === 'C' || rarity === 'U' || netProceeds <= 15)) {
     verdict = 'RECYCLER';
-    verdictReason = `Vente stagnante pour une ${RARITY_LABELS[rarity] || rarity} (~${estimatedSales48h ?? 0} vte/48h) · Recyclage ${recycleValue} ◆ conseillé`;
+    verdictReason = label('stalled', RARITY_LABELS[rarity] || rarity, estimatedSales48h ?? 0, recycleValue);
   } else if (velocityFirst && isSlowMover && netProceeds > 15) {
     verdict = 'CONSERVER';
-    verdictReason = `Vente lente sur 12h-48h (${saleProb.p12h}% probabilité 12h) · Évite de saturer l'un des 10 créneaux`;
+    verdictReason = label('slow', saleProb.p12h);
   } else if (netGainOverRecycle < minNetDiff) {
     verdict = 'RECYCLER';
-    verdictReason = `Rentabilité faible : net ${netProceeds} ◆ vs recyclage immédiat ${recycleValue} ◆`;
+    verdictReason = label('lowMargin', netProceeds, recycleValue);
   } else if (netProceeds <= maxRecycleNet && sales7d !== null && sales7d < minSalesForLowMargin) {
     verdict = 'RECYCLER';
-    verdictReason = `Trop peu liquide (${sales7d} vente(s)/7j) pour un gain net de ${netProceeds} ◆`;
+    verdictReason = label('lowLiquidity', sales7d, netProceeds);
   } else if (
     lowestFixed !== null &&
     lowestFixed <= rarityFloor &&
@@ -276,7 +278,7 @@ export function evaluateDuplicate(
     sales7d < 5
   ) {
     verdict = 'RECYCLER';
-    verdictReason = `Marché saturé au prix plancher (${lowestFixed} ◆) · recyclage ${recycleValue} ◆ conseillé`;
+    verdictReason = label('atFloor', lowestFixed, recycleValue);
   }
 
   // A recycle verdict on a rarity that auto-recycle ignores would strand the card forever:
@@ -284,18 +286,18 @@ export function evaluateDuplicate(
   if (verdict === 'RECYCLER' && !isPinned && !allowedRecycleRarities.includes(rarity)) {
     if (netProceeds > recycleValue && spare > 0) {
       verdict = 'VENDRE';
-      verdictReason = `Recyclage désactivé pour ${RARITY_LABELS[rarity] || rarity} : mise en vente à ${recommendedPrice} ◆ (net ${netProceeds} ◆)`;
+      verdictReason = label('recycleDisabledSell', RARITY_LABELS[rarity] || rarity, recommendedPrice, netProceeds);
     } else if (actualMarketNet !== null ? actualMarketNet <= recycleValue : netProceeds <= recycleValue) {
       // NEVER turn into CONSERVER: selling loses chakra compared to commission-free recycling!
       // Keep verdict = 'RECYCLER' so the UI displays RECYCLER and the Recycler button!
     } else {
       verdict = 'CONSERVER';
-      verdictReason = `Recyclage désactivé pour ${RARITY_LABELS[rarity] || rarity} · Conservation conseillée`;
+      verdictReason = label('recycleDisabledHold', RARITY_LABELS[rarity] || rarity);
     }
   }
   if (verdict === 'VENDRE') {
-    if (profile.tier === 'fast') verdictReason += ' · ⚡ vente rapide';
-    else if (profile.tier === 'patient') verdictReason += ' · 🕰 vente patiente';
+    if (profile.tier === 'fast') verdictReason += label('fastSuffix');
+    else if (profile.tier === 'patient') verdictReason += label('patientSuffix');
   }
 
   const isUnprofitableRare =
@@ -325,12 +327,14 @@ export function evaluateDuplicate(
 
   const pedagogy: DecisionPedagogy = {
     decision: verdict,
-    title: `${verdict === 'VENDRE' ? 'Mise en vente conseillée' : verdict === 'RECYCLER' ? 'Recyclage conseillé' : verdict === 'CONSERVER' ? 'Conservation (HODL)' : 'Carte Protégée'} : ${card?.name || `Carte #${charId}`}`,
+    title: `${label(verdict === 'VENDRE' ? 'sellTitle' : verdict === 'RECYCLER' ? 'recycleTitle' : verdict === 'CONSERVER' ? 'holdTitle' : 'protectedTitle')} : ${card?.name || label('card', charId)}`,
     why: verdictReason,
     delayEstimate:
-      saleProb.p12h >= 60 ? 'Rapide (< 12h)' : saleProb.p24h >= 50 ? 'Moyen (~24h)' : 'Lent (> 48h)',
-    gainAnalysis: `${netProceeds} ◆ net (${netGainOverRecycle > 0 ? `+${netGainOverRecycle} ◆ net vs ${recycleValue} ◆ recyclage` : `vs ${recycleValue} ◆ recyclage`})`,
-    competition: lowestFixed ? `${lowestFixed} ◆ (Offre min sur ${liveDepth?.count || 1} annonce(s))` : 'Aucune concurrence directe',
+      saleProb.p12h >= 60 ? label('soon') : saleProb.p24h >= 50 ? label('medium') : label('later'),
+    gainAnalysis: netGainOverRecycle > 0
+      ? label('gain', netProceeds, netGainOverRecycle, recycleValue)
+      : label('breakEven', netProceeds, recycleValue),
+    competition: lowestFixed ? label('offer', lowestFixed, liveDepth?.count || 1) : label('noCompetition'),
     isCrash,
     crashDiscountPct,
     hourlyExpectedChakra
@@ -338,7 +342,7 @@ export function evaluateDuplicate(
 
   return {
     characterId: charId,
-    name: card?.name || collectionEntry?.name || `Carte #${charId}`,
+    name: card?.name || collectionEntry?.name || label('card', charId),
     series: card?.series || collectionEntry?.series || '',
     rarity,
     owned: Math.max(0, Number(collectionEntry?.qty) || 1),

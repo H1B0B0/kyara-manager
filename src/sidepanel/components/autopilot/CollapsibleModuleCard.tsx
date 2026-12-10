@@ -1,3 +1,4 @@
+import { t } from '../../../lib/i18n';
 import React from 'react';
 
 const ChevronIcon: React.FC = () => (
@@ -37,7 +38,7 @@ export const CollapsibleModuleCard: React.FC<CollapsibleModuleProps> = ({
       </button>
       <div className="module-card__controls">
         <button type="button" className={`module-card__toggle-btn ${expanded ? 'is-open' : ''}`} aria-expanded={expanded} onClick={() => onToggleExpand(id)}>
-          <span>Options</span><ChevronIcon />
+          <span>{t('panelCollapsibleModuleOptions')}</span><ChevronIcon />
         </button>
         <input type="checkbox" role="switch" id={switchId} aria-label={title} className="switch switch--sm" checked={checked} onChange={(e) => onToggleSwitch(e.target.checked)} />
       </div>

@@ -1,3 +1,4 @@
+import { t, formatNumber } from '../../../lib/i18n';
 import React, { useMemo, useState } from 'react';
 import type { SeriesProgress } from '../../../types/kyara';
 import { RarityPill } from '../common/RarityPill';
@@ -55,8 +56,8 @@ export const SeriesSniperPanel: React.FC<SeriesSniperPanelProps> = ({
         <div className="tile-head tile-head--sm">
           <span className="kanji-box kanji-box--sm kanji-box--cyan" aria-hidden="true">系</span>
           <div>
-            <h2 className="card__title">Radar de Séries</h2>
-            <p className="card__desc">Séries presque complètes prêtes à être terminées.</p>
+            <h2 className="card__title">{t('panelSeriesSniperSeriesRadar')}</h2>
+            <p className="card__desc">{t('panelSeriesSniperNearlyCompletedSeriesReadyToFinish')}</p>
           </div>
         </div>
         <span className="mono-badge">{filtered.length}</span>
@@ -67,20 +68,20 @@ export const SeriesSniperPanel: React.FC<SeriesSniperPanelProps> = ({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Rechercher une série…"
+          placeholder={t('panelSeriesSniperSearchSeries')}
           className="input input--search series-search"
-          aria-label="Rechercher une série"
+          aria-label={t('panelSeriesSniperSearchForASeries')}
         />
       </div>
 
       {filtered.length === 0 ? (
         <div className="empty-state-box">
           <span className="empty-state-box__icon">系</span>
-          <strong className="empty-state-box__title">Aucune série presque complète</strong>
+          <strong className="empty-state-box__title">{t('panelSeriesSniperNoNearlyCompleteSeries')}</strong>
           <p className="empty-state-box__text">
             {query.trim()
-              ? 'Aucune série ne correspond à cette recherche.'
-              : 'Actualise la collection pour détecter les séries à finaliser.'}
+              ? t('panelSeriesSniperNoSeriesMatchThisSearch')
+              : t('panelSeriesSniperRefreshYourCollectionToFindSeriesTo')}
           </p>
         </div>
       ) : (
@@ -99,12 +100,12 @@ export const SeriesSniperPanel: React.FC<SeriesSniperPanelProps> = ({
                     <div className="series-card__identity">
                       <strong className="series-card__name">{s.series}</strong>
                       <span className="series-card__stats font-mono">
-                        {s.completionPct}% · {s.owned}/{s.total} · -{s.missingCount} manquante(s)
+                        {s.completionPct}% · {s.owned}/{s.total} · -{s.missingCount} {t('panelSeriesSniperMissing')}
                       </span>
                     </div>
                     <div className="series-card__right">
                       <span className="series-card__cost font-mono">
-                        ~{new Intl.NumberFormat('fr-FR').format(s.estimatedCostToComplete)} ◆
+                        ~{formatNumber(s.estimatedCostToComplete)} ◆
                       </span>
                       <ChevronIcon open={isOpen} />
                     </div>
@@ -138,7 +139,7 @@ export const SeriesSniperPanel: React.FC<SeriesSniperPanelProps> = ({
                     className="btn btn--primary btn--xs"
                     onClick={() => onCompleteSeries(s)}
                   >
-                    Compléter ({s.missingCount})
+                    {t('panelSeriesSniperComplete')}{s.missingCount})
                   </button>
                   <button
                     type="button"
@@ -146,7 +147,7 @@ export const SeriesSniperPanel: React.FC<SeriesSniperPanelProps> = ({
                     onClick={() => onAddSeriesToWishlist(s)}
                   >
                     <HeartPlusIcon />
-                    <span>+ Envies</span>
+                    <span>{t('panelSeriesSniperWishlist')}</span>
                   </button>
                 </div>
               </div>

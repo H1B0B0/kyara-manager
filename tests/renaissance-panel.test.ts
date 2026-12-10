@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockChrome } from './chrome';
 import { DEFAULT_SETTINGS } from '../src/types/settings';
+import { setLanguage } from '../src/lib/i18n';
 import { RenaissancePanel } from '../src/sidepanel/components/market/RenaissancePanel';
 import type { Rarity, RarityProgress, RenaissanceSummary } from '../src/types/kyara';
 
@@ -41,6 +42,7 @@ function makeSummary(overrides: Partial<Record<Rarity, Partial<RarityProgress>>>
 
 describe('RenaissancePanel target resolution', () => {
   beforeEach(() => {
+    setLanguage('fr');
     mockChrome();
     vi.stubGlobal('window', {
       innerWidth: 1024,
@@ -66,8 +68,9 @@ describe('RenaissancePanel target resolution', () => {
     expect(html).toContain('72/80');
     expect(html).not.toContain('72/70');
     expect(html).toContain('-8');
-    expect(html).toContain('1000/1500');
-    expect(html).not.toContain('1000/1432');
+    const owned = new Intl.NumberFormat('fr').format(1000);
+    expect(html).toContain(`${owned}/${new Intl.NumberFormat('fr').format(1500)}`);
+    expect(html).not.toContain(`${owned}/${new Intl.NumberFormat('fr').format(1432)}`);
     expect(html).toContain('12/12');
   });
 

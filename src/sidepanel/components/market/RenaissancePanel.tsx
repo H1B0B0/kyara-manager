@@ -1,3 +1,4 @@
+import { t, formatNumber } from '../../../lib/i18n';
 import React, { useEffect, useState } from 'react';
 import type { Rarity, RarityProgress, RenaissanceSummary } from '../../../types/kyara';
 import type { KyaraSettings } from '../../../types/settings';
@@ -152,10 +153,10 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
     try {
       const res = await (sendCommand({ type: 'km:cmd:cancel-rebirth-blocking-listings' } as any) as Promise<any>);
       if (res?.ok) {
-        onToast?.(`${res.cancelledCount ?? res.canceledCount ?? blockingListingsCount} annonce(s) C/U/R/E retirée(s)`);
+        onToast?.(t('panelRenaissanceCUREListingsRemoved', { p1: res.cancelledCount ?? res.canceledCount ?? blockingListingsCount }));
         onRefresh?.();
       } else {
-        onToast?.(res?.error || 'Erreur lors du retrait des annonces bloquantes');
+        onToast?.(res?.error || t('panelRenaissanceCouldNotRemoveBlockingListings'));
       }
     } finally {
       setCancelingBlocking(false);
@@ -175,24 +176,24 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
         <div className="ren-header__left">
           <span className="kanji-box kanji-box--acc" aria-hidden="true">転</span>
           <div className="ren-header__titles">
-            <h2 className="card__title">Focus Renaissance</h2>
+            <h2 className="card__title">{t('panelRenaissanceRebirthFocus')}</h2>
             <p className="ren-header__sub font-mono">
               {expanded
-                ? `${overallPct}% · ~${new Intl.NumberFormat('fr-FR').format(remainingCost)} ◆ restants`
-                : `${overallPct}% · Cibles ${focusRaritiesList}`}
+                ? t('panelRenaissanceProgressAndCost', { percent: overallPct, cost: remainingCost })
+                : t('panelRenaissanceProgressAndGoals', { percent: overallPct, rarities: focusRaritiesList })}
             </p>
           </div>
         </div>
         <div className="ren-header__controls">
           <input
             type="checkbox" role="switch" id="sw-renaissance-focus" className="switch switch--sm"
-            aria-label="Activer le Focus Renaissance"
+            aria-label={t('panelRenaissanceEnableRebirthFocus')}
             checked={Boolean(settings.renaissanceFocusEnabled)}
             onChange={(e) => onUpdateSettings({ renaissanceFocusEnabled: e.target.checked })}
           />
           <button
             type="button" className="ren-collapse-btn" aria-expanded={expanded}
-            aria-label={expanded ? 'Replier la grille Renaissance' : 'Déplier la grille Renaissance'}
+            aria-label={expanded ? t('panelRenaissanceCollapseTheRebirthGrid') : t('panelRenaissanceExpandTheRebirthGrid')}
             onClick={() => setExpanded((v) => !v)}
           >
             <ChevronIcon open={expanded} />
@@ -214,12 +215,12 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
                       <button
                         type="button" aria-pressed={isFocused} onClick={() => toggleFocusRarity(r)}
                         className={`ren-focus-pill ${isFocused ? 'is-active' : ''}`}
-                        title={isFocused ? `Retirer ${r} du focus` : `Cibler ${r} en priorité`}
+                        title={isFocused ? t('panelRenaissanceUnprioritize', { p1: r }) : t('panelRenaissancePrioritize', { p1: r })}
                       >
-                        Focus
+                        {t('panelBatchBuyFocus')}
                       </button>
                     </div>
-                    <span className="ren-cell__ratio font-mono">{cell.owned}/{cell.target}</span>
+                    <span className="ren-cell__ratio font-mono">{formatNumber(cell.owned)}/{formatNumber(cell.target)}</span>
                   </div>
                   <div className="ren-progress-track" aria-hidden="true">
                     <div className="ren-progress-fill" style={{ width: `${Math.min(100, Math.max(0, cell.targetPct))}%` }} />
@@ -227,17 +228,17 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
                   <div className="ren-cell__bottom">
                     {cell.remainingForTarget > 0 ? (
                       <>
-                        <span className="ren-cell__rem font-mono">-{cell.remainingForTarget}</span>
+                        <span className="ren-cell__rem font-mono">-{formatNumber(cell.remainingForTarget)}</span>
                         <button
                           type="button" className="btn btn--xs ren-lot-btn"
                           onClick={() => onQuickBatchForRarity(r, Math.min(50, cell.remainingForTarget))}
-                          title={`Pré-remplir un lot de ${Math.min(50, cell.remainingForTarget)} cartes ${r}`}
+                          title={t('panelRenaissancePreFillABatchOfCards', { p1: Math.min(50, cell.remainingForTarget), p2: r })}
                         >
-                          Lot
+                          {t('panelRenaissanceBatch')}
                         </button>
                       </>
                     ) : (
-                      <span className="ren-cell__done font-mono">Complet</span>
+                      <span className="ren-cell__done font-mono">{t('panelRenaissanceComplete')}</span>
                     )}
                   </div>
                 </div>
@@ -245,11 +246,11 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
             })}
           </div>
 
-          <div className="ren-telemetry" aria-label="Conditions officielles Renaissance">
+          <div className="ren-telemetry" aria-label={t('panelRenaissanceOfficialRebirthRequirements')}>
             <div className="ren-telemetry__row">
-              <span className="ren-telemetry__label">Boosters du cycle</span>
+              <span className="ren-telemetry__label">{t('panelRenaissanceBoostersThisCycle')}</span>
               <span className="ren-telemetry__val font-mono">
-                {boostersOpened.toLocaleString('fr-FR')} / {boostersTarget.toLocaleString('fr-FR')}
+                {formatNumber(boostersOpened)} / {formatNumber(boostersTarget)}
               </span>
             </div>
             <div className="ren-progress-track" aria-hidden="true">
@@ -258,22 +259,22 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
 
             <div className="ren-telemetry__metrics">
               <div className="ren-telemetry__metric">
-                <span className="ren-telemetry__label">Payout reset C/U/R/E</span>
-                <strong className="ren-telemetry__gold font-mono">+{rebirthPayoutChakra.toLocaleString('fr-FR')} ◆</strong>
+                <span className="ren-telemetry__label">{t('panelRenaissanceCUREResetPayout')}</span>
+                <strong className="ren-telemetry__gold font-mono">+{formatNumber(rebirthPayoutChakra)} ◆</strong>
               </div>
               <div className="ren-telemetry__metric">
-                <span className="ren-telemetry__label">Renommée</span>
-                <strong className="ren-telemetry__pts font-mono">{estimatedRenown.toLocaleString('fr-FR')} pts</strong>
+                <span className="ren-telemetry__label">{t('panelRenaissanceRenown')}</span>
+                <strong className="ren-telemetry__pts font-mono">{formatNumber(estimatedRenown)} pts</strong>
               </div>
               <span className={`ren-cond-pill font-mono ${conditionsMet >= conditionsTotal ? 'is-ready' : ''}`}>
-                Conditions : {conditionsMet}/{conditionsTotal}
+                {t('panelRenaissanceRequirements')} {conditionsMet}/{conditionsTotal}
               </span>
             </div>
 
             {blockingListingsCount > 0 && (
               <div className="ren-blocking-alert" role="status">
                 <span className="ren-blocking-alert__text">
-                  Annonces C/U/R/E bloquantes : <strong className="font-mono">{blockingListingsCount}</strong>
+                  {t('panelRenaissanceBlockingCUREListings')} <strong className="font-mono">{blockingListingsCount}</strong>
                 </span>
                 <button
                   type="button"
@@ -281,7 +282,7 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
                   disabled={cancelingBlocking}
                   onClick={handleCancelBlocking}
                 >
-                  {cancelingBlocking ? 'Retrait…' : 'Tout retirer'}
+                  {cancelingBlocking ? t('panelRenaissanceRemoving') : t('panelRenaissanceRemoveAll')}
                 </button>
               </div>
             )}
@@ -293,7 +294,7 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
                 onClick={() => void chrome.tabs?.create({ url: 'https://kyara.games/renaissance' })}
               >
                 <ExternalIcon />
-                <span>Ouvrir /renaissance</span>
+                <span>{t('panelRenaissanceOpenRenaissance')}</span>
               </button>
             </div>
           </div>
@@ -301,23 +302,23 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
           <div className="ren-footer">
             <button type="button" className="ren-edit-toggle" aria-expanded={editingTargets} onClick={() => setEditingTargets((v) => !v)}>
               <SlidersIcon />
-              <span>Ajuster objectifs</span>
+              <span>{t('panelRenaissanceAdjustGoals')}</span>
             </button>
             <span className="ren-focus-summary font-mono">
-              Cibles : {RARITIES.filter((r) => focusSet.has(r)).join(', ')}
+              {t('panelRenaissanceGoals')} {RARITIES.filter((r) => focusSet.has(r)).join(', ')}
             </span>
           </div>
 
           {editingTargets && (
             <div className="ren-targets-panel">
-              <div className="ren-targets-editor" aria-label="Objectifs Renaissance par rareté">
+              <div className="ren-targets-editor" aria-label={t('panelRenaissanceRebirthGoalsByRarity')}>
                 {RARITIES.map((r) => (
                   <label key={r} className="ren-target-field">
                     <RarityPill rarity={r} />
                     <input
                       type="number" min={0} max={99999} step={1} value={draftTargets[r]}
                       onChange={(e) => handleTargetInputChange(r, e.target.value)}
-                      className="input input--num ren-target-input" aria-label={`Objectif Renaissance ${r}`}
+                      className="input input--num ren-target-input" aria-label={t('panelRenaissanceRebirthGoal', { p1: r })}
                     />
                   </label>
                 ))}
@@ -328,10 +329,10 @@ export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
                   className="btn btn--xs btn--ghost"
                   onClick={() => {
                     onUpdateSettings({ renaissanceTargets: {} });
-                    onToast?.('Objectifs réinitialisés (Rebirth 1 : 1432 C/U/R · 505 E · 70 L · 10 M)');
+                    onToast?.(t('panelRenaissanceGoalsResetRebirth11432C'));
                   }}
                 >
-                  Réinitialiser (Rebirth 1)
+                  {t('panelRenaissanceResetRebirth1')}
                 </button>
               </div>
             </div>

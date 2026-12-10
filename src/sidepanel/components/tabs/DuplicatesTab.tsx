@@ -4,7 +4,7 @@ import type { KyaraSettings } from '../../../types/settings';
 import { RarityPill } from '../common/RarityPill';
 import { VerdictBadge } from '../common/VerdictBadge';
 import { PedagogyCard } from '../common/PedagogyCard';
-import { t } from '../../../lib/i18n';
+import { t, formatNumber } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
 
 export interface DuplicatesTabProps {
@@ -26,9 +26,9 @@ const PinIcon: React.FC<{ active?: boolean }> = ({ active }) => (
 );
 
 const getSellTier = (price: number) =>
-  price < 12 ? { label: 'Palier Rapide', cls: 'sell-tier-pill--fast' }
-  : price < 60 ? { label: 'Palier Normal', cls: 'sell-tier-pill--normal' }
-  : { label: 'Palier Patient', cls: 'sell-tier-pill--patient' };
+  price < 12 ? { label: t('panelDuplicatesFastTier'), cls: 'sell-tier-pill--fast' }
+  : price < 60 ? { label: t('panelDuplicatesStandardTier'), cls: 'sell-tier-pill--normal' }
+  : { label: t('panelDuplicatesPatientTier'), cls: 'sell-tier-pill--patient' };
 
 const getListingAgeMinutes = (listing: MarketListing) => {
   if (!listing.createdAt) return null;
@@ -36,13 +36,13 @@ const getListingAgeMinutes = (listing: MarketListing) => {
   return !Number.isNaN(diff) && diff >= 0 ? Math.floor(diff / 60000) : null;
 };
 
-const CAPSULE_OPTS = [
-  { id: 'ALL', label: 'Tous' },
-  { id: 'VENDRE', label: 'À vendre' },
-  { id: 'RECYCLER', label: 'À recycler' },
-  { id: 'FAST', label: 'Rapide <12◆' },
-  { id: 'PATIENT', label: 'Patient ≥60◆' },
-  { id: 'PROTÉGÉ', label: 'Protégés' }
+const getCapsuleOptions = () => [
+  { id: 'ALL', label: t('panelDuplicatesAll') },
+  { id: 'VENDRE', label: t('panelDuplicatesToSell') },
+  { id: 'RECYCLER', label: t('panelDuplicatesToRecycle') },
+  { id: 'FAST', label: t('panelDuplicatesFast12') },
+  { id: 'PATIENT', label: t('panelDuplicatesPatient60') },
+  { id: 'PROTÉGÉ', label: t('panelDuplicatesProtected') }
 ];
 
 export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
@@ -71,13 +71,13 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
 
   const handleBulkRecycle = async () => {
     setDraining(true);
-    onToast('Recyclage Turbo Liquidité en cours…');
+    onToast(t('panelDuplicatesTurboLiquidityRecycling'));
     const res = await sendCommand({ type: 'km:cmd:bulk-recycle' });
     setDraining(false);
     if (res?.ok) {
       onToast(t('toastBulkRecycleDone', { count: res.recycledCount ?? 0, chakra: res.chakraGained ?? 0 }));
       onRefresh();
-    } else { onToast(res?.error || 'Erreur'); }
+    } else { onToast(res?.error || t('panelDuplicatesError')); }
   };
 
   const handleSellOne = async (d: DuplicateCard) => {
@@ -88,23 +88,23 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
       price,
       durationHours: settings.autoSellDurationHours || 12
     });
-    if (res?.ok) { onToast(`${d.name} en vente à ${price} ◆`); onRefresh(); }
-    else { onToast(res?.error || 'Erreur'); }
+    if (res?.ok) { onToast(t('panelDuplicatesListedAt', { p1: d.name, p2: price })); onRefresh(); }
+    else { onToast(res?.error || t('panelDuplicatesError')); }
   };
 
   const handleRecycleOne = async (d: DuplicateCard) => {
     const recQty = d.recyclableSpare ?? d.spare;
     const res = await sendCommand({ type: 'km:cmd:single-recycle', characterId: d.characterId, qty: recQty, name: d.name });
-    if (res?.ok) { onToast(`${d.name} ×${recQty} recyclée(s)`); onRefresh(); }
-    else { onToast(res?.error || 'Erreur'); }
+    if (res?.ok) { onToast(t('panelDuplicatesRecycled', { p1: d.name, p2: recQty })); onRefresh(); }
+    else { onToast(res?.error || t('panelDuplicatesError')); }
   };
 
   const handleCancelListing = async (listing: MarketListing) => {
     setCancellingId(listing.id);
     const res = await sendCommand({ type: 'km:cmd:cancel-listing', listingId: listing.id, name: listing.name });
     setCancellingId(null);
-    if (res?.ok) { onToast(`Annonce retirée : ${listing.name || 'Annonce'}`); onRefresh(); }
-    else { onToast(res?.error || 'Erreur'); }
+    if (res?.ok) { onToast(t('panelDuplicatesListingRemoved', { p1: listing.name || t('panelListingFallback') })); onRefresh(); }
+    else { onToast(res?.error || t('panelDuplicatesError')); }
   };
 
   const filteredDuplicates = useMemo(() => {
@@ -136,7 +136,7 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
         <div className="summary-pill summary-pill--sell">
           <span className="summary-pill__label">{t('dupSummarySell')}</span>
           <strong className="summary-pill__val">
-            {t('copiesCount', { n: stats?.sellableDuplicatesCount ?? 0 })} · {stats?.sellableNetTotal ?? 0} net
+            {t('copiesCount', { n: stats?.sellableDuplicatesCount ?? 0 })} · {stats?.sellableNetTotal ?? 0} {t('panelDuplicatesNet')}
           </strong>
         </div>
         <div className="summary-pill summary-pill--recycle">
@@ -157,7 +157,7 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
             </div>
           </div>
           <button type="button" onClick={handleBulkRecycle} disabled={draining} className="btn btn--accent btn--sm">
-            <span>{draining ? 'Recyclage…' : t('btnBulkRecycle', { n: turboCopies, chakra: turboChakra })}</span>
+            <span>{draining ? t('panelDuplicatesRecycling') : t('btnBulkRecycle', { n: turboCopies, chakra: turboChakra })}</span>
           </button>
         </div>
       )}
@@ -171,12 +171,12 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
           className="input input--search"
         />
         <select value={filter} onChange={(e) => setFilter(e.target.value)} className="select">
-          <option value="ALL">{t('filterAll')} ({duplicates.length})</option>
+          <option value="ALL">{t('filterAll')} ({formatNumber(duplicates.length)})</option>
           <option value="VENDRE">{t('filterSell')}</option>
           <option value="RECYCLER">{t('filterRecycle')}</option>
           <option value="CONSERVER">{t('filterHold')}</option>
-          <option value="FAST">Rapide &lt;12◆</option>
-          <option value="PATIENT">Patient ≥60◆</option>
+          <option value="FAST">{t('panelDuplicatesFast12')}</option>
+          <option value="PATIENT">{t('panelDuplicatesPatient60')}</option>
           <option value="PROTÉGÉ">{t('filterProtected')}</option>
         </select>
         <div className="view-toggle">
@@ -184,23 +184,23 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
             type="button"
             className={`view-toggle__btn ${viewMode === 'cards' ? 'is-active' : ''}`}
             onClick={() => setViewMode('cards')}
-            title="Vue Fiches Cartes"
+            title={t('panelDuplicatesCardView')}
           >
-            Fiches
+            {t('panelDuplicatesCards')}
           </button>
           <button
             type="button"
             className={`view-toggle__btn ${viewMode === 'table' ? 'is-active' : ''}`}
             onClick={() => setViewMode('table')}
-            title="Vue Tableau"
+            title={t('panelDuplicatesTableView')}
           >
-            Table
+            {t('panelDuplicatesTable')}
           </button>
         </div>
       </div>
 
       <div className="capsule-pills">
-        {CAPSULE_OPTS.map((opt) => (
+        {getCapsuleOptions().map((opt) => (
           <button
             key={opt.id}
             type="button"
@@ -215,7 +215,7 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
       {filteredDuplicates.length === 0 ? (
         <div className="empty-state-box">
           <span className="empty-state-box__icon">集</span>
-          <strong className="empty-state-box__title">Aucun doublon à afficher</strong>
+          <strong className="empty-state-box__title">{t('panelDuplicatesNoDuplicatesToShow')}</strong>
           <p className="empty-state-box__text">{t('noDuplicates')}</p>
         </div>
       ) : viewMode === 'cards' ? (
@@ -244,28 +244,28 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
                       type="button"
                       className={`btn-pin ${isPinned ? 'is-active' : ''}`}
                       onClick={() => onTogglePin(d.characterId)}
-                      title={isPinned ? 'Déverrouiller' : 'Verrouiller / Protéger'}
-                      aria-label="Verrouiller"
+                      title={isPinned ? t('panelDuplicatesUnprotect') : t('panelDuplicatesProtect')}
+                      aria-label={t('panelDuplicatesProtect2')}
                     >
                       <PinIcon active={isPinned} />
                     </button>
-                    <span className="spare-badge" title={`${d.owned} en possession, 1 conservée`}>
-                      ×{displayQty} en rab
+                    <span className="spare-badge" title={t('panelDuplicatesOwned1Kept', { p1: d.owned })}>
+                      ×{displayQty} {t('panelDuplicatesSpare')}
                     </span>
                   </div>
                 </div>
 
                 <div className="inventory-card__metrics">
                   <div className="metric-cell">
-                    <span className="metric-cell__label">Plancher</span>
+                    <span className="metric-cell__label">{t('panelDuplicatesPriceFloor')}</span>
                     <strong className="metric-cell__val">{d.lowestFixed || d.referenceMedian || '—'} ◆</strong>
                   </div>
                   <div className="metric-cell">
-                    <span className="metric-cell__label">Net Vente</span>
+                    <span className="metric-cell__label">{t('panelDuplicatesNetSale')}</span>
                     <strong className="metric-cell__val metric-cell__val--gain">+{netGain} ◆</strong>
                   </div>
                   <div className="metric-cell">
-                    <span className="metric-cell__label">Recyclage</span>
+                    <span className="metric-cell__label">{t('panelRoiDashboardRecycling')}</span>
                     <strong className="metric-cell__val metric-cell__val--rec">+{d.recycleValue || 1} ◆</strong>
                   </div>
                 </div>
@@ -278,21 +278,21 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
                   <div className="inventory-card__actions">
                     {d.verdict === 'VENDRE' && !isPinned && d.spare > 0 && (
                       <button type="button" onClick={() => handleSellOne(d)} className="btn btn--primary btn--xs">
-                        Vendre à {recPrice} ◆
+                        {t('panelDuplicatesSellFor')} {recPrice} ◆
                       </button>
                     )}
                     {d.verdict === 'RECYCLER' && !isPinned && recQty > 0 && (
                       <button type="button" onClick={() => handleRecycleOne(d)} className="btn btn--accent btn--xs">
-                        Recycler (+{(d.recycleValue || 1) * recQty} ◆)
+                        {t('panelDuplicatesRecycle')}{(d.recycleValue || 1) * recQty} ◆)
                       </button>
                     )}
                     <button
                       type="button"
                       className={`btn btn--ghost btn--xs ${isPedagogyOpen ? 'is-active' : ''}`}
                       onClick={() => setOpenPedagogyId(isPedagogyOpen ? null : d.characterId)}
-                      title="Afficher l'analyse pédagogique"
+                      title={t('panelDuplicatesShowTheDecisionBreakdown')}
                     >
-                      {isPedagogyOpen ? 'Masquer' : 'Détails'}
+                      {isPedagogyOpen ? t('panelDuplicatesHide') : t('panelDuplicatesDetails')}
                     </button>
                   </div>
                 </div>
@@ -331,8 +331,8 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
                         type="button"
                         className={`btn-pin ${isPinned ? 'is-active' : ''}`}
                         onClick={() => onTogglePin(d.characterId)}
-                        title={isPinned ? 'Déverrouiller' : 'Verrouiller'}
-                        aria-label="Verrouiller"
+                        title={isPinned ? t('panelDuplicatesUnprotect') : t('panelDuplicatesProtect2')}
+                        aria-label={t('panelDuplicatesProtect2')}
                       >
                         <PinIcon active={isPinned} />
                       </button>
@@ -372,12 +372,12 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
           <span className="badge font-mono">{activeListings.length} / {maxSlots}</span>
         </div>
 
-        <div className="slot-rack" aria-label={`${activeListings.length} sur ${maxSlots} créneaux`}>
+        <div className="slot-rack" aria-label={t('panelDuplicatesOfSlots', { p1: activeListings.length, p2: maxSlots })}>
           {Array.from({ length: maxSlots || 10 }).map((_, i) => (
             <div
               key={i}
               className={`slot-rack__seg ${i < activeListings.length ? 'is-filled' : 'is-free'}`}
-              title={i < activeListings.length ? `Créneau ${i + 1} occupé` : `Créneau ${i + 1} libre`}
+              title={i < activeListings.length ? t('panelDuplicatesSlotOccupied', { p1: i + 1 }) : t('panelDuplicatesSlotFree', { p1: i + 1 })}
             />
           ))}
         </div>
@@ -399,10 +399,10 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
                     <span className="active-listing-item__price font-mono">{listing.price} ◆</span>
                     {age !== null && (
                       <span className="listing-age">
-                        depuis {age}m
+                        {t('panelDuplicatesFor')} {age}m
                         {age >= 20 && (
-                          <span className="listing-age__reprice-warn" title="20m+ sans vente : réajustement conseillé">
-                            Reprisage proche
+                          <span className="listing-age__reprice-warn" title={t('panelDuplicatesNoSaleFor20MinOrMore')}>
+                            {t('panelDuplicatesRepricingSoon')}
                           </span>
                         )}
                       </span>
@@ -413,9 +413,9 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
                     onClick={() => handleCancelListing(listing)}
                     disabled={cancellingId === listing.id}
                     className="btn btn--ghost btn--xs"
-                    title="Retirer cette annonce du marché"
+                    title={t('panelDuplicatesRemoveThisListingFromTheMarket')}
                   >
-                    {cancellingId === listing.id ? 'Annulation…' : 'Annuler'}
+                    {cancellingId === listing.id ? t('panelDuplicatesCancelling') : t('panelDuplicatesCancel')}
                   </button>
                 </div>
               );

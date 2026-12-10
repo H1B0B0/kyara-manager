@@ -39,7 +39,7 @@ export const Navigation: React.FC<NavigationProps> = ({
   };
 
   return (
-    <nav onKeyDown={handleKeyDown} className="tab-nav" role="tablist" aria-label="Sections de Kyara Manager">
+    <nav onKeyDown={handleKeyDown} className="tab-nav" role="tablist" aria-label={t('shellNavigation')}>
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (

@@ -1,3 +1,4 @@
+import { t } from '../../../lib/i18n';
 import React from 'react';
 import type { DecisionPedagogy } from '../../../types/kyara';
 
@@ -52,28 +53,28 @@ export const PedagogyCard: React.FC<PedagogyCardProps> = ({ pedagogy, defaultNam
         <span>{pedagogy.title || defaultName}</span>
         {pedagogy.isCrash && (
           <span className="badge-crash">
-            <AlertIcon /> Chute du marché (-{pedagogy.crashDiscountPct}%)
+            <AlertIcon /> {t('panelPedagogyMarketDrop')}{pedagogy.crashDiscountPct}%)
           </span>
         )}
       </div>
       <p className="pedagogy-card__why">{pedagogy.why}</p>
       <div className="pedagogy-card__row">
         <span className="pedagogy-card__item">
-          <ClockIcon /> <strong>Délai estimé :</strong> {pedagogy.delayEstimate || '12h-24h'}
+          <ClockIcon /> <strong>{t('panelPedagogyEstimatedTime')}</strong> {pedagogy.delayEstimate || '12h-24h'}
         </span>{' '}
         ·{' '}
         <span className="pedagogy-card__item">
-          <CoinIcon /> <strong>Gain net :</strong> {pedagogy.gainAnalysis}
+          <CoinIcon /> <strong>{t('panelPedagogyNetProceeds')}</strong> {pedagogy.gainAnalysis}
         </span>{' '}
         ·{' '}
         <span className="pedagogy-card__item">
-          <UsersIcon /> <strong>Concurrence :</strong> {pedagogy.competition}
+          <UsersIcon /> <strong>{t('panelPedagogyCompetition')}</strong> {pedagogy.competition}
         </span>
         {pedagogy.hourlyExpectedChakra !== undefined && (
           <>
             {' '}·{' '}
             <span className="pedagogy-card__item">
-              <BoltIcon /> <strong>Rendement :</strong> ~{pedagogy.hourlyExpectedChakra} ◆/h
+              <BoltIcon /> <strong>{t('panelRoiDashboardYield')}</strong> ~{pedagogy.hourlyExpectedChakra} ◆/h
             </span>
           </>
         )}

@@ -1,3 +1,4 @@
+import { t, formatNumber } from '../../../lib/i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { BuyOrderOpportunity } from '../../../types/kyara';
 import type { KyaraSettings } from '../../../types/settings';
@@ -13,9 +14,9 @@ export interface BuyOrdersPanelProps {
 }
 
 const DISCOUNT_PRESETS = [15, 25, 35];
-const SOURCE_LABELS: Record<BuyOrderOpportunity['source'], string> = {
-  wishlist: 'Envie', renaissance: 'Renaissance', series: 'Série'
-};
+const getSourceLabels = (): Record<BuyOrderOpportunity['source'], string> => ({
+  wishlist: t('panelBuyOrdersWishlist'), renaissance: t('panelBuyOrdersRebirth'), series: t('panelBuyOrdersSeries')
+});
 
 const ScanIcon: React.FC = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -52,14 +53,14 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
 
   const handleScan = async () => {
     setScanning(true);
-    onToast(`Scan des ordres d'achat (-${discountPct}%)…`);
+    onToast(t('panelBuyOrdersScanningBuyOrders', { p1: discountPct }));
     try {
       const res = await (sendCommand({ type: 'km:cmd:scan-buy-orders', discountPct } as any) as Promise<any>);
       if (res?.ok) {
         const list = Array.isArray(res.opportunities) ? (res.opportunities as BuyOrderOpportunity[]) : [];
         setOpportunities(list);
-        onToast(list.length > 0 ? `${list.length} offre(s) passive(s) prête(s)` : 'Aucune offre passive trouvée sous cette remise.');
-      } else onToast(res?.error || 'Impossible de scanner les ordres d’achat');
+        onToast(list.length > 0 ? t('panelBuyOrdersPassiveBidsReady', { p1: list.length }) : t('panelBuyOrdersNoPassiveBidsFoundAtThisDiscount'));
+      } else onToast(res?.error || t('panelBuyOrdersCouldNotScanBuyOrders'));
     } finally { setScanning(false); }
   };
 
@@ -71,9 +72,9 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
       } as any) as Promise<any>);
       if (res?.ok) {
         setOpportunities((prev) => prev.filter((item) => item.characterId !== op.characterId));
-        onToast(`Ordre placé : ${op.name} à ${op.suggestedBid} ◆`);
+        onToast(t('panelBuyOrdersOrderPlacedAt', { p1: op.name, p2: op.suggestedBid }));
         onRefresh();
-      } else onToast(res?.error || "Erreur lors du placement de l'ordre");
+      } else onToast(res?.error || t('panelBuyOrdersCouldNotPlaceTheOrder'));
     } finally { setPlacingId(null); }
   };
 
@@ -93,13 +94,13 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
         const placedSet = new Set(Array.isArray(r?.placedIds) ? r.placedIds : []);
         setOpportunities((prev) => prev.filter((op) => !placedSet.has(op.characterId)));
         const notes: string[] = [];
-        if (r?.stoppedByReserve) notes.push(`réserve Chakra (${minReserve} ◆) atteinte`);
-        if (r?.interrupted) notes.push('interrompu');
-        if (failedCount > 0) notes.push(`${failedCount} échec(s)`);
+        if (r?.stoppedByReserve) notes.push(t('panelBuyOrdersChakraReserveReached', { p1: minReserve }));
+        if (r?.interrupted) notes.push(t('panelBuyOrdersInterrupted'));
+        if (failedCount > 0) notes.push(t('panelBuyOrdersFailed', { p1: failedCount }));
         const suffix = notes.length > 0 ? ` — ${notes.join(', ')}` : '';
-        onToast(`${placedCount} ordre(s) d'achat placé(s) (${totalLocked} ◆)${suffix}`);
+        onToast(t('panelBuyOrdersBuyOrdersPlaced', { p1: placedCount, p2: totalLocked, p3: suffix }));
         onRefresh();
-      } else onToast(res?.error || 'Erreur lors du placement groupé');
+      } else onToast(res?.error || t('panelBuyOrdersCouldNotPlaceBatchOrders'));
     } finally { setPlacingBatch(false); }
   };
 
@@ -109,16 +110,16 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
         <div className="tile-head tile-head--sm">
           <span className="kanji-box kanji-box--sm kanji-box--purple" aria-hidden="true">註</span>
           <div>
-            <h2 className="card__title">Ordres d&apos;Achat Passifs</h2>
-            <p className="card__desc">Pose tes offres sous la médiane sans ouvrir chaque fiche /wiki.</p>
+            <h2 className="card__title">{t('panelBuyOrdersPassiveBuyOrders')}</h2>
+            <p className="card__desc">{t('panelBuyOrdersBidBelowTheMedianWithoutOpeningEach')}</p>
           </div>
         </div>
-        <span className="mono-badge bo-balance-badge">{new Intl.NumberFormat('fr-FR').format(userChakra)} ◆</span>
+        <span className="mono-badge bo-balance-badge">{formatNumber(userChakra)} ◆</span>
       </div>
 
       <div className="bo-controls">
         <div className="bo-controls__top">
-          <div className="capsule-pills bo-pills" role="group" aria-label="Remise cible">
+          <div className="capsule-pills bo-pills" role="group" aria-label={t('panelBuyOrdersTargetDiscount')}>
             {DISCOUNT_PRESETS.map((pct) => (
               <button
                 key={pct} type="button" onClick={() => onUpdateSettings({ buyOrderDiscountPct: pct })}
@@ -130,12 +131,12 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
           </div>
           <button type="button" onClick={handleScan} disabled={scanning || placingBatch} className="btn btn--primary btn--sm bo-scan-btn">
             <ScanIcon />
-            <span>{scanning ? 'Scan…' : 'Scanner'}</span>
+            <span>{scanning ? t('panelBuyOrdersScanning') : t('panelBuyOrdersScan')}</span>
           </button>
         </div>
 
         <div className="bo-controls__slider-row">
-          <span className="bo-slider-label">Remise</span>
+          <span className="bo-slider-label">{t('panelBuyOrdersDiscount')}</span>
           <input
             type="range" min={10} max={60} step={1} value={discountPct}
             onChange={(e) => {
@@ -146,7 +147,7 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
             }}
             onPointerUp={(e) => commitDiscount(Number((e.target as HTMLInputElement).value))}
             onBlur={(e) => commitDiscount(Number(e.target.value))}
-            className="bo-slider" aria-label="Pourcentage de remise personnalisé"
+            className="bo-slider" aria-label={t('panelBuyOrdersCustomDiscountPercentage')}
           />
           <span className="bo-discount-val font-mono">-{discountPct}%</span>
         </div>
@@ -155,9 +156,9 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
       {opportunities.length === 0 ? (
         <div className="empty-state-box">
           <span className="empty-state-box__icon">註</span>
-          <strong className="empty-state-box__title">Aucune offre passive scannée</strong>
+          <strong className="empty-state-box__title">{t('panelBuyOrdersNoPassiveBidsScanned')}</strong>
           <p className="empty-state-box__text">
-            Choisis une remise et clique sur Scanner pour repérer tes cibles Envie, Renaissance et Séries.
+            {t('panelBuyOrdersChooseADiscountAndClickScanTo')}
           </p>
         </div>
       ) : (
@@ -170,13 +171,13 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
                     <RarityPill rarity={op.rarity} />
                     <strong className="bo-row__name">{op.name}</strong>
                   </div>
-                  <span className={`bo-source-pill bo-source-pill--${op.source}`}>{SOURCE_LABELS[op.source]}</span>
+                  <span className={`bo-source-pill bo-source-pill--${op.source}`}>{getSourceLabels()[op.source]}</span>
                 </div>
 
                 <div className="bo-metrics font-mono">
-                  <span>Médiane {op.median7d ?? '—'} ◆</span>
-                  <span>Offre max {op.bestExistingBid ?? '—'} ◆</span>
-                  <span className="bo-metrics__bid">→ {op.suggestedBid} ◆ (-{op.savingsPct}%)</span>
+                  <span>{t('panelBuyOrdersMedian')} {op.median7d ?? '—'} ◆</span>
+                  <span>{t('panelBuyOrdersMaxBid')} {op.bestExistingBid ?? '—'} ◆</span>
+                  <span className="bo-metrics__bid">→ {formatNumber(op.suggestedBid)} ◆ (-{op.savingsPct}%)</span>
                 </div>
 
                 <div className="bo-actions">
@@ -184,12 +185,12 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
                     type="button" className="btn btn--primary btn--xs"
                     disabled={placingId === op.characterId || placingBatch} onClick={() => handlePlaceSingle(op)}
                   >
-                    {placingId === op.characterId ? 'Envoi…' : `Placer (${op.suggestedBid} ◆)`}
+                    {placingId === op.characterId ? t('panelBuyOrdersSubmitting') : t('panelBuyOrdersPlacePrice', { price: op.suggestedBid })}
                   </button>
                   <button
                     type="button" className="btn btn--ghost btn--xs"
                     onClick={() => void chrome.tabs?.create({ url: `https://kyara.games/wiki/${op.characterId}` })}
-                    title={`Ouvrir /wiki/${op.characterId}`} aria-label={`Ouvrir la fiche wiki de ${op.name}`}
+                    title={t('panelBuyOrdersOpenWiki', { p1: op.characterId })} aria-label={t('panelBuyOrdersOpenTheWikiPageFor', { p1: op.name })}
                   >
                     <ExternalIcon />
                     <span>Wiki</span>
@@ -204,12 +205,12 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
             disabled={placingBatch || totalBidCost > spendableChakra}
             title={
               totalBidCost > spendableChakra
-                ? `Réserve Chakra protégée (${minReserve} ◆) : ${new Intl.NumberFormat('fr-FR').format(spendableChakra)} ◆ disponibles`
+                ? t('panelBuyOrdersProtectedChakraReserveAvailable', { p1: minReserve, p2: formatNumber(spendableChakra) })
                 : undefined
             }
             onClick={handlePlaceBatch}
           >
-            {placingBatch ? 'Placement du lot…' : `Placer tout le lot (${opportunities.length} · ${new Intl.NumberFormat('fr-FR').format(totalBidCost)} ◆)`}
+            {placingBatch ? t('panelBuyOrdersPlacingBatch') : t('panelBuyOrdersPlaceAllOrders', { p1: opportunities.length, p2: formatNumber(totalBidCost) })}
           </button>
         </>
       )}

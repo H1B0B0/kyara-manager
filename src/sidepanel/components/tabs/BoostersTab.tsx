@@ -21,14 +21,14 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
   const recRen = boosters?.recommendedRenaissance;
   const isPityNear = boosters?.isPityNear;
   const isGoldenNext = Boolean(boosters?.isGoldenNext && recGolden);
-  const pityTarget = boosters?.recommendedPity?.name || recNew?.name || 'Booster avec le plus de Mythiques';
+  const pityTarget = boosters?.recommendedPity?.name || recNew?.name || t('panelBoostersPackWithTheMostMythics');
   const focusRarities = renaissance?.focusRarities?.length
     ? renaissance.focusRarities
     : (settings?.renaissanceTargetRarities || ['C', 'U', 'R']);
 
   const handleOpenPack = async (pack: BoosterPack, count = 1) => {
     setOpeningId(pack.packId);
-    onToast(`Ouverture live de ${pack.name} ×${count}…`);
+    onToast(t('panelBoostersOpeningLive', { p1: pack.name, p2: count }));
     const res = await sendCommand({
       type: 'km:cmd:open-pack',
       packId: pack.packId,
@@ -37,10 +37,10 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
     });
     setOpeningId(null);
     if (res?.ok) {
-      onToast(`Booster ${pack.name} ouvert en live !`);
+      onToast(t('panelBoostersBoosterOpenedLive', { p1: pack.name }));
       onRefresh();
     } else {
-      onToast(res?.error || "Erreur d'ouverture");
+      onToast(res?.error || t('panelAutopilotCouldNotOpenPack'));
     }
   };
 
@@ -51,9 +51,9 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
         <div className="golden-banner" role="status">
           <span className="kanji-box kanji-box--gold" aria-hidden="true">金</span>
           <div className="golden-banner__content">
-            <strong className="golden-banner__title">Pack Doré Prêt !</strong>
+            <strong className="golden-banner__title">{t('panelBoostersGoldenPackReady')}</strong>
             <p className="golden-banner__desc">
-              {recGolden.name} <span className="font-mono">(EV ~{recGolden.expectedChakraValue} ◆)</span>
+              {recGolden.name} <span className="font-mono">{t('panelBoostersEv')}{recGolden.expectedChakraValue} ◆)</span>
             </p>
           </div>
           <button
@@ -62,7 +62,7 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
             disabled={openingId === recGolden.packId || !recGolden.canOpenNow}
             className="btn btn--primary btn--xs golden-banner__btn"
           >
-            {openingId === recGolden.packId ? 'Ouverture…' : 'Ouvrir le Pack Doré'}
+            {openingId === recGolden.packId ? t('panelAutopilotOpening') : t('panelBoostersOpenTheGoldenPack')}
           </button>
         </div>
       )}
@@ -74,9 +74,9 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
             <span className="kanji-box kanji-box--gold" aria-hidden="true">神</span>
           </div>
           <div className="pity-banner__content">
-            <strong className="pity-banner__title">Pitié Mythique imminente !</strong>
+            <strong className="pity-banner__title">{t('panelBoostersMythicPityImminent')}</strong>
             <p className="pity-banner__desc">
-              Cible prioritaire optimisée : <strong>{pityTarget}</strong>. Ouvre ce booster pour maximiser tes chances de nouveau Mythique !
+              {t('panelBoostersOptimizedPriorityTarget')} <strong>{pityTarget}</strong>{t('panelBoostersOpenThisPackToImproveYourChances')}
             </p>
           </div>
         </div>
@@ -89,12 +89,12 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
             <div className="tile-head">
               <span className="kanji-box kanji-box--acc" aria-hidden="true">転</span>
               <div>
-                <span className="renaissance-badge">FOCUS RENAISSANCE</span>
+                <span className="renaissance-badge">{t('panelBoostersRebirthFocus')}</span>
                 <h3 className="card__title" style={{ marginTop: '4px' }}>
-                  Pack Prioritaire — {recRen.name}
+                  {t('panelBoostersPriorityPack')} {recRen.name}
                 </h3>
                 <p className="card__desc">
-                  +{recRen.expectedRenaissanceCards ?? 0} cartes {focusRarities.join('/')} / pack · {recRen.completionPct}% complété
+                  +{recRen.expectedRenaissanceCards ?? 0} {t('panelBoostersCards')} {focusRarities.join('/')} {t('panelBoostersPack')} {recRen.completionPct}{t('panelBoostersComplete')}
                 </p>
               </div>
             </div>
@@ -109,7 +109,7 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
               disabled={openingId === recRen.packId || !recRen.canOpenNow}
               className="btn btn--primary btn--sm"
             >
-              {recRen.canOpenNow ? 'Ouvrir ×1 en live' : t('rechargeNotice')}
+              {recRen.canOpenNow ? t('panelBoostersOpen1Live') : t('rechargeNotice')}
             </button>
           </div>
         </div>
@@ -120,12 +120,12 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
         <div className="card card--featured">
           <div className="card__header">
             <div>
-              <span className="badge badge--gold">★ RECOMMANDÉ NOUVEAUX</span>
+              <span className="badge badge--gold">{t('panelBoostersRecommendedForNewCards')}</span>
               <h3 className="card__title" style={{ marginTop: '4px' }}>
-                {recNew.name} · {recNew.completionPct}% ({recNew.totalMissing} manquants)
+                {recNew.name} · {recNew.completionPct}% ({recNew.totalMissing} {t('panelBoostersMissing')}
               </h3>
               <p className="card__desc">
-                P(≥1 nouv.) : {recNew.probAtLeastOneNewPct}% · Espérance : ~{recNew.expectedNewCards} nouv./booster
+                {t('panelBoostersP1New')} {recNew.probAtLeastOneNewPct}{t('panelBoostersExpected')}{recNew.expectedNewCards} {t('panelBoostersNewBooster')}
               </p>
             </div>
           </div>
@@ -163,13 +163,13 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
         <div className="card card--sub" style={{ marginTop: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span className="kanji-box kanji-box--sm kanji-box--gold" aria-hidden="true">金</span>
-            <span className="badge">RECOMMANDÉ CHAKRA</span>
+            <span className="badge">{t('panelBoostersRecommendedForChakra')}</span>
           </div>
           <h3 className="card__title" style={{ marginTop: '6px' }}>
-            {recEv.name} · EV ~{recEv.expectedChakraValue} ◆ / booster
+            {recEv.name} {t('panelBoostersEv2')}{recEv.expectedChakraValue} {t('panelBoostersBooster')}
           </h3>
           <p className="card__desc">
-            Manquants : {recEv.totalMissing} · P(≥1 nouv.) : {recEv.probAtLeastOneNewPct}%
+            {t('panelBoostersMissing2')} {recEv.totalMissing} {t('panelBoostersP1New2')} {recEv.probAtLeastOneNewPct}%
           </p>
           {/* 3px Booster Completion Progress Bar */}
           <div className="booster-progress-track">
@@ -188,7 +188,7 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
           {(!boosters?.all || boosters.all.length === 0) ? (
             <div className="empty-state-box">
               <span className="empty-state-box__icon">札</span>
-              <p className="empty-state-box__text">Aucun booster disponible pour le moment.</p>
+              <p className="empty-state-box__text">{t('panelBoostersNoBoostersAvailableAtTheMoment')}</p>
             </div>
           ) : (
             <table className="data-table data-table--boosters">
@@ -209,7 +209,7 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
                     <tr key={p.packId}>
                       <td>
                         <strong>{isTop ? '★ ' : ''}{p.name}</strong>
-                        <span className="sub-meta">Prêts: {p.openableFreeCount}</span>
+                        <span className="sub-meta">{t('panelBoostersReady')} {p.openableFreeCount}</span>
                         <div className="booster-progress-track">
                           <div className="booster-progress-bar" style={{ width: `${Math.min(100, p.completionPct)}%` }} />
                         </div>
@@ -228,7 +228,7 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
                           disabled={!p.canOpenNow || openingId === p.packId}
                           className="btn btn--primary btn--xs"
                         >
-                          Ouvrir
+                          {t('panelBoostersOpen')}
                         </button>
                       </td>
                     </tr>
