@@ -1,16 +1,15 @@
 package com.kyaramanager.mobile.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -19,8 +18,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Recycling
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Sell
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -31,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -99,18 +97,11 @@ fun CockpitPilotCadenceCard(settings: JSONObject, onPatch: (JSONObject) -> Unit)
             onPatch(JSONObject().put("masterEnabled", it))
         }
         CockpitSubLabel("Intervalle entre cycles")
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            val options = listOf(45, 60, 90, 120)
-            options.forEachIndexed { idx, sec ->
-                SegmentedButton(
-                    selected = loopSec == sec,
-                    onClick = { onPatch(JSONObject().put("loopIntervalSec", sec)) },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = options.size)
-                ) {
-                    Text("${sec}s", fontSize = 12.sp)
-                }
-            }
-        }
+        ExpressiveMorphingSegmentedRow(
+            items = listOf(45 to "45s", 60 to "60s", 90 to "90s", 120 to "120s"),
+            selected = loopSec,
+            onSelect = { sec -> onPatch(JSONObject().put("loopIntervalSec", sec)) }
+        )
         CockpitSwitchRow("Mode simulation (Dry Run)", "Teste la logique sans envoyer d'actions d'écriture.", dryRun) {
             onPatch(JSONObject().put("dryRun", it))
         }
@@ -140,17 +131,11 @@ fun CockpitBoostersCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
             onPatch(JSONObject().put("autoOpenDailyPack", it))
         }
         CockpitSubLabel("Stratégie de choix du booster")
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            listOf("new" to "Nouvelles cartes", "ev" to "Valeur (EV)").forEachIndexed { idx, (key, label) ->
-                SegmentedButton(
-                    selected = strategy == key,
-                    onClick = { onPatch(JSONObject().put("autoBoosterStrategy", key)) },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2)
-                ) {
-                    Text(label, fontSize = 12.sp)
-                }
-            }
-        }
+        ExpressiveMorphingSegmentedRow(
+            items = listOf("new" to "Nouvelles cartes", "ev" to "Valeur (EV)"),
+            selected = strategy,
+            onSelect = { key -> onPatch(JSONObject().put("autoBoosterStrategy", key)) }
+        )
         CockpitSwitchRow("Sniper Golden (10e booster)", "Cible le meilleur pack pour le tirage doré.", goldenSniper) {
             onPatch(JSONObject().put("autoOpenGoldenSniper", it))
         }
@@ -376,10 +361,10 @@ fun CockpitBuyAndWishlistCard(settings: JSONObject, onPatch: (JSONObject) -> Uni
 @Composable
 private fun CockpitCard(title: String, content: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    ElevatedCard(
-        colors = CardDefaults.elevatedCardColors(containerColor = cs.surfaceContainer),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.5.dp),
+    Surface(
+        color = cs.surfaceContainer.copy(alpha = 0.84f),
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        shape = RoundedCornerShape(28.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

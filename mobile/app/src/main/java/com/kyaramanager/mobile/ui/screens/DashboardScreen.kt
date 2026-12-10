@@ -1,6 +1,7 @@
 package com.kyaramanager.mobile.ui.screens
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,9 +68,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -87,13 +87,22 @@ import com.kyaramanager.mobile.MobileUiState
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.core.AccountSnapshot
 import com.kyaramanager.mobile.core.PullEntry
+import com.kyaramanager.mobile.ui.components.AccountAvatar
 import com.kyaramanager.mobile.ui.components.ExpressiveButton
+import com.kyaramanager.mobile.ui.components.ExpressiveCircularWavyProgressIndicator
+import com.kyaramanager.mobile.ui.components.ExpressiveLivingEmblem
+import com.kyaramanager.mobile.ui.components.ExpressiveMorphingIconBadge
 import com.kyaramanager.mobile.ui.components.ExpressiveMorphingLoader
 import com.kyaramanager.mobile.ui.components.ExpressiveMotion
+import com.kyaramanager.mobile.ui.components.ExpressivePolygon
+import com.kyaramanager.mobile.ui.components.ExpressiveRollingCounter
 import com.kyaramanager.mobile.ui.components.ExpressiveSwitch
 import com.kyaramanager.mobile.ui.components.ExpressiveTonalButton
 import com.kyaramanager.mobile.ui.components.ExpressiveWavyProgressIndicator
+import com.kyaramanager.mobile.ui.components.FloatingCardPreviewOverlay
+import com.kyaramanager.mobile.ui.components.KyaraFullBleedCard
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
+import com.kyaramanager.mobile.ui.theme.rarityAccentColor
 import com.kyaramanager.mobile.ui.theme.rarityLabel
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -158,6 +167,7 @@ fun DashboardScreen(
     val lastCycleAt = scopedSnapshots.maxOfOrNull { it.stats.lastCycleAt } ?: 0L
 
     var isRefreshing by remember { mutableStateOf(false) }
+    var previewPullIndex by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) {
             delay(1_100L)
@@ -165,18 +175,19 @@ fun DashboardScreen(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            isRefreshing = true
-            if (isAllScope) onSyncAll() else targetSnap?.let { onSyncAccount(it.account.id) } ?: onSyncAll()
-        },
-        modifier = Modifier.fillMaxSize()
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                isRefreshing = true
+                if (isAllScope) onSyncAll() else targetSnap?.let { onSyncAccount(it.account.id) } ?: onSyncAll()
+            },
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 108.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. Minimal Open Top Bar (no hero card!)
@@ -251,8 +262,8 @@ fun DashboardScreen(
                     pity = pityValue,
                     cardsTransferred = state.autoTradeStatus.cardsTransferredTotal,
                     protectedDuplicates = state.autoTradeStatus.protectedDuplicateCount,
-                    firstMonogram = state.snapshots.getOrNull(0)?.account?.name?.firstOrNull()?.uppercaseChar()?.toString() ?: "P",
-                    secondMonogram = state.snapshots.getOrNull(1)?.account?.name?.firstOrNull()?.uppercaseChar()?.toString() ?: "S",
+                    firstSnap = state.snapshots.getOrNull(0),
+                    secondSnap = state.snapshots.getOrNull(1),
                     hasMultipleAccounts = state.snapshots.size >= 2,
                     onOpenBooster = {
                         val snap = targetSnap
@@ -300,9 +311,20 @@ fun DashboardScreen(
             item {
                 CollectorTrophyStrip(
                     pulls = scopedPulls,
-                    onSeeAll = onOpenTrophies
+                    onSeeAll = onOpenTrophies,
+                    onCardClick = { idx -> previewPullIndex = idx }
                 )
             }
+        }
+        }
+
+        val activeIdx = previewPullIndex
+        if (activeIdx != null && activeIdx in scopedPulls.indices) {
+            FloatingCardPreviewOverlay(
+                pulls = scopedPulls,
+                initialIndex = activeIdx,
+                onDismiss = { previewPullIndex = null }
+            )
         }
     }
 }
@@ -333,17 +355,20 @@ private fun OpenTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(cs.primaryContainer.copy(alpha = 0.85f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
+            ExpressiveMorphingIconBadge(
+                morphed = isSyncing || isLive,
+                from = ExpressivePolygon.Squircle,
+                to = ExpressivePolygon.Clover4,
+                rotateWhenActive = isSyncing,
+                containerColor = cs.primaryContainer.copy(alpha = 0.88f),
+                contentColor = cs.primary,
+                size = 38.dp
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Diamond,
                     contentDescription = null,
                     tint = cs.primary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
             Row(
@@ -445,16 +470,19 @@ private fun OpenChakraHero(
         label = "openChakraCounter"
     )
     val formattedChakra = remember(animatedChakra) { formatNumberWithSpaces(animatedChakra) }
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.FRANCE) }
     val cycleTime = remember(lastCycleAt) {
-        if (lastCycleAt > 0L) SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(lastCycleAt)) else null
+        if (lastCycleAt > 0L) timeFmt.format(Date(lastCycleAt)) else null
     }
     val statusText = when {
         activeSnap == null -> "Aucun compte configuré"
+        activeSnap.stats.isGuest && !isAllScope -> "${activeSnap.account.name} · Connecte Discord pour le pilote"
         activeSnap.needsLogin && !isAllScope -> "${activeSnap.account.name} · Connexion requise"
         isAllScope -> "Solde cumulé synchronisé"
         else -> "${activeSnap.account.name} · Session active"
     }
     val chipText = when {
+        activeSnap?.stats?.isGuest == true && !isAllScope -> "Session invité"
         activeSnap?.needsLogin == true && !isAllScope -> "Hors ligne"
         cycleTime != null -> "Cycle $cycleTime"
         else -> "Prêt"
@@ -484,7 +512,7 @@ private fun OpenChakraHero(
             Icon(
                 imageVector = Icons.Rounded.Diamond,
                 contentDescription = "Chakra",
-                tint = cs.primary,
+                tint = cs.secondary,
                 modifier = Modifier
                     .size(22.dp)
                     .offset(y = (-2).dp)
@@ -556,22 +584,15 @@ private fun AccountSwitcherPillRow(
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
                         snapshots.take(2).forEachIndexed { idx, s ->
-                            val badgeColor = if (idx == 0) ObsidianColors.Indigo else ObsidianColors.Emerald
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(badgeColor)
-                                    .border(1.5.dp, cs.background, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = s.account.name.firstOrNull()?.uppercaseChar()?.toString() ?: "${idx + 1}",
-                                    color = Color.White,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            val badgeColor = if (idx == 0) ObsidianColors.Vermilion else ObsidianColors.Gold
+                            AccountAvatar(
+                                name = s.account.name,
+                                avatarUrl = s.stats.avatarUrl,
+                                size = 20.dp,
+                                containerColor = badgeColor,
+                                contentColor = Color.White,
+                                modifier = Modifier.border(1.5.dp, cs.background, CircleShape)
+                            )
                         }
                     }
                     Text(
@@ -589,19 +610,23 @@ private fun AccountSwitcherPillRow(
             val bg = if (selected) cs.primaryContainer.copy(alpha = 0.85f) else cs.surfaceContainer.copy(alpha = 0.78f)
             val fg = if (selected) cs.primary else cs.onSurfaceVariant
             val border = if (selected) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant
+            val pillCorner by animateDpAsState(
+                targetValue = if (selected) 24.dp else 14.dp,
+                animationSpec = ExpressiveMotion.spatialDp,
+                label = "accountPillCorner"
+            )
             val statusColor = when {
                 snap.needsLogin -> ObsidianColors.Warning
                 snap.stats.masterEnabled -> ObsidianColors.Emerald
                 else -> cs.outline
             }
-            val monogram = snap.account.name.firstOrNull()?.uppercaseChar()?.toString() ?: "K"
 
             Surface(
                 color = bg,
                 border = BorderStroke(1.dp, border),
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(pillCorner),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(pillCorner))
                     .clickable { onSelectScope(snap.account.id) }
             ) {
                 Row(
@@ -609,21 +634,14 @@ private fun AccountSwitcherPillRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(modifier = Modifier.size(20.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .background(cs.primary.copy(alpha = 0.22f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = monogram,
-                                color = cs.primary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Box(modifier = Modifier.size(22.dp)) {
+                        AccountAvatar(
+                            name = snap.account.name,
+                            avatarUrl = snap.stats.avatarUrl,
+                            size = 22.dp,
+                            containerColor = cs.primary.copy(alpha = 0.22f),
+                            contentColor = cs.primary
+                        )
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
@@ -676,8 +694,8 @@ private fun AsymmetricBentoGrid(
     pity: Int,
     cardsTransferred: Int,
     protectedDuplicates: Int,
-    firstMonogram: String,
-    secondMonogram: String,
+    firstSnap: AccountSnapshot?,
+    secondSnap: AccountSnapshot?,
     hasMultipleAccounts: Boolean,
     onOpenBooster: () -> Unit,
     onOpenTrades: () -> Unit
@@ -725,11 +743,14 @@ private fun AsymmetricBentoGrid(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(cs.primaryContainer.copy(alpha = 0.85f), RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
+                    ExpressiveMorphingIconBadge(
+                        morphed = boostersCount > 0 || bonusPacks > 0,
+                        from = ExpressivePolygon.Squircle,
+                        to = ExpressivePolygon.Cookie8,
+                        rotateWhenActive = false,
+                        containerColor = cs.primaryContainer.copy(alpha = 0.88f),
+                        contentColor = cs.primary,
+                        size = 42.dp
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Layers,
@@ -766,12 +787,14 @@ private fun AsymmetricBentoGrid(
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = "$boostersCount",
-                            color = cs.onSurface,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        ExpressiveRollingCounter(value = boostersCount) { count ->
+                            Text(
+                                text = "$count",
+                                color = cs.onSurface,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                         Text(
                             text = "/ $boostersMax",
                             color = cs.onSurfaceVariant.copy(alpha = 0.72f),
@@ -785,7 +808,7 @@ private fun AsymmetricBentoGrid(
                         progress = boosterProgress,
                         color = cs.primary,
                         trackColor = cs.outlineVariant,
-                        animateWave = boostersCount > 0,
+                        animateWave = false,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -840,12 +863,14 @@ private fun AsymmetricBentoGrid(
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text(
-                                text = "$pityClamped",
-                                color = cs.onSurface,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            ExpressiveRollingCounter(value = pityClamped) { count ->
+                                Text(
+                                    text = "$count",
+                                    color = cs.onSurface,
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Text(
                                 text = "/ 250",
                                 color = cs.onSurfaceVariant.copy(alpha = 0.7f),
@@ -865,28 +890,19 @@ private fun AsymmetricBentoGrid(
                     Spacer(Modifier.width(6.dp))
 
                     Box(
-                        modifier = Modifier.size(54.dp),
+                        modifier = Modifier.size(60.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val trackColor = cs.outlineVariant
-                        val arcColor = cs.secondary
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val strokePx = 5.dp.toPx()
-                            drawArc(
-                                color = trackColor,
-                                startAngle = -90f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                            )
-                            drawArc(
-                                color = arcColor,
-                                startAngle = -90f,
-                                sweepAngle = 360f * pitySweepFraction,
-                                useCenter = false,
-                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                            )
-                        }
+                        ExpressiveCircularWavyProgressIndicator(
+                            progress = pitySweepFraction,
+                            color = if (pityClamped >= 200) cs.primary else cs.secondary,
+                            trackColor = cs.outlineVariant,
+                            strokeWidth = 4.2.dp,
+                            amplitude = 2.dp,
+                            lobes = 10,
+                            animateWave = false,
+                            modifier = Modifier.fillMaxSize()
+                        )
                         Text(
                             text = "$pityPct%",
                             color = cs.onSurface,
@@ -923,35 +939,26 @@ private fun AsymmetricBentoGrid(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(firstMonogram, color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
+                            AccountAvatar(
+                                name = firstSnap?.account?.name ?: "P",
+                                avatarUrl = firstSnap?.stats?.avatarUrl,
+                                size = 24.dp,
+                                containerColor = cs.primaryContainer,
+                                contentColor = cs.primary
+                            )
                             Icon(
                                 imageVector = Icons.Rounded.SwapHoriz,
                                 contentDescription = null,
                                 tint = cs.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(if (hasMultipleAccounts) cs.tertiaryContainer else cs.surfaceContainerHighest),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (hasMultipleAccounts) secondMonogram else "·",
-                                    color = if (hasMultipleAccounts) cs.tertiary else cs.onSurfaceVariant,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            AccountAvatar(
+                                name = if (hasMultipleAccounts) secondSnap?.account?.name ?: "S" else "·",
+                                avatarUrl = if (hasMultipleAccounts) secondSnap?.stats?.avatarUrl else null,
+                                size = 24.dp,
+                                containerColor = if (hasMultipleAccounts) cs.tertiaryContainer else cs.surfaceContainerHighest,
+                                contentColor = if (hasMultipleAccounts) cs.tertiary else cs.onSurfaceVariant
+                            )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -1003,12 +1010,14 @@ private fun PiloteAutoCapsule(
         AccountMode.MANUAL -> "Manuel"
     }
     val title = when {
+        snap.stats.isGuest && !isAllScope -> "Session invité (${snap.account.name})"
         snap.needsLogin && !isAllScope -> "Connexion requise (${snap.account.name})"
         isAllScope && isEnabled -> "Pilote actif ($activePilots/$totalAccounts)"
         isEnabled -> "Pilote actif"
         else -> "Pilote en pause"
     }
     val subtitle = when {
+        snap.stats.isGuest && !isAllScope -> "Connecte un compte Discord dans Kyara Live"
         snap.needsLogin && !isAllScope -> "Ouvre Kyara Live pour te connecter"
         isAllScope -> "Synchronisation globale multi-comptes"
         else -> "Mode $modeLabel · Toucher pour changer"
@@ -1047,11 +1056,14 @@ private fun PiloteAutoCapsule(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(badgeBg, RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
+                    ExpressiveMorphingIconBadge(
+                        morphed = isEnabled,
+                        from = ExpressivePolygon.Squircle,
+                        to = ExpressivePolygon.Cookie8,
+                        rotateWhenActive = false,
+                        containerColor = badgeBg,
+                        contentColor = badgeTint,
+                        size = 42.dp
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SmartToy,
@@ -1139,7 +1151,8 @@ private fun PiloteAutoCapsule(
 @Composable
 private fun CollectorTrophyStrip(
     pulls: List<PullEntry>,
-    onSeeAll: () -> Unit
+    onSeeAll: () -> Unit,
+    onCardClick: (Int) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
 
@@ -1194,11 +1207,10 @@ private fun CollectorTrophyStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(cs.primaryContainer.copy(alpha = 0.8f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
+                    ExpressiveLivingEmblem(
+                        containerColor = cs.primaryContainer.copy(alpha = 0.85f),
+                        contentColor = cs.primary,
+                        size = 42.dp
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
@@ -1227,8 +1239,8 @@ private fun CollectorTrophyStrip(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(end = 4.dp)
             ) {
-                items(pulls, key = { p -> "${p.accountId}_${p.characterId}_${p.pulledAt}" }) { pull ->
-                    FoilTrophyCard(pull = pull, onClick = onSeeAll)
+                itemsIndexed(pulls, key = { idx, p -> "${idx}_${p.accountId}_${p.characterId}_${p.pulledAt}" }) { idx, pull ->
+                    FoilTrophyCard(pull = pull, onClick = { onCardClick(idx) })
                 }
             }
         }
@@ -1240,97 +1252,12 @@ private fun FoilTrophyCard(
     pull: PullEntry,
     onClick: () -> Unit
 ) {
-    val foilGradient = remember(pull.rarity) {
-        when (pull.rarity.uppercase()) {
-            "M" -> Brush.linearGradient(listOf(Color(0xFF2D1F5E), Color(0xFF7C3AED), Color(0xFFF59E0B)))
-            "L" -> Brush.linearGradient(listOf(Color(0xFF102A43), Color(0xFF2563EB), Color(0xFF38BDF8)))
-            "E" -> Brush.linearGradient(listOf(Color(0xFF2A1635), Color(0xFFA21CAF), Color(0xFFF472B6)))
-            else -> Brush.linearGradient(listOf(Color(0xFF132A24), Color(0xFF059669), Color(0xFF34D399)))
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .width(146.dp)
-            .height(132.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(foilGradient)
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick)
-    ) {
-        if (!pull.image.isNullOrBlank()) {
-            AsyncImage(
-                model = pull.image,
-                contentDescription = pull.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(0.32f)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.65f))
-                        )
-                    )
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.Diamond,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.22f),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(36.dp)
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(999.dp)
-                ) {
-                    Text(
-                        text = rarityLabel(pull.rarity),
-                        color = Color.White,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = pull.name,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = pull.accountName,
-                    color = Color.White.copy(alpha = 0.80f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    KyaraFullBleedCard(
+        pull = pull,
+        compact = true,
+        modifier = Modifier.width(126.dp),
+        onClick = onClick
+    )
 }
 
 private fun formatNumberWithSpaces(value: Int): String =

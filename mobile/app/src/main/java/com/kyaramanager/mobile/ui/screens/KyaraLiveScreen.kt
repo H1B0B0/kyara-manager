@@ -140,13 +140,13 @@ fun KyaraLiveScreen(
             }
         }
 
-        // Transparent viewport window revealing the live pooled Kyara WebView beneath Compose above FloatingExpressiveNavBar
+        // Transparent viewport window revealing the live pooled Kyara WebView cleanly above KyaraFloatingExpressiveDock
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 82.dp)
+                .padding(bottom = 86.dp)
                 .background(Color.Transparent)
                 .onGloballyPositioned { coords ->
                     val topLeft = coords.positionInWindow()

@@ -2,12 +2,14 @@ package com.kyaramanager.mobile.webview
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.PowerManager
 import android.view.View
 import android.webkit.WebView
 
 /**
  * WebView subclass that keeps Chromium's AwContents/Blink compositor awake when cycling
- * in the background while MainActivity is stopped (e.g. behind another foreground app).
+ * in the background while MainActivity is stopped (except under Battery Saver mode, where
+ * pure Kotlin headless cycles take over cleanly).
  */
 @SuppressLint("ViewConstructor")
 class BackgroundSafeWebView(context: Context) : WebView(context) {
@@ -15,27 +17,31 @@ class BackgroundSafeWebView(context: Context) : WebView(context) {
     private var backgroundKeepAlive: Boolean = false
     private var realWindowVisibility: Int = View.VISIBLE
 
+    private fun isBatterySaverActive(): Boolean = runCatching {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }.getOrDefault(false)
+
     override fun onWindowVisibilityChanged(visibility: Int) {
         realWindowVisibility = visibility
-        super.onWindowVisibilityChanged(if (backgroundKeepAlive) View.VISIBLE else visibility)
+        val effective = if (backgroundKeepAlive && !isBatterySaverActive()) View.VISIBLE else visibility
+        super.onWindowVisibilityChanged(effective)
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, if (backgroundKeepAlive) View.VISIBLE else visibility)
+        val effective = if (backgroundKeepAlive && !isBatterySaverActive()) View.VISIBLE else visibility
+        super.onVisibilityChanged(changedView, effective)
     }
 
     override fun getWindowVisibility(): Int =
-        if (backgroundKeepAlive) View.VISIBLE else super.getWindowVisibility()
+        if (backgroundKeepAlive && !isBatterySaverActive()) View.VISIBLE else super.getWindowVisibility()
 
     override fun onDetachedFromWindow() {
+        backgroundKeepAlive = false
         super.onDetachedFromWindow()
-        if (backgroundKeepAlive) {
-            super.onWindowVisibilityChanged(View.VISIBLE)
-        }
     }
 
     fun setBackgroundKeepAlive(enabled: Boolean) {
-        if (enabled) {
+        if (enabled && !isBatterySaverActive()) {
             backgroundKeepAlive = true
             runCatching {
                 super.setVisibility(View.VISIBLE)

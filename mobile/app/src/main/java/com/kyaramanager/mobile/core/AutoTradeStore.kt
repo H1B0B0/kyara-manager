@@ -1,11 +1,13 @@
 package com.kyaramanager.mobile.core
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
+@Immutable
 data class MobileAutoTradeConfig(
     val enabled: Boolean = false,
     val allowGifts: Boolean = true,
@@ -24,6 +26,7 @@ data class MobileGiftLedgerEntry(
     val ts: Long
 )
 
+@Immutable
 data class MobileTradeHistoryEntry(
     val id: String,
     val ts: Long,
@@ -44,6 +47,7 @@ data class MobileTradeHistoryEntry(
     val netGiftValue: Int = 0
 )
 
+@Immutable
 data class MobileAutoTradeStatus(
     val running: Boolean = false,
     val lastRunAt: Long? = null,

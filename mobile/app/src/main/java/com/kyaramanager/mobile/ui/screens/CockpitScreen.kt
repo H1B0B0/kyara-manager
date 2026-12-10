@@ -1,7 +1,9 @@
 package com.kyaramanager.mobile.ui.screens
 
 import android.webkit.WebView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,15 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Web
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.kyaramanager.mobile.ui.components.AccountAvatar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +64,9 @@ fun CockpitScreen(
     onRunCommand: (accountId: String, commandType: String, label: String, onDone: (Boolean, String) -> Unit) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
     val selectedId = state.selectedAccountId
+    val activeSnap = state.snapshots.firstOrNull { it.account.id == selectedId } ?: state.snapshots.firstOrNull()
     var showLegacyWebCockpit by remember { mutableStateOf(false) }
     var busyAction by remember { mutableStateOf<String?>(null) }
     var actionFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -69,39 +76,94 @@ fun CockpitScreen(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(cs.background)
+        modifier = Modifier.fillMaxSize()
     ) {
-        if (state.snapshots.size > 1) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(cs.surfaceContainer)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                state.snapshots.forEach { snap ->
-                    val isSel = snap.account.id == selectedId
-                    FilterChip(
-                        selected = isSel,
-                        onClick = { onSelectAccount(snap.account.id) },
-                        label = {
-                            Text(
-                                text = snap.account.name,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = cs.secondaryContainer,
-                            selectedLabelColor = cs.onSecondaryContainer
-                        )
+                Column {
+                    Text(
+                        text = "Cockpit",
+                        color = cs.onBackground,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp
+                    )
+                    Text(
+                        text = activeSnap?.let { "Réglages natifs · ${it.account.name}" } ?: "Réglages natifs du pilote",
+                        color = cs.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                }
+                val isOnline = activeSnap?.stats?.masterEnabled == true && activeSnap.needsLogin == false
+                Surface(
+                    color = if (isOnline) cs.tertiaryContainer.copy(alpha = 0.72f) else cs.surfaceContainerHigh.copy(alpha = 0.78f),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = if (isOnline) "Actif" else "En veille",
+                        color = if (isOnline) cs.tertiary else cs.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant, thickness = 1.dp)
+
+            if (state.snapshots.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.snapshots.forEach { snap ->
+                        val isSel = snap.account.id == selectedId
+                        Surface(
+                            color = if (isSel) cs.primaryContainer.copy(alpha = 0.88f) else cs.surfaceContainer.copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, if (isSel) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable {
+                                    if (!isSel) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectAccount(snap.account.id)
+                                    }
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AccountAvatar(
+                                    name = snap.account.name,
+                                    avatarUrl = snap.stats.avatarUrl,
+                                    size = 20.dp,
+                                    containerColor = cs.primary.copy(alpha = 0.22f),
+                                    contentColor = cs.primary
+                                )
+                                Text(
+                                    text = snap.account.name,
+                                    color = if (isSel) cs.primary else cs.onSurfaceVariant,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (showLegacyWebCockpit) {
@@ -142,7 +204,7 @@ fun CockpitScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(14.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {

@@ -25,8 +25,9 @@ class AccountStore(
     private val accountsDir = File(baseDir, "accounts")
 
     private val accounts = mutableListOf<AccountRecord>()
-    private var prefs = MobilePrefs()
-    private var discord = DiscordConfig()
+    @Volatile private var accountsSnapshot: List<AccountRecord> = emptyList()
+    @Volatile private var prefs = MobilePrefs()
+    @Volatile private var discord = DiscordConfig()
     private val localCache = mutableMapOf<String, JSONObject>()
     private val sessionCache = mutableMapOf<String, JSONObject>()
     private val listeners = CopyOnWriteArraySet<StorageChangeListener>()
@@ -80,6 +81,7 @@ class AccountStore(
                 dynamicColor = obj.optBoolean("dynamicColor", false),
                 dynamicBackground = obj.optBoolean("dynamicBackground", true),
                 lightTheme = obj.optBoolean("lightTheme", false),
+                themeOnboardingShown = obj.optBoolean("themeOnboardingShown", false),
                 lastNotifiedUpdateVersion = obj.optString("lastNotifiedUpdateVersion", "")
             )
         }
@@ -87,15 +89,16 @@ class AccountStore(
             prefs = prefs.copy(selectedAccountId = accounts.first().id)
             persistPrefsLocked()
         }
+        accountsSnapshot = accounts.toList()
 
         readJsonObject(discordFile)?.let { obj ->
             discord = DiscordDropNotifier.normalizeConfig(ExtensionMigration.discordFromJson(obj))
         }
     }
 
-    fun getAccounts(): List<AccountRecord> = synchronized(lock) { accounts.toList() }
-    fun getAccount(id: String): AccountRecord? = synchronized(lock) { accounts.firstOrNull { it.id == id } }
-    fun getPrefs(): MobilePrefs = synchronized(lock) { prefs }
+    fun getAccounts(): List<AccountRecord> = accountsSnapshot
+    fun getAccount(id: String): AccountRecord? = accountsSnapshot.firstOrNull { it.id == id }
+    fun getPrefs(): MobilePrefs = prefs
 
     fun updatePrefs(transform: (MobilePrefs) -> MobilePrefs): MobilePrefs = synchronized(lock) {
         val updated = transform(prefs)
@@ -122,6 +125,7 @@ class AccountStore(
             createdAt = System.currentTimeMillis()
         )
         accounts.add(acc)
+        accountsSnapshot = accounts.toList()
         seedDefaultSettingsLocked(acc.id)
         prefs = prefs.copy(selectedAccountId = acc.id)
         persistAccountsLocked()
@@ -138,6 +142,7 @@ class AccountStore(
             mode = mode ?: cur.mode
         )
         accounts[idx] = updated
+        accountsSnapshot = accounts.toList()
         persistAccountsLocked()
         updated
     }
@@ -146,6 +151,7 @@ class AccountStore(
         if (accounts.size <= 1) return false
         val removed = accounts.removeAll { it.id == id }
         if (!removed) return false
+        accountsSnapshot = accounts.toList()
         localCache.remove(id)
         sessionCache.remove(id)
         File(accountsDir, id).deleteRecursively()
@@ -381,6 +387,7 @@ class AccountStore(
             put("dynamicColor", prefs.dynamicColor)
             put("dynamicBackground", prefs.dynamicBackground)
             put("lightTheme", prefs.lightTheme)
+            put("themeOnboardingShown", prefs.themeOnboardingShown)
             put("lastNotifiedUpdateVersion", prefs.lastNotifiedUpdateVersion)
         }
         atomicWriteText(prefsFile, obj.toString(2))

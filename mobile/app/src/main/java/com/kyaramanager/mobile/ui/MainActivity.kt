@@ -17,29 +17,50 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -49,6 +70,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,11 +82,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
@@ -79,8 +104,8 @@ import com.kyaramanager.mobile.MobileTab
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
 import com.kyaramanager.mobile.ui.components.AnimatedAuroraBackdrop
 import com.kyaramanager.mobile.ui.components.ExpressiveMotion
-import com.kyaramanager.mobile.ui.components.LiquidGlassSurface
 import com.kyaramanager.mobile.ui.components.MultiAccountWarningDialog
+import com.kyaramanager.mobile.ui.components.ThemeOnboardingDialog
 import com.kyaramanager.mobile.ui.components.UpdateModalDialog
 import com.kyaramanager.mobile.ui.screens.ActivityScreen
 import com.kyaramanager.mobile.ui.screens.CockpitScreen
@@ -93,6 +118,7 @@ import com.kyaramanager.mobile.webview.AccountWebViewPool
 class MainActivity : ComponentActivity() {
     private val runtime: KyaraRuntime
         get() = (application as KyaraApp).runtime
+    private var hostFrameRef: FrameLayout? = null
 
     private val requestNotifPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -133,6 +159,7 @@ class MainActivity : ComponentActivity() {
                 KyaraMobileRoot(
                     runtime = runtime,
                     onAttachHostFrame = { frame ->
+                        hostFrameRef = frame
                         runtime.webViewPool.attachHostContainer(this@MainActivity, frame)
                     },
                     onRequestBatteryExemption = {
@@ -182,7 +209,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        runtime.webViewPool.detachHostContainer()
+        runtime.webViewPool.detachHostContainer(expectedContainer = hostFrameRef, destroyIdleViews = isFinishing)
+        hostFrameRef = null
         super.onDestroy()
     }
 
@@ -288,8 +316,27 @@ private fun KyaraMobileRoot(
                         AnimatedContent(
                             targetState = state.activeTab,
                             transitionSpec = {
-                                (fadeIn(tween(190)) + scaleIn(initialScale = 0.965f, animationSpec = tween(220)))
-                                    .togetherWith(fadeOut(tween(130)))
+                                val order: (MobileTab) -> Int = { t ->
+                                    when (t) {
+                                        MobileTab.DASHBOARD -> 0
+                                        MobileTab.ACTIVITY -> 1
+                                        MobileTab.COCKPIT -> 2
+                                        MobileTab.SETTINGS -> 3
+                                        MobileTab.KYARA_LIVE -> 4
+                                    }
+                                }
+                                val forward = order(targetState) >= order(initialState)
+                                val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
+                                    dampingRatio = 0.84f,
+                                    stiffness = 420f
+                                )
+                                (slideInHorizontally(animationSpec = slideSpec) { w -> if (forward) w / 10 else -w / 10 } +
+                                    fadeIn(tween(190)) +
+                                    scaleIn(initialScale = 0.97f, animationSpec = tween(220)))
+                                    .togetherWith(
+                                        slideOutHorizontally(animationSpec = tween(170)) { w -> if (forward) -w / 14 else w / 14 } +
+                                            fadeOut(tween(120))
+                                    )
                                     .using(SizeTransform(clip = false))
                             },
                             label = "mobileTabExpressive"
@@ -370,7 +417,23 @@ private fun KyaraMobileRoot(
                 }
             }
 
-            FloatingExpressiveNavBar(
+            if (state.activeTab != MobileTab.KYARA_LIVE) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(112.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.55f to cs.background.copy(alpha = 0.88f),
+                                1f to cs.background
+                            )
+                        )
+                )
+            }
+
+            KyaraFloatingExpressiveDock(
                 activeTab = state.activeTab,
                 onSelectTab = { tab ->
                     if (tab == MobileTab.ACTIVITY) {
@@ -423,75 +486,231 @@ private fun KyaraMobileRoot(
                 onDismiss = { runtime.dismissUpdatePopup() }
             )
         }
+        if (!state.prefs.themeOnboardingShown) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                ThemeOnboardingDialog(
+                    lightTheme = state.prefs.lightTheme,
+                    onConfirm = { useDynamic ->
+                        runtime.updatePrefs {
+                            it.copy(dynamicColor = useDynamic, themeOnboardingShown = true)
+                        }
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    runtime.updatePrefs { it.copy(themeOnboardingShown = true) }
+                }
+            }
+        }
     }
 }
 
+private data class NavTabSpec(
+    val tab: MobileTab,
+    val label: String,
+    val selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    val unselectedIcon: androidx.compose.ui.graphics.vector.ImageVector
+)
+
 @Composable
-private fun FloatingExpressiveNavBar(
+private fun KyaraFloatingExpressiveDock(
     activeTab: MobileTab,
     onSelectTab: (MobileTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val isLight = cs.background.luminance() > 0.5f
     val haptics = LocalHapticFeedback.current
-    val items = listOf(
-        Triple(MobileTab.DASHBOARD, "Accueil", Icons.Rounded.Home),
-        Triple(MobileTab.ACTIVITY, "Échanges", Icons.Rounded.SwapHoriz),
-        Triple(MobileTab.COCKPIT, "Cockpit", Icons.Rounded.Tune),
-        Triple(MobileTab.SETTINGS, "Réglages", Icons.Rounded.Settings)
+    val pillTabs = remember {
+        listOf(
+            NavTabSpec(MobileTab.DASHBOARD, "Accueil", Icons.Rounded.Home, Icons.Outlined.Home),
+            NavTabSpec(MobileTab.ACTIVITY, "Échanges", Icons.Rounded.SwapHoriz, Icons.Outlined.SwapHoriz),
+            NavTabSpec(MobileTab.COCKPIT, "Cockpit", Icons.Rounded.Tune, Icons.Outlined.Tune),
+            NavTabSpec(MobileTab.SETTINGS, "Réglages", Icons.Rounded.Settings, Icons.Outlined.Settings)
+        )
+    }
+
+    val dockBg = if (isLight) Color(0xFCFFFFFF) else Color(0xF5171622)
+    val rimBrush = if (isLight) {
+        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.03f)))
+    } else {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.03f)))
+    }
+    val activeAccent = cs.primary
+    val isKyaraLiveSelected = activeTab == MobileTab.KYARA_LIVE
+    val fabInteraction = remember { MutableInteractionSource() }
+    val fabPressed by fabInteraction.collectIsPressedAsState()
+    val liveScale by animateFloatAsState(
+        targetValue = when {
+            fabPressed -> 0.91f
+            isKyaraLiveSelected -> 1.05f
+            else -> 1f
+        },
+        animationSpec = ExpressiveMotion.spatialFloat,
+        label = "kyaraLiveFabScale"
     )
-    LiquidGlassSurface(
-        shape = RoundedCornerShape(28.dp),
-        tintAlpha = 0.84f,
-        borderAccent = cs.primary,
-        modifier = modifier.fillMaxWidth()
+    val fabCorner by animateDpAsState(
+        targetValue = when {
+            fabPressed -> 14.dp
+            isKyaraLiveSelected -> 18.dp
+            else -> 30.dp
+        },
+        animationSpec = ExpressiveMotion.spatialDp,
+        label = "kyaraLiveFabCorner"
+    )
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+        // Left Floating Expressive Pill (4 Core Tabs with Expanding Active Pill)
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = dockBg,
+            border = BorderStroke(0.75.dp, rimBrush),
+            shadowElevation = 18.dp,
+            modifier = Modifier.height(60.dp)
         ) {
-            items.forEach { (tab, label, icon) ->
-                val isSelected = activeTab == tab
-                val scale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.06f else 0.96f,
-                    animationSpec = ExpressiveMotion.spatialFloat,
-                    label = "navPillScale"
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.88f) else Color.Transparent)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                pillTabs.forEach { item ->
+                    val isSelected = activeTab == item.tab
+                    val itemInteraction = remember { MutableInteractionSource() }
+                    val itemPressed by itemInteraction.collectIsPressedAsState()
+                    val iconScale by animateFloatAsState(
+                        targetValue = when {
+                            itemPressed -> 0.90f
+                            isSelected -> 1.06f
+                            else -> 0.96f
+                        },
+                        animationSpec = ExpressiveMotion.spatialFloat,
+                        label = "dockItemScale"
+                    )
+                    val itemBg = if (isSelected) activeAccent else Color.Transparent
+                    val itemTint = if (isSelected) Color.White else cs.onSurfaceVariant.copy(alpha = 0.72f)
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .height(46.dp)
+                            .graphicsLayer {
+                                if (itemPressed) {
+                                    scaleX = 0.94f
+                                    scaleY = 0.94f
+                                }
+                            }
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(itemBg)
+                            .clickable(
+                                interactionSource = itemInteraction,
+                                indication = null
+                            ) {
+                                if (!isSelected || item.tab == MobileTab.ACTIVITY) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectTab(item.tab)
+                                }
+                            }
+                            .padding(horizontal = if (isSelected) 15.dp else 12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            if (!isSelected || tab == MobileTab.ACTIVITY) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelectTab(tab)
+                            Icon(
+                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = itemTint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
+                            AnimatedVisibility(
+                                visible = isSelected,
+                                enter = expandHorizontally(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                ) + fadeIn(tween(150)),
+                                exit = shrinkHorizontally(tween(140)) + fadeOut(tween(100))
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = item.label,
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
-                        .padding(vertical = 8.dp)
-                        .graphicsLayer { scaleX = scale; scaleY = scale }
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier.size(21.dp)
-                    )
-                    Text(
-                        text = label,
-                        color = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        maxLines = 1
-                    )
+                    }
                 }
+            }
+        }
+
+        // Right Detached Morphing Kyara Live FAB (Circle -> Expressive Squircle when active)
+        Surface(
+            shape = RoundedCornerShape(fabCorner),
+            color = if (isKyaraLiveSelected) activeAccent else dockBg,
+            border = BorderStroke(
+                width = if (isKyaraLiveSelected) 1.5.dp else 0.75.dp,
+                brush = if (isKyaraLiveSelected) {
+                    Brush.linearGradient(listOf(Color(0xFFF5C518), Color(0xFFFF8C68)))
+                } else {
+                    rimBrush
+                }
+            ),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .size(60.dp)
+                .graphicsLayer {
+                    scaleX = liveScale
+                    scaleY = liveScale
+                }
+                .clip(RoundedCornerShape(fabCorner))
+                .clickable(
+                    interactionSource = fabInteraction,
+                    indication = null
+                ) {
+                    if (!isKyaraLiveSelected) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectTab(MobileTab.KYARA_LIVE)
+                    }
+                }
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize().then(
+                    if (isKyaraLiveSelected) {
+                        Modifier.background(
+                            Brush.linearGradient(listOf(Color(0xFFFF4D2E), Color(0xFFFF7A3D)))
+                        )
+                    } else Modifier
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Language,
+                    contentDescription = "Kyara Live",
+                    tint = if (isKyaraLiveSelected) Color.White else activeAccent,
+                    modifier = Modifier.size(25.dp)
+                )
             }
         }
     }

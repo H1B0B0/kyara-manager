@@ -1,5 +1,13 @@
 package com.kyaramanager.mobile.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,15 +34,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -54,14 +61,15 @@ import com.kyaramanager.mobile.MobileUiState
 import com.kyaramanager.mobile.core.JournalEntry
 import com.kyaramanager.mobile.core.MobileAutoTradeConfig
 import com.kyaramanager.mobile.core.PullEntry
+import com.kyaramanager.mobile.ui.components.ExpressiveMorphingSegmentedRow
 import com.kyaramanager.mobile.ui.components.FloatingCardPreviewOverlay
+import com.kyaramanager.mobile.ui.components.KyaraFullBleedCard
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.ui.theme.rarityAccentColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivityScreen(
     state: MobileUiState,
@@ -70,6 +78,7 @@ fun ActivityScreen(
     onRunAutoTrades: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
     val sectionIndex = state.activitySection.coerceIn(0, 2) // 0 = Trophées, 1 = Échanges, 2 = Journal
     var rarityFilter by remember { mutableStateOf("ALL") }
     var journalFilter by remember { mutableStateOf("ALL") }
@@ -99,29 +108,88 @@ fun ActivityScreen(
             .fillMaxSize()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Surface(color = cs.surfaceContainer.copy(alpha = 0.78f), modifier = Modifier.fillMaxWidth()) {
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+            // Open-canvas header directly over Aurora (no heavy opaque top banner!)
+            val headerTitle = when (sectionIndex) {
+                1 -> "Échanges"
+                0 -> "Trophées"
+                else -> "Journal"
+            }
+            val headerBadge = when (sectionIndex) {
+                1 -> "${state.autoTradeStatus.cardsTransferredTotal} transférées"
+                0 -> "${state.pulls.size} rares"
+                else -> "${state.journal.size} logs"
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    listOf(
-                        "Trophées (${state.pulls.size})",
-                        "Échanges (${state.autoTradeStatus.cardsTransferredTotal})",
-                        "Journal (${state.journal.size})"
-                    ).forEachIndexed { idx, title ->
-                        SegmentedButton(
-                            selected = sectionIndex == idx,
-                            onClick = { onSelectSection(idx) },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3)
-                        ) {
-                            Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
+                    Text(
+                        text = headerTitle,
+                        color = cs.onBackground,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp
+                    )
+                    Surface(
+                        color = cs.tertiaryContainer.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = headerBadge,
+                            color = cs.tertiary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
                     }
                 }
+
+                ExpressiveMorphingSegmentedRow(
+                    items = listOf(
+                        1 to "Échanges",
+                        0 to "Trophées",
+                        2 to "Journal"
+                    ),
+                    selected = sectionIndex,
+                    onSelect = { idx ->
+                        onSelectSection(idx)
+                    }
+                )
             }
 
-            if (sectionIndex == 0) {
+            AnimatedContent(
+                targetState = sectionIndex,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                transitionSpec = {
+                    val order: (Int) -> Int = { s ->
+                        when (s) {
+                            1 -> 0
+                            0 -> 1
+                            else -> 2
+                        }
+                    }
+                    val forward = order(targetState) >= order(initialState)
+                    (slideInHorizontally(animationSpec = tween(260)) { w -> if (forward) w / 10 else -w / 10 } +
+                        fadeIn(tween(190)))
+                        .togetherWith(
+                            slideOutHorizontally(animationSpec = tween(180)) { w -> if (forward) -w / 14 else w / 14 } +
+                                fadeOut(tween(120))
+                        )
+                        .using(SizeTransform(clip = false))
+                },
+                label = "activitySectionTransition"
+            ) { activeSection ->
+            if (activeSection == 0) {
+                Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -147,7 +215,7 @@ fun ActivityScreen(
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 104.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 124.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
@@ -157,7 +225,8 @@ fun ActivityScreen(
                         }
                     }
                 }
-            } else if (sectionIndex == 1) {
+                }
+            } else if (activeSection == 1) {
                 TradesPanelContent(
                     state = state,
                     onUpdateAutoTradeConfig = onUpdateAutoTradeConfig,
@@ -221,7 +290,7 @@ fun ActivityScreen(
                     } else {
                         val fmt = remember { SimpleDateFormat("HH:mm", Locale.FRANCE) }
                         LazyColumn(
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 104.dp),
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 124.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -282,10 +351,11 @@ fun ActivityScreen(
                     }
                 }
             }
+            }
         }
 
         val activeIdx = previewIndex
-        if (activeIdx != null && filteredPulls.isNotEmpty()) {
+        if (activeIdx != null && activeIdx in filteredPulls.indices) {
             FloatingCardPreviewOverlay(
                 pulls = filteredPulls,
                 initialIndex = activeIdx,
@@ -297,79 +367,12 @@ fun ActivityScreen(
 
 @Composable
 private fun PullGridCard(pull: PullEntry, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val accent = rarityAccentColor(pull.rarity)
-    ElevatedCard(
-        colors = CardDefaults.elevatedCardColors(containerColor = cs.surfaceContainer),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
-    ) {
-        Surface(
-            color = androidx.compose.ui.graphics.Color.Transparent,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(0.75f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(cs.surfaceContainerHighest),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!pull.image.isNullOrBlank()) {
-                        AsyncImage(
-                            model = pull.image,
-                            contentDescription = pull.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Text(pull.rarity, color = accent, fontWeight = FontWeight.Black, fontSize = 24.sp)
-                    }
-
-                    Surface(
-                        color = ObsidianColors.Background.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, accent),
-                        shape = RoundedCornerShape(7.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                    ) {
-                        Text(
-                            text = pull.rarity,
-                            color = accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = pull.name,
-                    color = cs.onSurface,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val sub = if (pull.medianPrice > 0) "${pull.medianPrice} ◆" else pull.packName
-                Text(
-                    text = sub,
-                    color = cs.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    KyaraFullBleedCard(
+        pull = pull,
+        compact = true,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick
+    )
 }
 
 @Composable

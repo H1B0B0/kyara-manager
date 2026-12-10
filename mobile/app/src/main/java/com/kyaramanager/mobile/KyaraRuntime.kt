@@ -44,6 +44,8 @@ class KyaraRuntime(private val appContext: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val refreshQueued = AtomicBoolean(false)
+    private val pendingSettingsBump = AtomicBoolean(false)
+    @Volatile private var cachedMultiProfileSupported: Boolean? = null
 
     val store = AccountStore(appContext.filesDir, asyncLocalPersist = true)
     val autoTradeStore = AutoTradeStore(store.rootDir)
@@ -77,8 +79,11 @@ class KyaraRuntime(private val appContext: Context) {
                 val arr = changes["kmBestPulls"]?.second as? JSONArray
                 scope.launch { discordNotifier.handleBestPullsChange(accountId, arr) }
             }
+            if (area == "local" && changes.containsKey("settings")) {
+                pendingSettingsBump.set(true)
+            }
             if (area == "local" && (changes.containsKey("settings") || changes.containsKey("kmDashboard"))) {
-                mainHandler.post { syncBackgroundServiceState() }
+                scope.launch { syncBackgroundServiceState() }
             }
             refreshState()
         }
@@ -148,10 +153,12 @@ class KyaraRuntime(private val appContext: Context) {
             }
         })
 
-        // Never block Application.onCreate or start a ForegroundService outside a visible Activity under Battery Saver.
+        // Never block Application.onCreate or hold AccountStore locks while initializing Chromium WebView statics.
         scope.launch {
             runCatching { discordNotifier.seedFromStore() }
-            runCatching { store.updatePrefs { it.copy(multiProfileSupported = webViewPool.isMultiProfileSupported) } }
+            val multiProfile = runCatching { webViewPool.isMultiProfileSupported }.getOrDefault(false)
+            cachedMultiProfileSupported = multiProfile
+            runCatching { store.updatePrefs { it.copy(multiProfileSupported = multiProfile) } }
             refreshStateImmediate()
             if (store.getPrefs().autoCheckUpdates) {
                 checkForUpdates(silent = true)
@@ -169,20 +176,24 @@ class KyaraRuntime(private val appContext: Context) {
         store.getPrefs().backgroundServiceEnabled && hasAnyActiveAuthenticatedPilot()
 
     private fun syncBackgroundServiceState() {
-        val shouldRun = shouldRunBackgroundService()
-        val isRunning = _uiState.value.serviceRunning
-        if (shouldRun && !isRunning) {
-            runCatching { KyaraForegroundService.start(appContext) }
-        } else if (!shouldRun && isRunning) {
-            KyaraKeepAliveScheduler.cancelAll(appContext)
-            KyaraForegroundService.stop(appContext)
+        runCatching {
+            val shouldRun = shouldRunBackgroundService()
+            val isRunning = _uiState.value.serviceRunning
+            if (shouldRun && !isRunning) {
+                KyaraForegroundService.start(appContext)
+            } else if (!shouldRun && isRunning) {
+                KyaraKeepAliveScheduler.cancelAll(appContext)
+                KyaraForegroundService.stop(appContext)
+            }
         }
     }
 
     fun onAppForegroundChanged(inForeground: Boolean) {
         webViewPool.setAppForeground(inForeground)
-        syncBackgroundServiceState()
-        if (inForeground && store.getPrefs().autoCheckUpdates) maybeAutoCheckUpdates()
+        scope.launch {
+            syncBackgroundServiceState()
+            if (inForeground && store.getPrefs().autoCheckUpdates) maybeAutoCheckUpdates()
+        }
     }
 
     fun setActiveTab(tab: MobileTab, activitySection: Int? = null) {
@@ -284,6 +295,7 @@ class KyaraRuntime(private val appContext: Context) {
             current.put(k, patch.get(k))
         }
         store.storageSet(accountId, "local", JSONObject().put("settings", current))
+        pendingSettingsBump.set(true)
         if (patch.has("masterEnabled")) {
             if (current.optBoolean("masterEnabled", false) && hasAnyActiveAuthenticatedPilot() && !store.getPrefs().backgroundServiceEnabled) {
                 store.updatePrefs { it.copy(backgroundServiceEnabled = true) }
@@ -457,7 +469,17 @@ class KyaraRuntime(private val appContext: Context) {
             .sortedByDescending { it.at }
             .take(150)
 
-        _uiState.value = _uiState.value.copy(
+        val multiProf = cachedMultiProfileSupported ?: runCatching { webViewPool.isMultiProfileSupported }.getOrDefault(false).also {
+            cachedMultiProfileSupported = it
+        }
+        val curState = _uiState.value
+        val nextRevision = if (pendingSettingsBump.compareAndSet(true, false)) {
+            curState.settingsRevision + 1
+        } else {
+            curState.settingsRevision
+        }
+
+        _uiState.value = curState.copy(
             selectedAccountId = prefs.selectedAccountId,
             snapshots = snapshots,
             pulls = pulls,
@@ -468,8 +490,8 @@ class KyaraRuntime(private val appContext: Context) {
             autoTradeStatus = autoTrader.getStatus(),
             ignoringBatteryOptimizations = KyaraNotificationHelper.isIgnoringBatteryOptimizations(appContext),
             hasNotificationPermission = KyaraNotificationHelper.hasNotificationPermission(appContext),
-            multiProfileSupported = webViewPool.isMultiProfileSupported,
-            settingsRevision = _uiState.value.settingsRevision + 1
+            multiProfileSupported = multiProf,
+            settingsRevision = nextRevision
         )
     }
 }

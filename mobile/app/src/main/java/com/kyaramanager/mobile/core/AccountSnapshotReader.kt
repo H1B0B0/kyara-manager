@@ -16,6 +16,9 @@ object AccountSnapshotReader {
         val auth = dash?.optBoolean("authenticated", false) ?: false
         val pseudo = me?.optString("pseudo")?.takeIf { it.isNotBlank() }
             ?: me?.optString("username")?.takeIf { it.isNotBlank() }
+        val avatarUrl = normalizeAssetUrl(me?.optString("avatar"))
+            ?: normalizeAssetUrl(me?.optString("avatarUrl"))
+            ?: normalizeAssetUrl(me?.optJSONObject("discord")?.optString("avatar"))
         val freePacks = me?.optInt("freePacks", me.optInt("freeBoosters", 0)) ?: 0
         val freeMax = maxOf(1, me?.optInt("freePacksMax", 10) ?: 10)
         val bonusPacks = maxOf(0, me?.optInt("bonusPacks", 0) ?: 0)
@@ -32,6 +35,7 @@ object AccountSnapshotReader {
             ownedCount = collectionStats?.optInt("uniqueOwned", 0) ?: 0,
             totalCatalog = collectionStats?.optInt("catalogSize", 0) ?: 0,
             pseudo = pseudo,
+            avatarUrl = avatarUrl,
             authenticated = auth && !isGuest && me != null,
             isGuest = isGuest,
             masterEnabled = settings?.optBoolean("masterEnabled", false) ?: false,
@@ -58,7 +62,7 @@ object AccountSnapshotReader {
                     packName = o.optString("packName", "Booster"),
                     medianPrice = o.optInt("medianPrice", 0),
                     isNew = o.optBoolean("isNew", false),
-                    image = o.optString("image").takeIf { it.startsWith("https://") },
+                    image = normalizeAssetUrl(o.optString("image")),
                     pulledAt = o.optLong("pulledAt", 0L),
                     pullId = o.optString("pullId").takeIf { it.isNotBlank() },
                     pullFingerprint = o.optString("pullFingerprint").takeIf { it.isNotBlank() },
@@ -88,5 +92,15 @@ object AccountSnapshotReader {
             )
         }
         return list
+    }
+
+    private fun normalizeAssetUrl(raw: String?): String? {
+        val v = raw?.trim().orEmpty()
+        return when {
+            v.isEmpty() -> null
+            v.startsWith("https://") || v.startsWith("http://") -> v
+            v.startsWith("/") -> "https://kyara.games$v"
+            else -> null
+        }
     }
 }

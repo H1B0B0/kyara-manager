@@ -171,6 +171,17 @@ object NativeKyaraPlanner {
         val curMe = cur.optJSONObject("me") ?: JSONObject()
         curMe.put("id", me.opt("id"))
         curMe.put("pseudo", me.optString("pseudo").ifBlank { me.optJSONObject("discord")?.optString("username") ?: curMe.optString("pseudo", "Joueur") })
+        val rawAvatar = me.optJSONObject("discord")?.optString("avatar")
+            ?.takeIf { it.isNotBlank() }
+            ?: me.optString("avatar").takeIf { it.isNotBlank() }
+            ?: me.optString("avatarUrl").takeIf { it.isNotBlank() }
+        val avatarUrl = when {
+            rawAvatar == null -> null
+            rawAvatar.startsWith("https://") || rawAvatar.startsWith("http://") -> rawAvatar
+            rawAvatar.startsWith("/") -> "https://kyara.games$rawAvatar"
+            else -> null
+        }
+        if (avatarUrl != null) curMe.put("avatar", avatarUrl)
         curMe.put("chakra", me.optInt("chakra", curMe.optInt("chakra", 0)))
         curMe.put("freePacks", me.optInt("freePacks", me.optInt("freeBoosters", 0)))
         curMe.put("freePacksMax", me.optInt("freePacksMax", 10))

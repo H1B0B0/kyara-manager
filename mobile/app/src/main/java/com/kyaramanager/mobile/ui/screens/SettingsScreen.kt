@@ -46,6 +46,7 @@ import com.kyaramanager.mobile.core.MobilePrefs
 import com.kyaramanager.mobile.core.MobileTransferImportResult
 import com.kyaramanager.mobile.ui.components.AppUpdatesCard
 import com.kyaramanager.mobile.ui.components.ExpressiveButton
+import com.kyaramanager.mobile.ui.components.ExpressiveMorphingSegmentedRow
 import com.kyaramanager.mobile.ui.components.ExpressiveSwitch
 import com.kyaramanager.mobile.ui.components.SettingsSectionCard
 import com.kyaramanager.mobile.ui.components.TransferAndBackupCard
@@ -77,25 +78,40 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .imePadding(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            SettingsSectionCard(title = "Apparence Material 3 & Aurora") {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    listOf(false to "Nocturne Indigo", true to "Clair Albâtre").forEachIndexed { idx, (isLight, label) ->
-                        SegmentedButton(
-                            selected = state.prefs.lightTheme == isLight,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onUpdatePrefs { it.copy(lightTheme = isLight) }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2)
-                        ) {
-                            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Réglages",
+                    color = cs.onBackground,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                )
+                Text(
+                    text = "Thème, arrière-plan & synchronisation",
+                    color = cs.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        item {
+            SettingsSectionCard(title = "Apparence Kyara Expressive") {
+                ExpressiveMorphingSegmentedRow(
+                    items = listOf(false to "Kyara Nocturne", true to "Albâtre Clair"),
+                    selected = state.prefs.lightTheme,
+                    onSelect = { isLight ->
+                        onUpdatePrefs { it.copy(lightTheme = isLight) }
                     }
-                }
+                )
                 SettingSwitchRow(
                     title = "Fond dynamique animé (Aurora)",
                     subtitle = "Halos colorés fluides en arrière-plan (coupés automatiquement en mode Économie d'énergie).",
@@ -225,7 +241,13 @@ fun SettingsScreen(
                         SegmentedButton(
                             selected = discordDraft.mode == modeKey,
                             onClick = { discordDraft = discordDraft.copy(mode = modeKey) },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2)
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = cs.primaryContainer,
+                                activeContentColor = cs.onPrimaryContainer,
+                                inactiveContainerColor = cs.surfaceContainerLow,
+                                inactiveContentColor = cs.onSurfaceVariant
+                            )
                         ) {
                             Text(label, fontSize = 12.sp)
                         }

@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.core
 
+import androidx.compose.runtime.Immutable
+
 enum class AccountMode(val wire: String) {
     SILENT("silent"),
     HYBRID("hybrid"),
@@ -11,6 +13,7 @@ enum class AccountMode(val wire: String) {
     }
 }
 
+@Immutable
 data class AccountRecord(
     val id: String,
     val name: String,
@@ -18,6 +21,7 @@ data class AccountRecord(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 data class AccountSummaryStats(
     val chakra: Int = 0,
     val boostersCount: Int = 0,
@@ -29,6 +33,7 @@ data class AccountSummaryStats(
     val ownedCount: Int = 0,
     val totalCatalog: Int = 0,
     val pseudo: String? = null,
+    val avatarUrl: String? = null,
     val authenticated: Boolean = false,
     val isGuest: Boolean = false,
     val masterEnabled: Boolean = false,
@@ -36,6 +41,7 @@ data class AccountSummaryStats(
     val lastCycleAt: Long = 0L
 )
 
+@Immutable
 data class AccountSnapshot(
     val account: AccountRecord,
     val stats: AccountSummaryStats,
@@ -46,6 +52,7 @@ data class AccountSnapshot(
     val activeLoops: Int = 0
 )
 
+@Immutable
 data class PullEntry(
     val accountId: String,
     val accountName: String,
@@ -64,6 +71,7 @@ data class PullEntry(
     val isManual: Boolean = false
 )
 
+@Immutable
 data class JournalEntry(
     val id: String,
     val accountId: String,
@@ -74,6 +82,7 @@ data class JournalEntry(
     val detail: String = ""
 )
 
+@Immutable
 data class DiscordConfig(
     val enabled: Boolean = false,
     val mode: String = "webhook",
@@ -94,6 +103,7 @@ data class DiscordConfig(
     }
 }
 
+@Immutable
 data class MobilePrefs(
     val selectedAccountId: String = "acc-1",
     val backgroundServiceEnabled: Boolean = false,
@@ -106,9 +116,11 @@ data class MobilePrefs(
     val dynamicColor: Boolean = false,
     val dynamicBackground: Boolean = true,
     val lightTheme: Boolean = false,
+    val themeOnboardingShown: Boolean = false,
     val lastNotifiedUpdateVersion: String = ""
 )
 
+@Immutable
 data class UpdateInfo(
     val hasUpdate: Boolean,
     val currentVersion: String,

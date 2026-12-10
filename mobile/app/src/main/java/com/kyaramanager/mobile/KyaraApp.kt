@@ -1,6 +1,7 @@
 package com.kyaramanager.mobile
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import com.kyaramanager.mobile.core.AccountSnapshot
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.JournalEntry
@@ -18,6 +19,7 @@ enum class MobileTab {
     SETTINGS
 }
 
+@Immutable
 data class MobileUiState(
     val selectedAccountId: String = "acc-1",
     val activeTab: MobileTab = MobileTab.DASHBOARD,

@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.PowerManager
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -80,29 +81,73 @@ class AccountWebViewPool(
     private val contentCss: String by lazy { CockpitWebViewHelper.readAssetText(appContext, "extension/content/content.css") }
     private val inPageCss: String by lazy { CockpitWebViewHelper.readAssetText(appContext, "extension/content/in-page.css") }
 
+    private fun isBatterySaverActive(): Boolean = runCatching {
+        (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }.getOrDefault(false)
+
     fun attachHostContainer(activityContext: Context, container: ViewGroup) {
         mainHandler.post {
             activeActivityContext = activityContext
             hostContainer = container
             for (bundle in viewsByAccount.values) {
-                bundle.mainContext.baseContext = activityContext
-                attachViewToHost(bundle.mainView)
-                bundle.gamesView?.let { attachViewToHost(it) }
+                runCatching {
+                    bundle.mainContext.baseContext = activityContext
+                    (bundle.mainView as? BackgroundSafeWebView)?.setBackgroundKeepAlive(false)
+                    attachViewToHost(bundle.mainView)
+                    bundle.gamesView?.let { attachViewToHost(it) }
+                }
             }
             syncVisibility()
         }
     }
 
-    fun detachHostContainer() {
+    fun detachHostContainer(expectedContainer: ViewGroup? = null, destroyIdleViews: Boolean = false) {
         mainHandler.post {
-            for (bundle in viewsByAccount.values) {
-                bundle.mainContext.baseContext = appContext
-                (bundle.mainView.parent as? ViewGroup)?.removeView(bundle.mainView)
-                (bundle.gamesView?.parent as? ViewGroup)?.removeView(bundle.gamesView)
+            if (expectedContainer != null && hostContainer !== expectedContainer) {
+                return@post
             }
             hostContainer = null
             activeActivityContext = null
-            syncVisibility()
+            if (destroyIdleViews) {
+                val snapshot = viewsByAccount.values.toList()
+                viewsByAccount.clear()
+                cyclingAccounts.clear()
+                for (bundle in snapshot) {
+                    runCatching {
+                        bundle.mainContext.baseContext = appContext
+                        (bundle.mainView.parent as? ViewGroup)?.removeView(bundle.mainView)
+                        bundle.mainView.stopLoading()
+                        bundle.mainView.onPause()
+                        bundle.mainView.destroy()
+                    }
+                    bundle.gamesView?.let { gv ->
+                        runCatching {
+                            (gv.parent as? ViewGroup)?.removeView(gv)
+                            gv.stopLoading()
+                            gv.onPause()
+                            gv.destroy()
+                        }
+                    }
+                }
+                val cockpitList = cockpitViews.values.toList()
+                cockpitViews.clear()
+                for (cv in cockpitList) {
+                    runCatching {
+                        (cv.parent as? ViewGroup)?.removeView(cv)
+                        cv.stopLoading()
+                        cv.destroy()
+                    }
+                }
+            } else {
+                for (bundle in viewsByAccount.values) {
+                    runCatching {
+                        bundle.mainContext.baseContext = appContext
+                        (bundle.mainView.parent as? ViewGroup)?.removeView(bundle.mainView)
+                        (bundle.gamesView?.parent as? ViewGroup)?.removeView(bundle.gamesView)
+                    }
+                }
+                syncVisibility()
+            }
         }
     }
 
@@ -128,13 +173,17 @@ class AccountWebViewPool(
             if (next <= 0) null else next
         }
         mainHandler.post {
-            if (active) ensureMainViewLocked(accountId, attachNow = true)
+            if (active && !isBatterySaverActive()) {
+                ensureMainViewLocked(accountId, attachNow = true)
+            }
             syncVisibility()
         }
     }
 
     fun warmupActiveAuthenticatedAccounts() {
+        if (isBatterySaverActive()) return
         mainHandler.post {
+            if (isBatterySaverActive()) return@post
             val candidates = store.getAccounts().filter { acc ->
                 if (acc.mode == AccountMode.MANUAL) return@filter false
                 val stats = store.readSummaryStats(acc.id)
@@ -143,7 +192,7 @@ class AccountWebViewPool(
             candidates.forEachIndexed { idx, acc ->
                 val delayMs = idx * 10_000L
                 val task = {
-                    if (store.getAccount(acc.id) != null) {
+                    if (store.getAccount(acc.id) != null && !isBatterySaverActive()) {
                         ensureMainViewLocked(acc.id, attachNow = true)
                         syncVisibility()
                     }

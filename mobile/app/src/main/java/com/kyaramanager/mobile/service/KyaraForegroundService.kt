@@ -34,15 +34,23 @@ class KyaraForegroundService : Service() {
     private val runtime: KyaraRuntime
         get() = (application as KyaraApp).runtime
 
+    private fun isBatterySaverActive(): Boolean = runCatching {
+        getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+    }.getOrDefault(false)
+
     override fun onCreate() {
         super.onCreate()
         explicitStop = false
         KyaraNotificationHelper.ensureChannels(this)
         startInForeground()
-        KyaraKeepAliveScheduler.ensureWatchdog(applicationContext)
-        runtime.webViewPool.warmupActiveAuthenticatedAccounts()
         startSchedulerLoop()
-        KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, alarmCadenceMs())
+        serviceScope.launch(Dispatchers.IO) {
+            KyaraKeepAliveScheduler.ensureWatchdog(applicationContext)
+            if (!isBatterySaverActive()) {
+                runtime.webViewPool.warmupActiveAuthenticatedAccounts()
+            }
+            KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, alarmCadenceMs())
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -80,9 +88,12 @@ class KyaraForegroundService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        runCatching { runtime.webViewPool.detachHostContainer(destroyIdleViews = true) }
         if (!explicitStop && runtime.shouldRunBackgroundService()) {
             KyaraKeepAliveScheduler.ensureWatchdog(applicationContext)
-            KyaraKeepAliveScheduler.scheduleServiceRestart(applicationContext, 2_500L)
+            if (!isBatterySaverActive()) {
+                KyaraKeepAliveScheduler.scheduleServiceRestart(applicationContext, 2_500L)
+            }
             KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, alarmCadenceMs())
         }
         super.onTaskRemoved(rootIntent)
@@ -93,7 +104,7 @@ class KyaraForegroundService : Service() {
         releaseWakeLock()
         serviceScope.cancel()
         runtime.onServiceRunningChanged(false)
-        if (!explicitStop && runtime.shouldRunBackgroundService()) {
+        if (!explicitStop && runtime.shouldRunBackgroundService() && !isBatterySaverActive()) {
             KyaraKeepAliveScheduler.scheduleServiceRestart(applicationContext, 3_000L)
         }
         super.onDestroy()
@@ -156,13 +167,15 @@ class KyaraForegroundService : Service() {
                 return
             }
             val prefs = runtime.uiState.value.prefs
-            val keepAwakePref = prefs.keepWakeLock && !prefs.batteryEcoMode
-            if (keepAwakePref) acquireWakeBurst(25_000L)
+            val ecoNow = prefs.batteryEcoMode || isBatterySaverActive()
+            val keepAwakePref = prefs.keepWakeLock && !ecoNow
+            if (keepAwakePref) acquireWakeBurst(20_000L)
 
             val cycleFuture = runCatching { runtime.bridge.tickSchedulerWithHandle() }.getOrNull()
             if (cycleFuture != null) {
-                acquireWakeBurst(65_000L)
-                runCatching { cycleFuture.get(60L, TimeUnit.SECONDS) }
+                val timeoutSec = if (ecoNow) 25L else 45L
+                acquireWakeBurst((timeoutSec + 5L) * 1000L)
+                runCatching { cycleFuture.get(timeoutSec, TimeUnit.SECONDS) }
             }
             runtime.maybeRunBackgroundMaintenance()
             refreshNotificationIfNeeded()

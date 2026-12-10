@@ -97,7 +97,7 @@ class KyaraWakeReceiver : BroadcastReceiver() {
             return
         }
         val forwardAction = intent?.action ?: KyaraKeepAliveScheduler.ACTION_ALARM_TICK
-        runCatching {
+        val started = runCatching {
             val svcIntent = Intent(context.applicationContext, KyaraForegroundService::class.java)
                 .setAction(forwardAction)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -105,6 +105,10 @@ class KyaraWakeReceiver : BroadcastReceiver() {
             } else {
                 context.applicationContext.startService(svcIntent)
             }
+            true
+        }.getOrDefault(false)
+        if (!started) {
+            KyaraKeepAliveScheduler.ensureWatchdog(context.applicationContext)
         }
     }
 }
