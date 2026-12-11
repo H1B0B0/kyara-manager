@@ -2,6 +2,7 @@ import React from 'react';
 import { t } from '../../../lib/i18n';
 import type { KyaraSettings } from '../../../types/settings';
 import { UpdateNotice } from '../UpdateNotice';
+import { DesktopPromoBanner } from '../DesktopPromoBanner';
 import { getReleaseNotesLabels } from '../../../lib/release-notes';
 
 export interface SettingsSystemSectionProps {
@@ -12,6 +13,7 @@ export interface SettingsSystemSectionProps {
   onImportBackup: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onOpenReleaseNotes?: () => void;
   releaseNotesLanguage?: string;
+  sectionHidden?: boolean;
 }
 
 export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
@@ -21,33 +23,40 @@ export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
   onExportBackup,
   onImportBackup,
   onOpenReleaseNotes,
-  releaseNotesLanguage
+  releaseNotesLanguage,
+  sectionHidden = false
 }) => (
   <>
-    <div className="card card--compact">
+    <div className="card card--compact" hidden={sectionHidden}>
       <h3 className="card__title">{t('shellSimulationSettings')}</h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
-        <label className="check-row">
+        <label className="check-row check-row--switch">
           <input
             type="checkbox"
+            role="switch"
+            className="switch switch--sm"
             checked={Boolean(form.dryRun)}
             onChange={(e) => onChange('dryRun', e.target.checked)}
           />
           <span>{t('shellDryRunSetting')}</span>
         </label>
 
-        <label className="check-row">
+        <label className="check-row check-row--switch">
           <input
             type="checkbox"
+            role="switch"
+            className="switch switch--sm"
             checked={form.notificationsEnabled !== false}
             onChange={(e) => onChange('notificationsEnabled', e.target.checked)}
           />
           <span>{t('shellNotificationSetting')}</span>
         </label>
 
-        <label className="check-row">
+        <label className="check-row check-row--switch">
           <input
             type="checkbox"
+            role="switch"
+            className="switch switch--sm"
             checked={Boolean(form.multiAccountSafeMode)}
             onChange={(e) => onChange('multiAccountSafeMode', e.target.checked)}
           />
@@ -69,7 +78,14 @@ export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
       </div>
     </div>
 
-    <fieldset className="settings-group">
+    <fieldset className="settings-group" hidden={sectionHidden}>
+      <legend className="settings-group__legend" lang={getReleaseNotesLabels(releaseNotesLanguage).language}>
+        {getReleaseNotesLabels(releaseNotesLanguage).settingsGroup}
+      </legend>
+      <UpdateNotice alwaysShow onOpenReleaseNotes={onOpenReleaseNotes} releaseNotesLanguage={releaseNotesLanguage} />
+    </fieldset>
+
+    <fieldset className="settings-group" hidden={sectionHidden}>
       <legend className="settings-group__legend">{t('shellBackupGroup')}</legend>
       <p className="form-hint" style={{ margin: 0 }}>
         {t('shellBackupDescription')}
@@ -97,11 +113,6 @@ export const SettingsSystemSection: React.FC<SettingsSystemSectionProps> = ({
       </div>
     </fieldset>
 
-    <fieldset className="settings-group">
-      <legend className="settings-group__legend" lang={getReleaseNotesLabels(releaseNotesLanguage).language}>
-        {getReleaseNotesLabels(releaseNotesLanguage).settingsGroup}
-      </legend>
-      <UpdateNotice alwaysShow onOpenReleaseNotes={onOpenReleaseNotes} releaseNotesLanguage={releaseNotesLanguage} />
-    </fieldset>
+    {!sectionHidden && <DesktopPromoBanner />}
   </>
 );

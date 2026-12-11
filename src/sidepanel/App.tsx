@@ -19,7 +19,7 @@ import { UpdateNotice } from './components/UpdateNotice';
 import { ReleaseNotesHistory } from './components/ReleaseNotesHistory';
 import { t } from '../lib/i18n';
 import { useExtensionReleaseNotes } from './hooks/useExtensionReleaseNotes';
-import { DesktopPromoBanner, openDesktopReleaseUrl } from './components/DesktopPromoBanner';
+import { openDesktopReleaseUrl } from './components/DesktopPromoBanner';
 
 const VALID_TABS: readonly TabId[] = ['autopilot', 'duplicates', 'market', 'wishlist', 'boosters', 'settings'];
 
@@ -111,14 +111,7 @@ export const App: React.FC = () => {
           dashboard={dashboard}
           maxListings={settings.autoSellMaxListings || 10}
           drawer={drawer}
-        />
-
-        <Navigation
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          duplicatesCount={duplicates.length}
-          dealsCount={deals.length}
-          wishlistCount={wishlist.length}
+          isHomeTab={activeTab === 'autopilot'}
         />
       </header>
 
@@ -287,8 +280,15 @@ export const App: React.FC = () => {
             />
           </div>
         )}
-        <DesktopPromoBanner />
       </main>
+
+      <Navigation
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        duplicatesCount={duplicates.length}
+        dealsCount={deals.length}
+        wishlistCount={wishlist.length}
+      />
 
       {releaseNotes.installedVersion && (
         <ReleaseNotesHistory

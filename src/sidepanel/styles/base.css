@@ -29,6 +29,14 @@
   overflow-wrap: anywhere;
 }
 .update-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.update-notice.release-notes-notice {
+  background: transparent;
+  border: none;
+  padding: 0 0 8px;
+  margin: 0;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
 .update-notice button { flex-shrink: 0; }
 
 /* Kyara-Native Active Update Banner */

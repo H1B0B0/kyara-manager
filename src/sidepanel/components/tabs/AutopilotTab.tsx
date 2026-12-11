@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import type { DashboardState, AutopilotPullRecord, Rarity } from '../../../types/kyara';
 import { RARITIES } from '../../../lib/analytics/constants';
 import {
   resolveAdaptiveSellThresholds,
   resolvePatientRotationMinutes,
+  type KyaraGameId,
   type KyaraSettings,
   type PricingStrategy,
   type SellMode
@@ -11,13 +12,12 @@ import {
 import type { BuyHistoryItem, CumulativeStats, JournalItem } from '../../../types/journal';
 import { t, formatNumber } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
+import { useProgressPulse } from '../../hooks/useProgressPulse';
 import type { TabId } from '../Navigation';
 import { PresetsBar } from '../common/PresetsBar';
 import { DailyChecklistBar } from '../common/DailyChecklistBar';
 import { BestPullsShowcase } from '../showcase/BestPullsShowcase';
 import { AutopilotJournal } from './AutopilotJournal';
-import { CollapsibleModuleCard } from '../autopilot/CollapsibleModuleCard';
-import { GamesModuleCard } from '../autopilot/GamesModuleCard';
 import { RoiDashboardCard } from '../autopilot/RoiDashboardCard';
 
 export interface AutopilotTabProps {
@@ -45,14 +45,41 @@ const getRhythmModes = (): Array<{ key: SellMode; label: string }> => [
   { key: 'patient', label: t('panelAutopilotPatient') }
 ];
 
-const getDrawerCadences = () => [
-  { label: t('panelAutopilotBalanced'), seconds: 45 },
-  { label: t('panelAutopilotAggressive'), seconds: 30 },
-  { label: t('panelAutopilotEco'), seconds: 90 }
+const getGameOptions = (): Array<{ id: KyaraGameId; label: string }> => [
+  { id: 'all', label: t('panelGamesModuleAllGamesAutoRotation') },
+  { id: 'main-du-jour', label: t('panelGamesModuleDailyHandDailyPoker') },
+  { id: 'raid-du-jour', label: t('panelGamesModuleDailyRaidDailyTeamBattle') },
+  { id: 'expedition', label: t('panelGamesModuleTheExpeditionTacticalDungeon') },
+  { id: 'trois-arcs', label: t('panelGamesModuleTheThreeArcsThreeLaneDuel') },
+  { id: 'main-kyara', label: t('panelGamesModuleKyaraHandSoloPoker') },
+  { id: 'raid', label: t('panelGamesModuleKyaraRaidTeamBattle') },
+  { id: 'kyara-21', label: t('panelGamesModuleKyara21AiBlackjack') },
+  { id: 'qui-est-ce', label: t('panelGamesModuleWhoIsIt4Choices') },
+  { id: 'serie-express', label: t('panelGamesModuleSeriesExpress4Choices') },
+  { id: 'blind-test', label: t('panelGamesModuleBlindTestAnimeMusic') },
+  { id: 'memoire', label: t('panelGamesModuleMemory8Pairs') },
+  { id: 'plus-aime', label: t('panelGamesModuleMostLikedRankQuick') }
 ];
 
+const ChevronIcon: React.FC<{ open?: boolean }> = ({ open }) => (
+  <svg
+    width="10"
+    height="10"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.18s ease' }}
+  >
+    <polyline points="6 9 12 15 18 9" />
+  </svg>
+);
+
 export const AutopilotTab: React.FC<AutopilotTabProps> = ({
-  dashboard, settings, stats, journal, buyHistory = [], bestPulls, drawer = false, pinnedCount = 0,
+  dashboard, settings, stats, journal, buyHistory = [], bestPulls, pinnedCount = 0,
   onUpdateSettings, onResetRoi, onClearJournal, onClearBuyHistory, onClearBestPulls, onNavigateTab, onToast
 }) => {
   const [runningCycle, setRunningCycle] = useState(false);
@@ -60,12 +87,25 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
   const [actingRecycle, setActingRecycle] = useState(false);
   const [actingOpen, setActingOpen] = useState(false);
   const [actingWatch, setActingWatch] = useState(false);
+  const [farmingGames, setFarmingGames] = useState(false);
   const [expandedModule, setExpandedModule] = useState<string | null>(null);
 
   const toggleModule = (id: string) => setExpandedModule((cur) => (cur === id ? null : id));
 
-  const me = dashboard?.me;
+  const me = dashboard?.me as any;
   const collStats = dashboard?.collectionStats;
+  const chakraFmt = me?.chakra !== undefined ? formatNumber(me.chakra) : '—';
+  const chakraHeld = typeof me?.chakraHeld === 'number' ? me.chakraHeld : 0;
+  const dupsCount = dashboard?.duplicates?.length ?? 0;
+  const completionPct = collStats?.completionPct ?? 0;
+
+  const freePacks = me?.freePacks ?? 0;
+  const freeMax = me?.freePacksMax ?? 10;
+  const bonusPacks = me?.bonusPacks ?? 0;
+  const boosterPct = freeMax > 0 ? Math.min(100, Math.max(0, Math.round((freePacks / freeMax) * 100))) : 0;
+
+  const listingsCount = dashboard?.activeListings?.length ?? 0;
+  const listingsMax = settings.autoSellMaxListings || 10;
   const sellNet = collStats?.sellableNetTotal ?? 0;
   const sellCount = collStats?.sellableDuplicatesCount ?? 0;
   const recTotal = collStats?.recyclableChakraTotal ?? 0;
@@ -76,8 +116,29 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
   const dealsCount = dashboard?.deals?.length ?? 0;
   const tradesCount = dashboard?.trades?.length ?? 0;
   const pity = me?.pity ?? 0;
+  const pityPct = Math.min(100, Math.max(0, Math.round((pity / 250) * 100)));
+  const pityRemaining = Math.max(0, 250 - pity);
   const isPityNear = Boolean(dashboard?.boosters?.isPityNear || pity >= 240);
   const pityTargetPack = dashboard?.boosters?.recommendedPity?.name || recPack?.name || t('panelAutopilotPackWithTheMostMythics');
+
+  const arcade = dashboard?.arcade;
+  const arcadeToday = arcade?.today ?? 0;
+  const arcadeCap = arcade?.dayCap ?? 60;
+  const arcadeBalance = arcade?.balance ?? 0;
+  const arcadeWeek = arcade?.week ?? 0;
+  const arcadeWeekCap = arcade?.weekCap ?? 300;
+  const dedicatedGamesTab = settings.autoGamesDedicatedTab !== false;
+
+  const totalRoiChakra = (stats.chakraFromSales || 0) + (stats.chakraFromRecycle || 0);
+  const hourlyHistory = Array.isArray(stats.hourlyHistory) ? stats.hourlyHistory : [];
+  const elapsedHours = Math.max(1, (Date.now() - (stats.startedAt || Date.now())) / 3600000);
+  const hourlyRate = hourlyHistory.length > 0
+    ? Math.round(hourlyHistory.reduce((sum, b) => sum + (b.totalChakra || 0), 0) / hourlyHistory.length)
+    : Math.round(totalRoiChakra / elapsedHours);
+
+  const packsPulsing = useProgressPulse(freePacks);
+  const pityPulsing = useProgressPulse(pity);
+
   const activeSellMode: SellMode = settings.autoSellMode || 'adaptive';
   const activeRhythmLabel = getRhythmModes().find((m) => m.key === activeSellMode)?.label || t('panelAutopilotAdaptive');
   const { cheapBelow, premiumAbove } = resolveAdaptiveSellThresholds(settings);
@@ -151,81 +212,158 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
     } else if (res?.error) onToast(res.error);
   };
 
+  const handleFocusGamesTab = async () => {
+    await sendCommand({ type: 'km:cmd:focus-games-tab' } as any);
+  };
+
+  const handleCloseGamesTab = async () => {
+    const res = await (sendCommand({ type: 'km:cmd:close-games-tab' } as any) as Promise<any>);
+    onToast(res?.closed ? t('panelGamesModuleDedicatedGameRoomTabClosed') : t('panelGamesModuleNoDedicatedGameRoomTabIsOpen'));
+  };
+
+  const handleFarmGames = async () => {
+    setFarmingGames(true);
+    onToast(t('panelGamesModulePlayingInTheGameRoom'));
+    const res = await (sendCommand({ type: 'km:cmd:run-games-farm', gameId: settings.autoGamesTargetGame || 'all' } as any) as Promise<any>);
+    setFarmingGames(false);
+    if (res?.ok) {
+      const played = res.playedGames ?? 0;
+      const earned = res.ticketsEarned ?? 0;
+      onToast(t('panelGamesModuleGameRoomGames', { p1: played, p2: earned > 0 ? `, +${earned}` : '' }));
+    } else if (res?.error) {
+      onToast(res.error);
+    }
+  };
+
   const mw = (dashboard as any)?.marketWatch;
   const radarDeals = typeof mw?.dealsFound === 'number' ? mw.dealsFound : dealsCount;
-  const sellSummary = t('panelAutopilotSellSummary', { pace: activeRhythmLabel, count: sellCount, net: sellNet });
-  const recycleSummary = t('panelAutopilotToRecycle', { p1: (settings.autoRecycleRarities || ['C', 'U', 'R']).join(', '), p2: recCount });
-  const boostersSummary = t('panelAutopilotBoosterSummary', { pack: recPack?.name || t('panelAutopilotNoPacks'), count: me?.freePacks ?? 0 });
+  const marketEnabled = Boolean(
+    settings.autoMarketEnabled ||
+    settings.autoBuyFlipEnabled ||
+    settings.autoBuyMissingEnabled ||
+    settings.wishlistAutoBuyEnabled ||
+    settings.renaissanceFocusEnabled
+  );
   const marketModes = [
-    settings.autoMarketEnabled && t('panelMarketFlips'), settings.autoBuyMissingEnabled && t('panelMarketMissing'),
-    settings.wishlistAutoBuyEnabled && t('panelMarketWishlist'), settings.renaissanceFocusEnabled && t('panelBuyOrdersRebirth')
+    settings.autoMarketEnabled && t('panelMarketFlips'),
+    settings.autoBuyMissingEnabled && t('panelMarketMissing'),
+    settings.wishlistAutoBuyEnabled && t('panelMarketWishlist'),
+    settings.renaissanceFocusEnabled && t('panelBuyOrdersRebirth')
   ].filter(Boolean);
-  const marketSummary = mw?.active
-    ? t('panelAutopilotRadarActive6sDeals', { p1: radarDeals })
-    : t('panelAutopilotMarketSummary', { modes: marketModes.join(' · ') || t('panelAutopilotStandby'), count: dealsCount });
 
-  const [showDrawerDetails, setShowDrawerDetails] = useState(false);
-  const fullShowcaseRef = useRef<HTMLDivElement>(null);
-  const showFullShowcase = () => {
-    setShowDrawerDetails(true);
-    requestAnimationFrame(() => {
-      fullShowcaseRef.current?.focus({ preventScroll: true });
-      fullShowcaseRef.current?.scrollIntoView({ block: 'start' });
-    });
-  };
   const drawerCadence = Math.max(20, Number(settings.loopIntervalSec) || 45);
   const ready = Boolean(dashboard?.authenticated);
+  const pityCirc = 2 * Math.PI * 18;
+  const pityDashOffset = pityCirc * (1 - pityPct / 100);
+  const showAdvent = new Date().getMonth() === 11 || settings.autoClaimAdventEnabled === false;
 
   return (
     <section className="tab-panel is-active">
-      <div className="drawer-overview">
-        <section className="drawer-card drawer-card--pilot" aria-label={t('panelAutopilotAutopilot')}>
-          <div className="drawer-card__row">
-            <label htmlFor="sw-master">
-              <strong>{settings.masterEnabled ? t('panelAutopilotAutopilotActive') : t('panelAutopilotAutopilotPaused')}</strong>
-              <small>{t('panelAutopilotCycleEvery')} {drawerCadence} s</small>
-            </label>
-            <input id="sw-master" type="checkbox" role="switch" className="switch switch--lg"
-              aria-label={t('panelAutopilotAutopilot')} checked={settings.masterEnabled}
-              onChange={(event) => onUpdateSettings({ masterEnabled: event.target.checked })} />
-          </div>
-          <div className="drawer-card__actions">
-            <div className="drawer-segmented" role="group" aria-label={t('panelAutopilotAutopilotCadence')}>
-              {getDrawerCadences().map(({ label, seconds }) => <button type="button" key={seconds}
-                aria-pressed={drawerCadence === seconds} title={t('panelAutopilotOneCycleEveryS', { p1: seconds })}
-                onClick={() => onUpdateSettings({ loopIntervalSec: seconds })}>{label}</button>)}
+      {/* Narrow/Drawer Open-Canvas Hero + Checklist + Bento */}
+      <div className="v3-mobile-hero-band">
+        <section className="v3-hero-canvas" aria-label={t('kpiChakra')}>
+          <div>
+            <span className="v3-hero-label">{t('shellKpiBalance')}</span>
+            <div className="v3-hero-chakra">
+              <strong className="v3-hero-chakra__val">{chakraFmt}</strong>
+              <span className="v3-hero-chakra__gem" aria-hidden="true">◆</span>
             </div>
-            <button type="button" className="btn btn--primary drawer-run" disabled={runningCycle || !ready}
-              onClick={handleRunCycle}>{runningCycle ? t('panelAutopilotCycleRunning') : t('panelAutopilotRunCycle')}</button>
+            <div className="v3-hero-sub">
+              {chakraHeld > 0 && <span>{t('shellKpiHeld', { amount: formatNumber(chakraHeld) })}</span>}
+              {chakraHeld > 0 && <span aria-hidden="true">·</span>}
+              <span><strong>{formatNumber(dupsCount)}</strong> {t('tabDuplicates').toLowerCase()}</span>
+            </div>
+          </div>
+          <div className="v3-hero-right">
+            <span className="v3-yield-chip">+{formatNumber(hourlyRate)} ◆/h · ROI</span>
+            <span className="v3-album-chip">{formatNumber(completionPct, { maximumFractionDigits: 1 })} %</span>
           </div>
         </section>
-        <section className="drawer-card drawer-switches" aria-label={t('panelAutopilotAutomationShortcuts')}>
-          <div className="drawer-card__row">
-            <label htmlFor="drawer-boosters"><strong>{t('panelAutopilotAutoBoosters')}</strong><small>{t('panelAutopilotFreeAndGoldenPacks')}</small></label>
-            <input id="drawer-boosters" type="checkbox" role="switch" className="switch switch--lg" checked={settings.autoBoosterEnabled}
-              onChange={(event) => onUpdateSettings({ autoBoosterEnabled: event.target.checked })} />
+
+        <DailyChecklistBar
+          dashboard={dashboard}
+          onNavigateTab={(tab) => onNavigateTab?.(tab)}
+          onOpenDailyPack={handleOpenDailyPack}
+          onClaimMissions={handleRunCycle}
+        />
+
+        <section className="v3-bento-grid" aria-label={t('shellKpiLabel')}>
+          <div className="v3-bento-card v3-bento-card--tall">
+            <div className="v3-bento-card__top">
+              <span className="v3-bento-title">{t('kpiBoosters')}</span>
+              {bonusPacks > 0 && <span className="v3-bento-tag">+{bonusPacks}</span>}
+            </div>
+            <div>
+              <div className="v3-bento-big">{freePacks} <small>/ {freeMax}</small></div>
+              <div className="v3-bento-note">
+                {recPack?.name || t('tabBoosters')}
+                {me?.goldenIn !== null && me?.goldenIn !== undefined && (
+                  <> · {me.goldenIn <= 1 ? t('shellKpiGolden') : t('shellKpiGoldenIn', { count: me.goldenIn })}</>
+                )}
+              </div>
+            </div>
+            <div className={`kpi-progress${packsPulsing ? ' is-progressing' : ''}`} aria-hidden="true">
+              <div className="kpi-progress__bar kpi-progress__bar--packs" style={{ width: `${boosterPct}%` }} />
+            </div>
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              style={{ width: '100%' }}
+              disabled={actingOpen || !canOpen}
+              onClick={handleOpenLive}
+            >
+              {actingOpen ? t('panelAutopilotOpening') : t('shellOpenOnePack')}
+            </button>
           </div>
-          <div className="drawer-card__row">
-            <label htmlFor="drawer-sale"><strong>{t('panelAutopilotSellDuplicates')}</strong><small>{pinnedCount > 0 ? t('panelAutopilotProtectedCards', { p1: pinnedCount }) : t('panelAutopilotCollectionProtection')}</small></label>
-            <input id="drawer-sale" type="checkbox" role="switch" className="switch switch--lg" checked={settings.autoSellEnabled}
-              onChange={(event) => onUpdateSettings({ autoSellEnabled: event.target.checked })} />
+
+          <div className="v3-bento-right">
+            <div className={`v3-bento-card${isPityNear ? ' v3-bento-card--pity' : ''}`}>
+              <div className="v3-pity-row">
+                <div className="v3-pity-row__copy">
+                  <span className="v3-bento-title" style={isPityNear ? { color: 'var(--purple)' } : undefined}>{t('shellPityTitle')}</span>
+                  <div className="v3-bento-big v3-bento-big--sm">{pity} <small>/ 250</small></div>
+                  <div className="v3-bento-note">
+                    {isPityNear ? `${t('shellKpiPitySoon')} (${pityRemaining})` : t('shellRemaining', { count: pityRemaining })}
+                  </div>
+                </div>
+                <div className={`bento-ring-wrap${pityPulsing ? ' is-progressing' : ''}`} aria-label={`${pityPct}%`}>
+                  <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+                    <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="4.5" />
+                    <circle
+                      cx="22" cy="22" r="18" fill="none" stroke="var(--purple)" strokeWidth="4.5"
+                      strokeDasharray={pityCirc.toFixed(1)} strokeDashoffset={pityDashOffset.toFixed(1)}
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span className="v3-ring-pct">{pityPct}%</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="v3-bento-card">
+              <div className="v3-split-tile">
+                <button type="button" className="v3-split-cell" onClick={() => onNavigateTab?.('market')}>
+                  <span className="v3-bento-title">{t('tabMarket')}</span>
+                  <span className="v3-split-val">{listingsCount} / {listingsMax}</span>
+                  <span className="v3-split-sub">{dealsCount} {t('panelMarketOffersCount', { count: dealsCount }).toLowerCase()}</span>
+                </button>
+                <button type="button" className="v3-split-cell" onClick={() => toggleModule('games')}>
+                  <span className="v3-bento-title">{t('shellArcadeTitle')}</span>
+                  <span className="v3-split-val">{arcadeToday} / {arcadeCap}</span>
+                  <span className="v3-split-sub">{formatNumber(arcadeBalance)} tck</span>
+                </button>
+              </div>
+            </div>
           </div>
         </section>
-        <BestPullsShowcase pulls={bestPulls} onClear={onClearBestPulls} compact onExpand={showFullShowcase} />
-        <div className="drawer-utilities">
-          <button type="button" aria-expanded={showDrawerDetails} aria-controls="drawer-pilot-details" className="btn btn--ghost btn--xs"
-            onClick={() => setShowDrawerDetails((isOpen) => !isOpen)}>{showDrawerDetails ? t('panelAutopilotHideDetails') : t('panelAutopilotAutopilotSettingsAndLog')}</button>
-        </div>
       </div>
-      <div id="drawer-pilot-details" hidden={!showDrawerDetails} className="autopilot-cockpit-grid">
+
+      {/* Desktop + Narrow Unified Cockpit */}
+      <div className="autopilot-cockpit-grid">
         <div className="cockpit-col cockpit-col--main">
           {isPityNear && (
-            <div className="pity-banner">
-              <span className="kanji-box kanji-box--acc" aria-hidden="true">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
-                  <path d="M12 2.75 19.25 12 12 21.25 4.75 12 12 2.75Z" />
-                </svg>
-              </span>
+            <div className="pity-banner pity-banner--desktop-only">
+              <span className="kanji-box kanji-box--acc" aria-hidden="true">神</span>
               <div className="pity-banner__content">
                 <strong className="pity-banner__title">{t('panelAutopilotMythicPityImminent')}{pity}/250) !</strong>
                 <p className="pity-banner__desc">{t('panelAutopilotPriorityTarget')} <strong style={{ color: 'var(--gold)' }}>{pityTargetPack}</strong></p>
@@ -233,278 +371,420 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
             </div>
           )}
 
-          <PresetsBar settings={settings} onUpdateSettings={onUpdateSettings} onToast={onToast} />
-          <DailyChecklistBar
-            dashboard={dashboard}
-            onNavigateTab={(tab) => onNavigateTab?.(tab)}
-            onOpenDailyPack={handleOpenDailyPack}
-            onClaimMissions={handleRunCycle}
-          />
-
-          <div className="card card--hero">
-            <div className="hero-top">
-              <div className="hero-identity">
-                <span className="kanji-box kanji-box--acc" aria-hidden="true">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
-                    <path d="M12 2.75 19.25 12 12 21.25 4.75 12 12 2.75Z" />
-                  </svg>
-                </span>
-                <div className="hero-status">
-                  <span className={`status-beacon ${settings.masterEnabled ? 'is-active' : ''}`} aria-hidden="true" />
-                  <span className="hero-status-text">{settings.masterEnabled ? t('statusActive') : t('statusIdle')}</span>
-                </div>
+          {/* Unified Master Pilot + Presets + Dual CTAs */}
+          <section className="card v3-pilot-card" aria-label={t('panelAutopilotAutopilot')}>
+            <div className="v3-pilot-head">
+              <div>
+                <h2 className="v3-pilot-title">{settings.masterEnabled ? t('panelAutopilotAutopilotActive') : t('panelAutopilotAutopilotPaused')}</h2>
+                <p className="v3-pilot-sub">{t('shellPilotContinu', { sec: drawerCadence })}</p>
               </div>
               <input
-                type="checkbox" role="switch" id="sw-master-details" className="switch switch--lg"
-                aria-label={t('panelAutopilotEnableGlobalAutopilot')} checked={settings.masterEnabled}
-                onChange={(e) => onUpdateSettings({ masterEnabled: e.target.checked })}
+                id="sw-master"
+                type="checkbox"
+                role="switch"
+                className="switch switch--lg"
+                aria-label={t('panelAutopilotEnableGlobalAutopilot')}
+                checked={settings.masterEnabled}
+                onChange={(event) => onUpdateSettings({ masterEnabled: event.target.checked })}
               />
             </div>
-            <div className="hero-body">
-              <h2 className="hero-title">{t('heroTitle')}</h2>
-              <p className="hero-desc">{t('heroDesc')}</p>
-            </div>
+
+            <PresetsBar settings={settings} onUpdateSettings={onUpdateSettings} onToast={onToast} />
+
             <div className="hero-actions-dual">
-              <button type="button" onClick={handleRunCycle} disabled={runningCycle} className="btn btn--primary btn--hero-primary">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3" /></svg>
-                <span>{runningCycle ? t('panelAutopilotCycleRunning') : t('panelAutopilotRunACycle')}</span>
+              <button
+                type="button"
+                onClick={handleRunCycle}
+                disabled={runningCycle || !ready}
+                className="btn btn--primary btn--hero-primary"
+              >
+                <span>{runningCycle ? t('panelAutopilotCycleRunning') : t('panelAutopilotRunCycle')}</span>
               </button>
               <button
-                type="button" onClick={() => handleSellNow('fast')} disabled={actingSell || sellCount === 0}
-                className="btn btn--secondary btn--hero-secondary" title={t('panelAutopilotSellStockFasterAtTheMostCompetitive')}
+                type="button"
+                onClick={() => handleSellNow('fast')}
+                disabled={actingSell || sellCount === 0}
+                className="btn btn--secondary btn--hero-secondary"
+                title={t('panelAutopilotSellStockFasterAtTheMostCompetitive')}
               >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
                 <span>{actingSell ? t('panelAutopilotSellingQuickly') : t('panelAutopilotSellQuickly', { p1: sellCount })}</span>
               </button>
             </div>
+          </section>
+
+          {/* 2x3 Direct Automation Matrix (All 6 modules visible!) */}
+          <div className="v3-sec-head">
+            <span className="v3-sec-title">{t('shellModulesTitle')}</span>
+            <span className="v3-sec-hint">{t('shellModulesHint')}</span>
           </div>
 
-          <div className="module-grid">
-            <CollapsibleModuleCard
-              id="sell" variant="sell" kanji="売" kanjiTone="gold"
-              title={t('modSellTitle')} summary={sellSummary} switchId="sw-autosell"
-              checked={settings.autoSellEnabled} expanded={expandedModule === 'sell'}
-              onToggleExpand={toggleModule} onToggleSwitch={(v) => onUpdateSettings({ autoSellEnabled: v })}
+          <section className="v3-module-matrix" aria-label={t('shellModulesTitle')}>
+            {/* Row 1: Sell + Recycle */}
+            <div
+              className={`v3-mod-tile${expandedModule === 'sell' ? ' is-expanded' : ''}`}
+              onClick={() => toggleModule('sell')}
             >
-              <p className="module-card__desc">{t('modSellDesc')}</p>
-              <div className="module-card__sub-config">
-                <div className="rhythm-control-group">
-                  <div className="rhythm-header"><span className="strategy-selector-label">{t('panelAutopilotSellingPace')}</span></div>
-                  <div className="kyara-segmented" role="radiogroup" aria-label={t('panelAutopilotPaceForSellingStock')}>
-                    {getRhythmModes().map(({ key, label }) => (
-                      <button
-                        key={key} type="button" role="radio" aria-checked={activeSellMode === key}
-                        className={`kyara-segmented__pill ${activeSellMode === key ? 'is-active' : ''}`}
-                        onClick={() => onUpdateSettings({ autoSellMode: key })}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mono-stat rhythm-hint">{rhythmExplanations[activeSellMode]}</div>
-                </div>
-                  <div className="strategy-selector-row">
-                    <label htmlFor="sel-pricing-strat" className="strategy-selector-label">{t('panelAutopilotStandardStrategy')}</label>
-                    <select
-                      id="sel-pricing-strat" value={settings.autoSellStrategy || 'recent20_median'}
-                      onChange={(e) => onUpdateSettings({ autoSellStrategy: e.target.value as PricingStrategy })}
-                      className="select select--xs" title={t('panelAutopilotSalesPricingStrategy')}
-                    >
-                      <option value="recent20_median">{t('panelAutopilotMedianOf20OffersCrashProtection')}</option>
-                      <option value="recent20_avg">{t('panelAutopilotAverageOf20OffersReactive')}</option>
-                      <option value="quick">{t('panelAutopilotFastSaleUndercutBy1')}</option>
-                      <option value="balanced">{t('panelAutopilot7DayMedianHistorical')}</option>
-                    </select>
-                  </div>
-                  <div className="rarity-checks" style={{ marginTop: '6px' }}>
-                    <span className="rarity-checks__label">{t('panelAutopilotRaritiesToSell')}</span>
-                    {(RARITIES as Rarity[]).map((r) => {
-                      const list = settings.autoSellRarities || ['C', 'U', 'R', 'E'];
-                      const checked = r === 'L' ? Boolean(settings.autoSellIncludeL) : r === 'M' ? Boolean(settings.autoSellIncludeM) : list.includes(r);
-                      return (
-                        <label key={r} className="chip-check" title={t('panelAutopilotIncludeInAutoSelling', { p1: r })}>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              const next = e.target.checked ? [...new Set([...list, r])] : list.filter((x) => x !== r);
-                              onUpdateSettings({ autoSellRarities: next });
-                            }}
-                          />
-                          <span>{r}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-              </div>
-              <div className="module-card__footer">
-                <span className="mono-stat">{t('copiesCount', { n: sellCount })} · +{formatNumber(sellNet)} {t('panelAutopilotNet')}</span>
-                <button type="button" onClick={() => handleSellNow()} disabled={actingSell || sellCount === 0} className="btn btn--xs btn--ghost">
-                  {actingSell ? t('panelAutopilotWorking') : t('sellNow')}
+              <div className="v3-mod-tile__head">
+                <button type="button" className="v3-mod-tile__trigger" aria-expanded={expandedModule === 'sell'} onClick={(e) => { e.stopPropagation(); toggleModule('sell'); }}>
+                  <span className="v3-mod-dot" style={{ background: 'var(--ok)' }} aria-hidden="true" />
+                  <span className="v3-mod-name">{t('shellModSell')}</span>
                 </button>
-              </div>
-            </CollapsibleModuleCard>
-
-            <CollapsibleModuleCard
-              id="recycle" variant="recycle" kanji="転" kanjiTone="ok"
-              title={t('modRecycleTitle')} summary={recycleSummary} switchId="sw-autorecycle"
-              checked={settings.autoRecycleEnabled} expanded={expandedModule === 'recycle'}
-              onToggleExpand={toggleModule} onToggleSwitch={(v) => onUpdateSettings({ autoRecycleEnabled: v })}
-            >
-              <p className="module-card__desc">{t('modRecycleDesc')}</p>
-              <div className="module-card__footer">
-                <span className="mono-stat">{t('copiesCount', { n: recCount })} · +{formatNumber(recTotal)} ◆</span>
-                <button type="button" onClick={handleRecycleNow} disabled={actingRecycle || recCount === 0} className="btn btn--xs btn--ghost">
-                  {actingRecycle ? t('panelAutopilotWorking') : t('recycleNow')}
-                </button>
-              </div>
-            </CollapsibleModuleCard>
-
-            <CollapsibleModuleCard
-              id="boosters" variant="boosters" kanji="札" kanjiTone="acc"
-              title={t('modBoostersTitle')} summary={boostersSummary} switchId="sw-autobooster"
-              checked={settings.autoBoosterEnabled} expanded={expandedModule === 'boosters'}
-              onToggleExpand={toggleModule} onToggleSwitch={(v) => onUpdateSettings({ autoBoosterEnabled: v })}
-            >
-              <p className="module-card__desc">{t('modBoostersDesc')}</p>
-              <div className="switch-row switch-row--compact" title={t('panelAutopilotWhenDisabledKeepsBonusPacksAndTickets')}>
-                <label htmlFor="sw-autoopen-bonus" className="module-card__sublabel">{t('panelAutopilotUseBonusPacksAndReservedTickets')}</label>
-                <input type="checkbox" role="switch" id="sw-autoopen-bonus" className="switch switch--xs" checked={Boolean(settings.autoOpenUseBonusPacks)} onChange={(e) => onUpdateSettings({ autoOpenUseBonusPacks: e.target.checked })} />
-              </div>
-              <p className="form-hint" style={{ margin: '4px 0 0', fontSize: '11px' }}>{t('panelAutopilotWhenDisabledKeepsBonusPacksAndTickets')}</p>
-              <div className="module-card__footer">
-                <span className="mono-stat">{recPack ? t('panelAutopilotBoosterNewChance', { pack: recPack.name, chance: recPack.probAtLeastOneNewPct }) : t('panelAutopilotNoPackReady')}</span>
-                <button type="button" onClick={handleOpenLive} disabled={actingOpen || !canOpen} className="btn btn--xs btn--ghost">
-                  {actingOpen ? t('panelAutopilotOpening') : (canOpen ? t('openLive') : t('noFreeReady'))}
-                </button>
-              </div>
-            </CollapsibleModuleCard>
-
-            <CollapsibleModuleCard
-              id="market" variant="market" kanji="市" kanjiTone="cyan"
-              title={t('modMarketTitle')} summary={marketSummary} switchId="sw-automarket"
-              checked={Boolean(
-                settings.autoMarketEnabled ||
-                settings.autoBuyFlipEnabled ||
-                settings.autoBuyMissingEnabled ||
-                settings.wishlistAutoBuyEnabled ||
-                settings.renaissanceFocusEnabled
-              )}
-              expanded={expandedModule === 'market'}
-              onToggleExpand={toggleModule}
-              onToggleSwitch={(v) =>
-                onUpdateSettings(
-                  v
-                    ? { autoMarketEnabled: true, autoBuyFlipEnabled: true }
-                    : {
-                        autoMarketEnabled: false,
-                        autoBuyFlipEnabled: false,
-                        autoBuyMissingEnabled: false,
-                        wishlistAutoBuyEnabled: false,
-                        renaissanceFocusEnabled: false
-                      }
-                )
-              }
-            >
-              <p className="module-card__desc">{t('modMarketDesc')}</p>
-              <div className="switch-row switch-row--compact">
-                <label htmlFor="sw-autobuy-flip" className="module-card__sublabel">{t('panelAutopilotProfitableFlipsBuyBelowMedianAndResell')}</label>
                 <input
-                  type="checkbox"
-                  role="switch"
-                  id="sw-autobuy-flip"
-                  className="switch switch--sm"
-                  checked={Boolean(settings.autoMarketEnabled ?? settings.autoBuyFlipEnabled)}
-                  onChange={(e) => onUpdateSettings({ autoMarketEnabled: e.target.checked, autoBuyFlipEnabled: e.target.checked })}
+                  type="checkbox" role="switch" id="sw-autosell" aria-label={t('modSellTitle')}
+                  className="switch switch--sm" checked={settings.autoSellEnabled}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => onUpdateSettings({ autoSellEnabled: e.target.checked })}
                 />
               </div>
-              <div className="switch-row switch-row--compact">
-                <label htmlFor="sw-autobuy-missing" className="module-card__sublabel">{t('panelAutopilotBuyMissingCards')}</label>
-                <input type="checkbox" role="switch" id="sw-autobuy-missing" className="switch switch--sm" checked={Boolean(settings.autoBuyMissingEnabled)} onChange={(e) => onUpdateSettings({ autoBuyMissingEnabled: e.target.checked })} />
-              </div>
-              <div className="switch-row switch-row--compact">
-                <label htmlFor="sw-autobuy-wishlist" className="module-card__sublabel">{t('panelAutopilotBuyCardsFromMyWishlist')}</label>
-                <input type="checkbox" role="switch" id="sw-autobuy-wishlist" className="switch switch--sm" checked={Boolean(settings.wishlistAutoBuyEnabled)} onChange={(e) => onUpdateSettings({ wishlistAutoBuyEnabled: e.target.checked })} />
-              </div>
-              <div className="switch-row switch-row--compact">
-                <label htmlFor="sw-autopilot-renaissance" className="module-card__sublabel">
-                  {t('panelAutopilotRebirthFocusTargetedAutoBuy')} <span className="mono-stat">({(settings.renaissanceTargetRarities || ['C', 'U', 'R']).join(', ')})</span>
-                </label>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  id="sw-autopilot-renaissance"
-                  className="switch switch--sm"
-                  checked={Boolean(settings.renaissanceFocusEnabled)}
-                  onChange={(e) => onUpdateSettings({ renaissanceFocusEnabled: e.target.checked })}
-                />
-              </div>
-              <div className="module-card__footer">
-                <span className="mono-stat">{mw?.active ? t('panelAutopilotRadarActive6sDeals', { p1: radarDeals }) : t('panelAutopilotDealAndTradeCounts', { deals: dealsCount, trades: tradesCount })}</span>
-                <button type="button" onClick={handleRunMarketWatch} disabled={actingWatch} className="btn btn--xs btn--ghost">
-                  {actingWatch ? t('panelBuyOrdersScanning') : t('panelAutopilotObserveAndBuy')}
-                </button>
-              </div>
-            </CollapsibleModuleCard>
-
-            <GamesModuleCard
-              dashboard={dashboard} settings={settings} expanded={expandedModule === 'games'}
-              onToggleExpand={toggleModule} onUpdateSettings={onUpdateSettings} onToast={onToast}
-            />
-
-            {/* Micro-Modules: Auto-Missions & Anti-AFK */}
-            <div className="module-row-pair">
-              <div className="module-card module-card--compact">
-                <div className="switch-row">
-                  <div className="tile-head tile-head--sm">
-                    <span className="kanji-box kanji-box--sm kanji-box--purple" aria-hidden="true">務</span>
-                    <label htmlFor="sw-autoclaim" className="module-card__title">{t('modMissionsTitle')}</label>
-                  </div>
-                  <input type="checkbox" role="switch" id="sw-autoclaim" className="switch switch--sm" checked={settings.autoClaimMissionsEnabled} onChange={(e) => onUpdateSettings({ autoClaimMissionsEnabled: e.target.checked })} />
-                </div>
-              </div>
-              <div className="module-card module-card--compact">
-                <div className="switch-row">
-                  <div className="tile-head tile-head--sm">
-                    <span className="kanji-box kanji-box--sm kanji-box--gold" aria-hidden="true" title="Anti-AFK">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
-                    </span>
-                    <label htmlFor="sw-antiafk" className="module-card__title">{t('modAntiAfkTitle')}</label>
-                  </div>
-                  <input type="checkbox" role="switch" id="sw-antiafk" className="switch switch--sm" checked={settings.antiAfkEnabled} onChange={(e) => onUpdateSettings({ antiAfkEnabled: e.target.checked })} />
-                </div>
+              <div className="v3-mod-metric">{sellCount} · +{formatNumber(sellNet)} ◆</div>
+              <div className="v3-mod-foot">
+                <span>{activeRhythmLabel}</span>
+                <span className="v3-mod-chevron">{t('panelCollapsibleModuleOptions')} <ChevronIcon open={expandedModule === 'sell'} /></span>
               </div>
             </div>
 
-            {(new Date().getMonth() === 11 || settings.autoClaimAdventEnabled === false) && (
-              <div className="module-card module-card--compact">
-                <div className="switch-row">
-                  <div className="tile-head tile-head--sm">
-                    <span className="kanji-box kanji-box--sm kanji-box--gold" aria-hidden="true" title={t('panelAutopilotAdventCalendar')}>
-                      祭
-                    </span>
-                    <label htmlFor="sw-autoadvent" className="module-card__title">
-                      {t('panelAutopilotAdventCalendarChristmas')}
-                    </label>
-                  </div>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    id="sw-autoadvent"
-                    className="switch switch--sm"
-                    checked={settings.autoClaimAdventEnabled !== false}
-                    onChange={(e) => onUpdateSettings({ autoClaimAdventEnabled: e.target.checked })}
-                  />
+            <div
+              className={`v3-mod-tile${expandedModule === 'recycle' ? ' is-expanded' : ''}`}
+              onClick={() => toggleModule('recycle')}
+            >
+              <div className="v3-mod-tile__head">
+                <button type="button" className="v3-mod-tile__trigger" aria-expanded={expandedModule === 'recycle'} onClick={(e) => { e.stopPropagation(); toggleModule('recycle'); }}>
+                  <span className="v3-mod-dot" style={{ background: 'var(--gold)' }} aria-hidden="true" />
+                  <span className="v3-mod-name">{t('shellModRecycle')}</span>
+                </button>
+                <input
+                  type="checkbox" role="switch" id="sw-autorecycle" aria-label={t('modRecycleTitle')}
+                  className="switch switch--sm" checked={settings.autoRecycleEnabled}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => onUpdateSettings({ autoRecycleEnabled: e.target.checked })}
+                />
+              </div>
+              <div className="v3-mod-metric">{recCount} · +{formatNumber(recTotal)} ◆</div>
+              <div className="v3-mod-foot">
+                <span>{(settings.autoRecycleRarities || ['C', 'U', 'R']).join(' / ')}</span>
+                <span className="v3-mod-chevron">{t('panelCollapsibleModuleOptions')} <ChevronIcon open={expandedModule === 'recycle'} /></span>
+              </div>
+            </div>
+
+            {expandedModule === 'sell' && (
+              <div className="v3-mod-drawer">
+                <div className="v3-mod-drawer__top">
+                  <span className="v3-mod-drawer__title">{t('modSellTitle')}</span>
+                  <button type="button" onClick={() => handleSellNow()} disabled={actingSell || sellCount === 0} className="btn btn--xs btn--ghost">
+                    {actingSell ? t('panelAutopilotWorking') : t('sellNow')}
+                  </button>
+                </div>
+                <p className="module-card__desc">{t('modSellDesc')}</p>
+                <div className="kyara-segmented" role="radiogroup" aria-label={t('panelAutopilotPaceForSellingStock')}>
+                  {getRhythmModes().map(({ key, label }) => (
+                    <button
+                      key={key} type="button" role="radio" aria-checked={activeSellMode === key}
+                      className={`kyara-segmented__pill ${activeSellMode === key ? 'is-active' : ''}`}
+                      onClick={() => onUpdateSettings({ autoSellMode: key })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mono-stat rhythm-hint">{rhythmExplanations[activeSellMode]}</div>
+                <div className="strategy-selector-row">
+                  <label htmlFor="sel-pricing-strat" className="strategy-selector-label">{t('panelAutopilotStandardStrategy')}</label>
+                  <select
+                    id="sel-pricing-strat" value={settings.autoSellStrategy || 'recent20_median'}
+                    onChange={(e) => onUpdateSettings({ autoSellStrategy: e.target.value as PricingStrategy })}
+                    className="select select--xs"
+                  >
+                    <option value="recent20_median">{t('panelAutopilotMedianOf20OffersCrashProtection')}</option>
+                    <option value="recent20_avg">{t('panelAutopilotAverageOf20OffersReactive')}</option>
+                    <option value="quick">{t('panelAutopilotFastSaleUndercutBy1')}</option>
+                    <option value="balanced">{t('panelAutopilot7DayMedianHistorical')}</option>
+                  </select>
+                </div>
+                <div className="rarity-checks">
+                  <span className="rarity-checks__label">{t('panelAutopilotRaritiesToSell')}</span>
+                  {(RARITIES as Rarity[]).map((r) => {
+                    const list = settings.autoSellRarities || ['C', 'U', 'R', 'E'];
+                    const checked = r === 'L' ? Boolean(settings.autoSellIncludeL) : r === 'M' ? Boolean(settings.autoSellIncludeM) : list.includes(r);
+                    return (
+                      <label key={r} className="chip-check" title={t('panelAutopilotIncludeInAutoSelling', { p1: r })}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked ? [...new Set([...list, r])] : list.filter((x) => x !== r);
+                            onUpdateSettings({
+                              autoSellRarities: next,
+                              ...(r === 'L' ? { autoSellIncludeL: e.target.checked } : {}),
+                              ...(r === 'M' ? { autoSellIncludeM: e.target.checked } : {})
+                            });
+                          }}
+                        />
+                        <span>{r}</span>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             )}
-          </div>
+
+            {expandedModule === 'recycle' && (
+              <div className="v3-mod-drawer">
+                <div className="v3-mod-drawer__top">
+                  <span className="v3-mod-drawer__title">{t('modRecycleTitle')}</span>
+                  <button type="button" onClick={handleRecycleNow} disabled={actingRecycle || recCount === 0} className="btn btn--xs btn--ghost">
+                    {actingRecycle ? t('panelAutopilotWorking') : t('recycleNow')}
+                  </button>
+                </div>
+                <p className="module-card__desc">{t('modRecycleDesc')}</p>
+                <div className="mono-stat">{t('copiesCount', { n: recCount })} · +{formatNumber(recTotal)} ◆</div>
+              </div>
+            )}
+
+            {/* Row 2: Boosters + Market */}
+            <div
+              className={`v3-mod-tile${expandedModule === 'boosters' ? ' is-expanded' : ''}`}
+              onClick={() => toggleModule('boosters')}
+            >
+              <div className="v3-mod-tile__head">
+                <button type="button" className="v3-mod-tile__trigger" aria-expanded={expandedModule === 'boosters'} onClick={(e) => { e.stopPropagation(); toggleModule('boosters'); }}>
+                  <span className="v3-mod-dot" style={{ background: 'var(--acc)' }} aria-hidden="true" />
+                  <span className="v3-mod-name">{t('shellModBoosters')}</span>
+                </button>
+                <input
+                  type="checkbox" role="switch" id="sw-autobooster" aria-label={t('modBoostersTitle')}
+                  className="switch switch--sm" checked={settings.autoBoosterEnabled}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => onUpdateSettings({ autoBoosterEnabled: e.target.checked })}
+                />
+              </div>
+              <div className="v3-mod-metric">{recPack?.name || t('panelAutopilotNoPacks')}</div>
+              <div className="v3-mod-foot">
+                <span>+{freePacks} · {settings.autoOpenUseBonusPacks ? '+Bonus' : 'Auto'}</span>
+                <span className="v3-mod-chevron">{t('panelCollapsibleModuleOptions')} <ChevronIcon open={expandedModule === 'boosters'} /></span>
+              </div>
+            </div>
+
+            <div
+              className={`v3-mod-tile${expandedModule === 'market' ? ' is-expanded' : ''}`}
+              onClick={() => toggleModule('market')}
+            >
+              <div className="v3-mod-tile__head">
+                <button type="button" className="v3-mod-tile__trigger" aria-expanded={expandedModule === 'market'} onClick={(e) => { e.stopPropagation(); toggleModule('market'); }}>
+                  <span className="v3-mod-dot" style={{ background: 'var(--purple)' }} aria-hidden="true" />
+                  <span className="v3-mod-name">{t('shellModMarket')}</span>
+                </button>
+                <input
+                  type="checkbox" role="switch" id="sw-automarket" aria-label={t('modMarketTitle')}
+                  className="switch switch--sm" checked={marketEnabled}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => onUpdateSettings(
+                    e.target.checked
+                      ? { autoMarketEnabled: true, autoBuyFlipEnabled: true }
+                      : {
+                          autoMarketEnabled: false,
+                          autoBuyFlipEnabled: false,
+                          autoBuyMissingEnabled: false,
+                          wishlistAutoBuyEnabled: false,
+                          renaissanceFocusEnabled: false
+                        }
+                  )}
+                />
+              </div>
+              <div className="v3-mod-metric">{radarDeals} · {mw?.active ? 'Radar' : t('panelAutopilotStandby')}</div>
+              <div className="v3-mod-foot">
+                <span>{marketModes[0] || t('panelAutopilotStandby')}</span>
+                <span className="v3-mod-chevron">{t('panelCollapsibleModuleOptions')} <ChevronIcon open={expandedModule === 'market'} /></span>
+              </div>
+            </div>
+
+            {expandedModule === 'boosters' && (
+              <div className="v3-mod-drawer">
+                <div className="v3-mod-drawer__top">
+                  <span className="v3-mod-drawer__title">{t('modBoostersTitle')}</span>
+                  <button type="button" onClick={handleOpenLive} disabled={actingOpen || !canOpen} className="btn btn--xs btn--primary">
+                    {actingOpen ? t('panelAutopilotOpening') : (canOpen ? t('openLive') : t('noFreeReady'))}
+                  </button>
+                </div>
+                <p className="module-card__desc">{t('modBoostersDesc')}</p>
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-autoopen-bonus" className="module-card__sublabel">{t('panelAutopilotUseBonusPacksAndReservedTickets')}</label>
+                  <input type="checkbox" role="switch" id="sw-autoopen-bonus" className="switch switch--sm" checked={Boolean(settings.autoOpenUseBonusPacks)} onChange={(e) => onUpdateSettings({ autoOpenUseBonusPacks: e.target.checked })} />
+                </div>
+                <p className="form-hint" style={{ margin: 0, fontSize: '11px' }}>{t('panelAutopilotWhenDisabledKeepsBonusPacksAndTickets')}</p>
+              </div>
+            )}
+
+            {expandedModule === 'market' && (
+              <div className="v3-mod-drawer">
+                <div className="v3-mod-drawer__top">
+                  <span className="v3-mod-drawer__title">{t('modMarketTitle')}</span>
+                  <button type="button" onClick={handleRunMarketWatch} disabled={actingWatch} className="btn btn--xs btn--ghost">
+                    {actingWatch ? t('panelBuyOrdersScanning') : t('panelAutopilotObserveAndBuy')}
+                  </button>
+                </div>
+                <p className="module-card__desc">{t('modMarketDesc')}</p>
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-autobuy-flip" className="module-card__sublabel">{t('panelAutopilotProfitableFlipsBuyBelowMedianAndResell')}</label>
+                  <input
+                    type="checkbox" role="switch" id="sw-autobuy-flip" className="switch switch--sm"
+                    checked={Boolean(settings.autoMarketEnabled ?? settings.autoBuyFlipEnabled)}
+                    onChange={(e) => onUpdateSettings({ autoMarketEnabled: e.target.checked, autoBuyFlipEnabled: e.target.checked })}
+                  />
+                </div>
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-autobuy-missing" className="module-card__sublabel">{t('panelAutopilotBuyMissingCards')}</label>
+                  <input type="checkbox" role="switch" id="sw-autobuy-missing" className="switch switch--sm" checked={Boolean(settings.autoBuyMissingEnabled)} onChange={(e) => onUpdateSettings({ autoBuyMissingEnabled: e.target.checked })} />
+                </div>
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-autobuy-wishlist" className="module-card__sublabel">{t('panelAutopilotBuyCardsFromMyWishlist')}</label>
+                  <input type="checkbox" role="switch" id="sw-autobuy-wishlist" className="switch switch--sm" checked={Boolean(settings.wishlistAutoBuyEnabled)} onChange={(e) => onUpdateSettings({ wishlistAutoBuyEnabled: e.target.checked })} />
+                </div>
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-autopilot-renaissance" className="module-card__sublabel">
+                    {t('panelAutopilotRebirthFocusTargetedAutoBuy')} <span className="mono-stat">({(settings.renaissanceTargetRarities || ['C', 'U', 'R']).join(', ')})</span>
+                  </label>
+                  <input
+                    type="checkbox" role="switch" id="sw-autopilot-renaissance" className="switch switch--sm"
+                    checked={Boolean(settings.renaissanceFocusEnabled)}
+                    onChange={(e) => onUpdateSettings({ renaissanceFocusEnabled: e.target.checked })}
+                  />
+                </div>
+                <div className="mono-stat">{t('panelAutopilotDealAndTradeCounts', { deals: dealsCount, trades: tradesCount })}</div>
+              </div>
+            )}
+
+            {/* Row 3: Games + Missions & Anti-AFK */}
+            <div
+              className={`v3-mod-tile${expandedModule === 'games' ? ' is-expanded' : ''}`}
+              onClick={() => toggleModule('games')}
+            >
+              <div className="v3-mod-tile__head">
+                <button type="button" className="v3-mod-tile__trigger" aria-expanded={expandedModule === 'games'} onClick={(e) => { e.stopPropagation(); toggleModule('games'); }}>
+                  <span className="v3-mod-dot" style={{ background: 'var(--cyan)' }} aria-hidden="true" />
+                  <span className="v3-mod-name">{t('shellModGames')}</span>
+                </button>
+                <input
+                  type="checkbox" role="switch" id="sw-autogames" aria-label={t('panelGamesModuleGameRoomAndRewards')}
+                  className="switch switch--sm" checked={Boolean(settings.autoGamesEnabled)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => onUpdateSettings({ autoGamesEnabled: e.target.checked })}
+                />
+              </div>
+              <div className="v3-mod-metric">{t('shellArcadeToday', { today: arcadeToday, cap: arcadeCap, balance: arcadeBalance })}</div>
+              <div className="v3-mod-foot">
+                <span>{arcade?.bestLotLabel || `${arcadeWeek}/${arcadeWeekCap}`}</span>
+                <span className="v3-mod-chevron">{t('panelCollapsibleModuleOptions')} <ChevronIcon open={expandedModule === 'games'} /></span>
+              </div>
+            </div>
+
+            <div
+              className={`v3-mod-tile${expandedModule === 'missions' ? ' is-expanded' : ''}`}
+              onClick={() => toggleModule('missions')}
+            >
+              <div className="v3-mod-tile__head">
+                <button type="button" className="v3-mod-tile__trigger" aria-expanded={expandedModule === 'missions'} onClick={(e) => { e.stopPropagation(); toggleModule('missions'); }}>
+                  <span className="v3-mod-dot" style={{ background: 'var(--ok)' }} aria-hidden="true" />
+                  <span className="v3-mod-name">{t('shellModMissions')}</span>
+                </button>
+                <input
+                  type="checkbox" role="switch" id="sw-autoclaim" aria-label={t('modMissionsTitle')}
+                  className="switch switch--sm" checked={settings.autoClaimMissionsEnabled}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => onUpdateSettings({ autoClaimMissionsEnabled: e.target.checked })}
+                />
+              </div>
+              <div className="v3-mod-metric">{settings.antiAfkEnabled ? 'Anti-AFK ON' : t('modAntiAfkTitle')}</div>
+              <div className="v3-mod-foot">
+                <span>{pinnedCount > 0 ? t('panelAutopilotProtectedCards', { p1: pinnedCount }) : t('panelCollapsibleModuleOptions')}</span>
+                <span className="v3-mod-chevron">{t('panelCollapsibleModuleOptions')} <ChevronIcon open={expandedModule === 'missions'} /></span>
+              </div>
+            </div>
+
+            {expandedModule === 'games' && (
+              <div className="v3-mod-drawer">
+                <div className="v3-mod-drawer__top">
+                  <span className="v3-mod-drawer__title">{t('panelGamesModuleGameRoomAndRewards')}</span>
+                  <button
+                    type="button" onClick={handleFarmGames}
+                    disabled={farmingGames || arcade?.blocked === 'guest'}
+                    className="btn btn--xs btn--primary"
+                  >
+                    {farmingGames ? t('panelGamesModulePlaying') : t('panelGamesModulePlayInTheGameRoom')}
+                  </button>
+                </div>
+                {arcade?.blocked === 'guest' && (
+                  <p className="form-hint" style={{ color: 'var(--warn)', margin: 0, fontSize: '11px' }}>
+                    {t('panelGamesModuleLinkDiscordOnKyaraGamesToUnlock')}
+                  </p>
+                )}
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-autogames-daily" className="module-card__sublabel">{t('panelGamesModulePlayDailyHandAutomatically10Day')}</label>
+                  <input type="checkbox" role="switch" id="sw-autogames-daily" className="switch switch--sm" checked={settings.autoGamesDailyEnabled !== false} onChange={(e) => onUpdateSettings({ autoGamesDailyEnabled: e.target.checked })} />
+                </div>
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-autogames-solver" className="module-card__sublabel">{t('panelGamesModuleLiveVisualSolverOnJouer')}</label>
+                  <input type="checkbox" role="switch" id="sw-autogames-solver" className="switch switch--sm" checked={settings.autoGamesSolverOverlay !== false} onChange={(e) => onUpdateSettings({ autoGamesSolverOverlay: e.target.checked })} />
+                </div>
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-autogames-dedicated" className="module-card__sublabel">{t('panelGamesModuleDedicatedBackgroundTabKeepsKyaraResponsive')}</label>
+                  <input type="checkbox" role="switch" id="sw-autogames-dedicated" className="switch switch--sm" checked={dedicatedGamesTab} onChange={(e) => onUpdateSettings({ autoGamesDedicatedTab: e.target.checked })} />
+                </div>
+                <div className="strategy-selector-row">
+                  <label htmlFor="sel-games-target" className="strategy-selector-label">{t('panelGamesModuleMinigameToPlay')}</label>
+                  <select
+                    id="sel-games-target" value={settings.autoGamesTargetGame || 'all'}
+                    onChange={(e) => onUpdateSettings({ autoGamesTargetGame: e.target.value as KyaraGameId })}
+                    className="select select--xs"
+                  >
+                    {getGameOptions().map((opt) => (
+                      <option key={opt.id} value={opt.id}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span className="mono-stat">{t('panelGamesModuleWeek')} {arcadeWeek}/{arcadeWeekCap}</span>
+                  <div style={{ display: 'flex', gap: '5px' }}>
+                    <button type="button" onClick={handleFocusGamesTab} className="btn btn--xs btn--ghost">
+                      {dedicatedGamesTab ? t('panelGamesModuleShowTab') : t('panelGamesModuleOpenJouer')}
+                    </button>
+                    {dedicatedGamesTab && (
+                      <button type="button" onClick={handleCloseGamesTab} className="btn btn--xs btn--ghost">
+                        {t('panelGamesModuleClose')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {expandedModule === 'missions' && (
+              <div className="v3-mod-drawer">
+                <div className="v3-mod-drawer__top">
+                  <span className="v3-mod-drawer__title">{t('shellModMissions')}</span>
+                </div>
+                <div className="switch-row switch-row--compact">
+                  <label htmlFor="sw-antiafk" className="module-card__sublabel">{t('modAntiAfkTitle')}</label>
+                  <input type="checkbox" role="switch" id="sw-antiafk" className="switch switch--sm" checked={settings.antiAfkEnabled} onChange={(e) => onUpdateSettings({ antiAfkEnabled: e.target.checked })} />
+                </div>
+                {showAdvent && (
+                  <div className="switch-row switch-row--compact">
+                    <label htmlFor="sw-autoadvent" className="module-card__sublabel">{t('panelAutopilotAdventCalendarChristmas')}</label>
+                    <input
+                      type="checkbox" role="switch" id="sw-autoadvent" className="switch switch--sm"
+                      checked={settings.autoClaimAdventEnabled !== false}
+                      onChange={(e) => onUpdateSettings({ autoClaimAdventEnabled: e.target.checked })}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
         </div>
 
         <div className="cockpit-col cockpit-col--aside">
+          <BestPullsShowcase pulls={bestPulls} onClear={onClearBestPulls} />
           <RoiDashboardCard stats={stats} onResetRoi={onResetRoi} />
-
-          <BestPullsShowcase pulls={bestPulls} onClear={onClearBestPulls} detailsRef={drawer ? fullShowcaseRef : undefined} />
           <AutopilotJournal journal={journal} buyHistory={buyHistory} onClear={onClearJournal} onClearBuys={onClearBuyHistory} />
         </div>
       </div>

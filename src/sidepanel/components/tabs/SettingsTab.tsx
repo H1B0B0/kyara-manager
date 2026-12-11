@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { WishlistItem } from '../../../types/kyara';
 import type { KyaraSettings, Language, PricingStrategy, SellMode } from '../../../types/settings';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../../types/settings';
@@ -23,6 +23,8 @@ export interface KyaraConfigBackup {
   wishlist?: WishlistItem[];
   pinnedCards?: number[];
 }
+
+type SettingsFilter = 'all' | 'general' | 'sell' | 'market' | 'system';
 
 export function buildSettingsBackup(
   settings: KyaraSettings,
@@ -75,24 +77,29 @@ const BoltIcon: React.FC = () => (
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSettings, onToast, onOpenReleaseNotes }) => {
   const [form, setForm] = useState<KyaraSettings>(settings);
+  const [sectionFilter, setSectionFilter] = useState<SettingsFilter>('all');
+  const [dirtyCount, setDirtyCount] = useState(0);
   const edits = useRef<Partial<KyaraSettings>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
     edits.current = {};
+    setDirtyCount(0);
     setForm(settings);
   }, [settings]);
 
   const handleChange = <K extends keyof KyaraSettings>(key: K, value: KyaraSettings[K]) => {
     edits.current[key] = value;
+    setDirtyCount(Object.keys(edits.current).length);
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     try {
       await onUpdateSettings(edits.current);
       edits.current = {};
+      setDirtyCount(0);
       onToast(t('toastSettingsSaved'));
     } catch (err: any) { onToast(err.message); }
   };
@@ -100,6 +107,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
   const handleResetDefaults = async () => {
     setForm(DEFAULT_SETTINGS);
     edits.current = {};
+    setDirtyCount(0);
     try {
       await onUpdateSettings(DEFAULT_SETTINGS);
       onToast(t('toastSettingsReset'));
@@ -136,6 +144,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
       const restored = parseSettingsBackup(parsed);
       setForm(restored.settings);
       edits.current = {};
+      setDirtyCount(0);
       await onUpdateSettings(restored.settings);
       const storagePatch: Record<string, unknown> = {};
       if (restored.wishlist !== undefined) storagePatch.kmWishlist = restored.wishlist;
@@ -149,29 +158,62 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
     }
   };
 
+  const isVisible = useMemo(
+    () => (group: Exclude<SettingsFilter, 'all'>) => sectionFilter === 'all' || sectionFilter === group,
+    [sectionFilter]
+  );
+
+  const filterOptions: Array<{ key: SettingsFilter; label: string }> = [
+    { key: 'all', label: t('shellFilterAll') },
+    { key: 'general', label: t('shellFilterGeneral') },
+    { key: 'sell', label: t('shellFilterSell') },
+    { key: 'market', label: t('shellFilterMarket') },
+    { key: 'system', label: t('shellFilterSystem') }
+  ];
+
   return (
     <section className="tab-panel is-active">
+      <div className="v3-settings-head">
+        <h2 className="v3-settings-title">{t('shellSettingsTitle')}</h2>
+      </div>
+
+      {/* Zero horizontal scroll section filter pills */}
+      <div className="capsule-pills" style={{ marginBottom: '10px' }} role="group" aria-label={t('shellSettingsTitle')}>
+        {filterOptions.map((opt) => (
+          <button
+            key={opt.key}
+            type="button"
+            className={`capsule-pill ${sectionFilter === opt.key ? 'is-active' : ''}`}
+            onClick={() => setSectionFilter(opt.key)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
       <form onSubmit={handleSave} className="settings-form">
-        {!getHostedLanguage() && <div className="card card--compact">
-          <div className="form-group">
-            <label htmlFor="km-set-language" className="form-label">{t('optLangTitle')}</label>
-            <p className="form-hint">{t('optLangDesc')}</p>
-            <select
-              id="km-set-language"
-              value={form.language}
-              onChange={(e) => handleChange('language', e.target.value as Language)}
-              className="select"
-            >
-              <option value="auto">{t('shellAutoLanguage')}</option>
-              <option value="fr">FR — Français</option>
-              <option value="en">EN — English</option>
-              <option value="es">ES — Español</option>
-            </select>
+        {!getHostedLanguage() && (
+          <div className="card card--compact" hidden={!isVisible('general')}>
+            <div className="form-group">
+              <label htmlFor="km-set-language" className="form-label">{t('optLangTitle')}</label>
+              <p className="form-hint">{t('optLangDesc')}</p>
+              <select
+                id="km-set-language"
+                value={form.language}
+                onChange={(e) => handleChange('language', e.target.value as Language)}
+                className="select"
+              >
+                <option value="auto">{t('shellAutoLanguage')}</option>
+                <option value="fr">FR — Français</option>
+                <option value="en">EN — English</option>
+                <option value="es">ES — Español</option>
+              </select>
+            </div>
           </div>
-        </div>}
+        )}
 
         {/* Pricing Strategy */}
-        <div className="card card--compact">
+        <div className="card card--compact" hidden={!isVisible('sell')}>
           <h3 className="card__title">{t('shellPricingTitle')}</h3>
 
           <div className="form-group" style={{ marginTop: '8px' }}>
@@ -190,9 +232,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
             </select>
           </div>
 
-          <label className="check-row" style={{ marginTop: '8px' }}>
+          <label className="check-row check-row--switch" style={{ marginTop: '8px' }}>
             <input
               type="checkbox"
+              role="switch"
+              className="switch switch--sm"
               checked={form.autoSellCrashProtection}
               onChange={(e) => handleChange('autoSellCrashProtection', e.target.checked)}
             />
@@ -253,13 +297,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
         </div>
 
         {/* Sell pace */}
-        <div className="card card--compact">
+        <div className="card card--compact" hidden={!isVisible('sell')}>
           <h3 className="card__title" style={{ display: 'flex', alignItems: 'center' }}>
             <BoltIcon /> {t('shellSellPace')}
           </h3>
-          <p className="form-hint">
-            {t('shellSellPaceHint')}
-          </p>
+          <p className="form-hint">{t('shellSellPaceHint')}</p>
           <div className="form-group" style={{ marginTop: '8px' }}>
             <label className="form-label">{t('shellSellPaceMode')}</label>
             <select
@@ -314,9 +356,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               <p className="form-hint">{t('shellPatientRotationHint')}</p>
             </div>
           )}
-          <label className="check-row" style={{ marginTop: '8px' }}>
+          <label className="check-row check-row--switch" style={{ marginTop: '8px' }}>
             <input
               type="checkbox"
+              role="switch"
+              className="switch switch--sm"
               checked={form.autoSellRecycleExpired !== false}
               onChange={(e) => handleChange('autoSellRecycleExpired', e.target.checked)}
             />
@@ -325,18 +369,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
         </div>
 
         {/* Turbo Liquidity */}
-        <div className="card card--compact">
+        <div className="card card--compact" hidden={!isVisible('sell')}>
           <h3 className="card__title" style={{ display: 'flex', alignItems: 'center' }}>
             <span className="kanji-box kanji-box--sm kanji-box--acc" style={{ marginRight: '6px' }} aria-hidden="true">速</span>
             {t('shellTurboTitle')}
           </h3>
-          <p className="form-hint">
-            {t('shellTurboHint')}
-          </p>
+          <p className="form-hint">{t('shellTurboHint')}</p>
 
-          <label className="check-row" style={{ marginTop: '8px' }}>
+          <label className="check-row check-row--switch" style={{ marginTop: '8px' }}>
             <input
               type="checkbox"
+              role="switch"
+              className="switch switch--sm"
               checked={form.autoSellTurboLiquidity}
               onChange={(e) => handleChange('autoSellTurboLiquidity', e.target.checked)}
             />
@@ -356,10 +400,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           </div>
         </div>
 
-        <AutoRecycleSettingsSection form={form} onChange={handleChange} />
+        <div hidden={!isVisible('market')}>
+          <AutoRecycleSettingsSection form={form} onChange={handleChange} />
+        </div>
 
-        {/* Wishlist Auto-Buy */}
-        <div className="card card--compact">
+        {/* Wishlist Auto-Buy & Market */}
+        <div className="card card--compact" hidden={!isVisible('market')}>
           <h3 className="card__title">{t('shellMarketSettings')}</h3>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
@@ -405,18 +451,22 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               </div>
             </div>
 
-            <label className="check-row" style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}>
+            <label className="check-row check-row--switch">
               <input
                 type="checkbox"
+                role="switch"
+                className="switch switch--sm"
                 checked={form.wishlistAutoBuyEnabled}
                 onChange={(e) => handleChange('wishlistAutoBuyEnabled', e.target.checked)}
               />
               <span>{t('shellWishlistAutoBuy')}</span>
             </label>
 
-            <label className="check-row" style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}>
+            <label className="check-row check-row--switch">
               <input
                 type="checkbox"
+                role="switch"
+                className="switch switch--sm"
                 checked={form.autoSellVelocityFirst}
                 onChange={(e) => handleChange('autoSellVelocityFirst', e.target.checked)}
               />
@@ -426,15 +476,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
         </div>
 
         {/* Boosters */}
-        <div className="card card--compact">
+        <div className="card card--compact" hidden={!isVisible('market')}>
           <h3 className="card__title">{t('shellBoosterSettings')}</h3>
           <label
-            className="check-row"
+            className="check-row check-row--switch"
             style={{ marginTop: '8px' }}
             title={t('shellBonusPacksHint')}
           >
             <input
               type="checkbox"
+              role="switch"
+              className="switch switch--sm"
               checked={Boolean(form.autoOpenUseBonusPacks)}
               onChange={(e) => handleChange('autoOpenUseBonusPacks', e.target.checked)}
             />
@@ -453,10 +505,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           onImportBackup={handleImportBackup}
           onOpenReleaseNotes={onOpenReleaseNotes}
           releaseNotesLanguage={getLanguage()}
+          sectionHidden={!isVisible('system')}
         />
 
-        {/* Actions */}
-        <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
+        {/* Inline bottom actions */}
+        <div className="settings-actions" style={{ marginTop: '8px' }}>
           <button type="submit" className="btn btn--primary" style={{ flex: 1 }}>
             {t('btnSaveSettings')}
           </button>
@@ -469,6 +522,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           </button>
         </div>
       </form>
+
+      {/* Floating Save/Reset Bar when unsaved edits exist */}
+      {dirtyCount > 0 && (
+        <div className="km-dirty-bar" role="region" aria-label={t('shellUnsavedChanges')}>
+          <span className="km-dirty-bar__info">{t('shellUnsavedChanges')}</span>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button type="button" className="btn btn--ghost btn--xs" onClick={handleResetDefaults}>
+              {t('shellReset')}
+            </button>
+            <button type="button" className="btn btn--primary btn--xs" onClick={() => void handleSave()}>
+              {t('shellSave')}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

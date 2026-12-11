@@ -36,6 +36,26 @@ const marketChanges = {
 const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]> = {
   desktop: [
     {
+      version: '1.3.9',
+      changes: {
+        fr: [
+          'Interface complète traduite en français, anglais et espagnol.',
+          'Les jauges et boutons adoptent les courbes Material 3 Expressive tout en préservant les thèmes Kyara.',
+          'Amélioration de l’historique des versions localisé.'
+        ],
+        en: [
+          'Full interface localized in French, English, and Spanish.',
+          'Progress indicators and buttons adopt Material 3 Expressive motion while preserving Kyara themes.',
+          'Localized release history improvements.'
+        ],
+        es: [
+          'Interfaz completa traducida al francés, inglés y español.',
+          'Los indicadores y botones adoptan el movimiento Material 3 Expressive conservando los temas de Kyara.',
+          'Mejoras en el historial de versiones traducido.'
+        ]
+      }
+    },
+    {
       version: '1.3.8',
       changes: {
         fr: [
@@ -100,6 +120,26 @@ const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]
     }
   ],
   extension: [
+    {
+      version: '2.8.27',
+      changes: {
+        fr: [
+          'Refonte Open-Canvas avec dock flottant en bas, bouton Envies explicite et zéro défilement horizontal.',
+          'Les 6 modules du pilote, la checklist du jour et le ROI sont directement visibles dès l’accueil.',
+          'Réglages réorganisés par sections avec interrupteurs Material 3 et barre d’enregistrement flottante.'
+        ],
+        en: [
+          'Open-Canvas redesign with a floating bottom dock, explicit Wishlist tab, and zero horizontal scrolling.',
+          'All 6 autopilot modules, the daily checklist, and ROI telemetry are visible right from Home.',
+          'Section-filtered settings with Material 3 switches and a floating save bar.'
+        ],
+        es: [
+          'Rediseño Open-Canvas con barra inferior flotante, botón Deseos explícito y cero desplazamiento horizontal.',
+          'Los 6 módulos del piloto, la lista diaria y el ROI son visibles directamente desde el inicio.',
+          'Ajustes filtrados por secciones con interruptores Material 3 y barra flotante para guardar.'
+        ]
+      }
+    },
     {
       version: '2.8.26',
       changes: {
