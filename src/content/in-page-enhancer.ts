@@ -1,6 +1,7 @@
 import { runtimeCache } from './cache';
 import { renderInPageBars, type EnhancerContext } from './in-page-bars';
 import { annotateActiveMiniGame } from './in-page-games';
+import { t } from '../lib/i18n';
 
 const ENHANCED_ATTR = 'data-km-enhanced';
 const WIKI_LINK_RE = /\/wiki\/(\d+)(?:[?#].*)?$/;
@@ -22,21 +23,25 @@ function createBadge(charId: number, ctx: EnhancerContext): { badge: HTMLElement
   const badge = document.createElement('span');
   if (isWish) {
     badge.className = 'km-inpage-badge km-inpage-badge--wish';
-    badge.textContent = `★ Envie${priceLabel}`;
+    badge.textContent = `${t('shellInPageWish')}${priceLabel}`;
   } else if (!isOwned) {
     badge.className = 'km-inpage-badge km-inpage-badge--missing';
-    badge.textContent = `Manquante${priceLabel}`;
+    badge.textContent = `${t('shellInPageMissing')}${priceLabel}`;
   } else if (dupe && (dupe.spare ?? 0) > 0) {
     const qty = dupe.verdict === 'RECYCLER' ? (dupe.recyclableSpare ?? dupe.spare) : dupe.spare;
-    const verdict = isPinned ? 'Protégée' : dupe.verdict === 'VENDRE' ? `VENDRE ~${dupe.prices?.recommended || '?'}◆` : `RECYCLER +${dupe.recycleValue || '?'}◆`;
+    const verdict = isPinned
+      ? t('shellInPageProtected')
+      : dupe.verdict === 'VENDRE'
+        ? `${t('shellInPageSell')} ~${dupe.prices?.recommended || '?'}◆`
+        : `${t('shellInPageRecycle')} +${dupe.recycleValue || '?'}◆`;
     badge.className = 'km-inpage-badge km-inpage-badge--dupe';
     badge.textContent = `×${qty} ${verdict}`;
   } else if (isPinned) {
     badge.className = 'km-inpage-badge km-inpage-badge--owned';
-    badge.textContent = `Protégée${priceLabel}`;
+    badge.textContent = `${t('shellInPageProtected')}${priceLabel}`;
   } else {
     badge.className = 'km-inpage-badge km-inpage-badge--owned';
-    badge.textContent = `Possédé${priceLabel}`;
+    badge.textContent = `${t('shellInPageOwnedBadge')}${priceLabel}`;
   }
   return { badge, state };
 }
@@ -167,8 +172,34 @@ export function setupInPageEnhancer(): () => void {
   chrome.storage?.onChanged?.addListener(onStorage);
   window.addEventListener('popstate', scheduleAnnotate);
 
-  const observer = new MutationObserver(() => {
-    scheduleAnnotate();
+  const isOwnKmNode = (node: Node): boolean => {
+    if (node.nodeType !== Node.ELEMENT_NODE) return true;
+    const el = node as Element;
+    if (
+      el.classList?.contains('km-inpage-badge') ||
+      el.classList?.contains('km-inpage-bar') ||
+      el.classList?.contains('km-game-hint') ||
+      el.id === 'km-floating-hud' ||
+      el.id === 'km-update-toast' ||
+      el.id === 'km-cockpit-overlay' ||
+      el.getAttribute('data-km-ignore') === '1'
+    ) {
+      return true;
+    }
+    return Boolean(el.closest?.('.km-inpage-bar, #km-floating-hud, #km-update-toast, #km-cockpit-overlay'));
+  };
+
+  const observer = new MutationObserver((mutations) => {
+    const hasRelevant = mutations.some((m) => {
+      if (m.type !== 'childList') return false;
+      const targetEl = m.target.nodeType === Node.ELEMENT_NODE ? (m.target as Element) : null;
+      if (targetEl?.closest?.('.km-inpage-bar, #km-floating-hud, #km-update-toast, #km-cockpit-overlay')) {
+        return false;
+      }
+      const changed = [...m.addedNodes, ...m.removedNodes];
+      return changed.some((n) => !isOwnKmNode(n));
+    });
+    if (hasRelevant) scheduleAnnotate();
   });
   if (document.body) {
     observer.observe(document.body, { childList: true, subtree: true });

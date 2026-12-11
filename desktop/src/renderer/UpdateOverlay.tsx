@@ -12,6 +12,7 @@ import {
   X
 } from 'lucide-react';
 import type { UpdaterStatus } from '../shared/types';
+import { useDialogA11y } from './useUiPolish';
 
 function formatTransferAmount(bytes: number | undefined, locale: string, speed = false): string {
   const count = bytes && Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
@@ -148,6 +149,9 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
     updater;
   const isInstalling = status === 'installing';
   const isBusyProgress = status === 'available' || status === 'downloading' || status === 'verifying';
+  const dialogRef = useDialogA11y(() => {
+    if (!isInstalling) onDismiss();
+  });
   const isReady = status === 'downloaded';
   const activeStep = getActiveStep(status);
   const barPct =
@@ -190,7 +194,7 @@ export const UpdateOverlay: React.FC<UpdateOverlayProps> = ({
       aria-label={t('update.dialog')}
       onClick={() => { if (!isInstalling) onDismiss(); }}
     >
-      <div className={`update-card is-${status}`} onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} className={`update-card is-${status}`} onClick={(e) => e.stopPropagation()}>
         {!isInstalling && (
           <button className="update-close" onClick={onDismiss} title={t('update.minimize')}>
             <X size={15} />

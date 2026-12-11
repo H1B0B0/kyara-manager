@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import type { WebContents } from 'electron';
 import type { AccountStore, StorageArea } from './accounts';
+import type { SupportedLanguage } from '../../../src/lib/i18n/language';
+import { mainText } from './main-i18n';
 
 const GAMES_COOLDOWN_MS = 3 * 60 * 1000;
 
@@ -93,21 +95,26 @@ export class ChromeBridge {
     else entry.resolve(response);
   }
 
+  private lang(): SupportedLanguage {
+    return this.store.getConfig().uiLanguage || 'fr';
+  }
+
   sendToAccountRole(accountId: string, role: 'kyara' | 'games', message: any, timeoutMs = 120_000): Promise<any> {
     const wc = this.hooks.getTargetWebContents(accountId, role);
     if (!wc || wc.isDestroyed()) {
-      return Promise.reject(new Error(`Vue ${role} indisponible pour ce compte.`));
+      return Promise.reject(new Error(mainText(this.lang(), 'bridge.roleUnavailable', { role })));
     }
     return this.sendToWebContents(accountId, wc, message, timeoutMs);
   }
 
   private sendToWebContents(accountId: string, wc: WebContents, message: any, timeoutMs = 120_000): Promise<any> {
-    if (wc.isDestroyed()) return Promise.reject(new Error('WebContents détruit.'));
+    const lang = this.lang();
+    if (wc.isDestroyed()) return Promise.reject(new Error(mainText(lang, 'bridge.wcDestroyed')));
     const reqId = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(reqId);
-        reject(new Error('Délai dépassé sur la commande Kyara.'));
+        reject(new Error(mainText(lang, 'bridge.timeout')));
       }, timeoutMs);
       this.pending.set(reqId, { resolve, reject, timer });
       wc.send('km:chrome:deliver-message', { reqId, accountId, message });
@@ -227,7 +234,7 @@ export class ChromeBridge {
     this.schedulerTimer = null;
     for (const p of this.pending.values()) {
       clearTimeout(p.timer);
-      p.reject(new Error('Application fermée.'));
+      p.reject(new Error(mainText(this.lang(), 'bridge.closed')));
     }
     this.pending.clear();
   }

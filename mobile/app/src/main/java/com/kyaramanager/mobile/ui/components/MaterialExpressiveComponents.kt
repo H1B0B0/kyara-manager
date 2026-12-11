@@ -667,6 +667,7 @@ fun AccountAvatar(
     modifier: Modifier = Modifier
 ) {
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "K"
+    var loadFailed by remember(avatarUrl) { mutableStateOf(false) }
     Box(
         modifier = modifier
             .size(size)
@@ -674,11 +675,12 @@ fun AccountAvatar(
             .background(containerColor),
         contentAlignment = Alignment.Center
     ) {
-        if (!avatarUrl.isNullOrBlank()) {
+        if (!avatarUrl.isNullOrBlank() && !loadFailed) {
             AsyncImage(
                 model = avatarUrl,
                 contentDescription = name,
                 contentScale = ContentScale.Crop,
+                onError = { loadFailed = true },
                 modifier = Modifier.fillMaxSize()
             )
         } else {

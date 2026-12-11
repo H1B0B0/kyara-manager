@@ -103,6 +103,7 @@ export interface DesktopConfig {
   launchAtLogin?: boolean;
   uiLanguage?: 'fr' | 'en' | 'es';
   selectedAccountId: string | null;
+  windowBounds?: { x?: number; y?: number; width: number; height: number };
   discord?: DiscordConfig;
   autoTrade?: AutoTradeConfig;
 }

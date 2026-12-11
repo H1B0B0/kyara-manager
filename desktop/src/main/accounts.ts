@@ -69,9 +69,11 @@ function safeReadJson<T>(filePath: string, fallback: T): T {
   }
 }
 
+let atomicWriteSeq = 0;
+
 function atomicWriteJson(filePath: string, data: unknown, compact = false): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.tmp`;
+  const tmp = `${filePath}.${process.pid}.${++atomicWriteSeq}.tmp`;
   fs.writeFileSync(tmp, compact ? JSON.stringify(data) : JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmp, filePath);
 }
@@ -90,6 +92,7 @@ export class AccountStore {
   private listeners = new Set<StorageChangeListener>();
   private pendingLocalTimers = new Map<string, NodeJS.Timeout>();
   private localWriteChains = new Map<string, Promise<void>>();
+  private tmpSeq = 0;
 
   constructor(baseDir: string, opts: AccountStoreOptions = {}) {
     this.accountsFile = path.join(baseDir, 'accounts.json');
@@ -263,7 +266,7 @@ export class AccountStore {
         .catch(() => undefined)
         .then(async () => {
           await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-          const tmp = `${filePath}.${process.pid}.tmp`;
+          const tmp = `${filePath}.${process.pid}.${++this.tmpSeq}.tmp`;
           await fs.promises.writeFile(tmp, payload, 'utf8');
           await fs.promises.rename(tmp, filePath);
         })

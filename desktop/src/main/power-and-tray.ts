@@ -47,7 +47,11 @@ export class PowerAndTrayManager {
 
   setLaunchAtLogin(enabled: boolean): void {
     try {
-      app.setLoginItemSettings({ openAtLogin: Boolean(enabled), openAsHidden: true });
+      app.setLoginItemSettings({
+        openAtLogin: Boolean(enabled),
+        openAsHidden: true,
+        ...(process.platform === 'win32' ? { args: ['--hidden'] } : {})
+      });
     } catch {}
   }
 
@@ -96,6 +100,9 @@ export class PowerAndTrayManager {
     this.tray = new Tray(icon);
     this.tray.setToolTip('Kyara Manager Desktop');
     this.tray.setContextMenu(this.buildMenu([], false));
+    if (process.platform === 'win32') {
+      this.tray.on('click', () => this.showMainWindow());
+    }
     this.tray.on('double-click', () => this.showMainWindow());
   }
 

@@ -9,6 +9,7 @@ import android.webkit.CookieManager
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.core.AccountSnapshot
 import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.core.AppLanguage
 import com.kyaramanager.mobile.core.AutoTradeStore
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.DiscordDropNotifier
@@ -18,6 +19,7 @@ import com.kyaramanager.mobile.core.MobilePrefs
 import com.kyaramanager.mobile.core.MobileTransferCodec
 import com.kyaramanager.mobile.core.MobileTransferImportResult
 import com.kyaramanager.mobile.core.MobileUpdateCoordinator
+import com.kyaramanager.mobile.service.AutoTraderStrings
 import com.kyaramanager.mobile.service.KyaraForegroundService
 import com.kyaramanager.mobile.service.KyaraKeepAliveScheduler
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
@@ -58,7 +60,11 @@ class KyaraRuntime(private val appContext: Context) {
     val autoTradeStore = AutoTradeStore(store.rootDir)
     val bridge = ChromeBridge(store)
     val nativeEngine = NativeKyaraEngine(store, bridge.sharedHub)
-    val autoTrader = NativeAutoTrader(store, autoTradeStore)
+    val autoTrader = NativeAutoTrader(
+        store = store,
+        autoTradeStore = autoTradeStore,
+        stringsProvider = { AutoTraderStrings.fromContext(AppLanguage.localizedContext(appContext)) }
+    )
     @Volatile private var lastAutoTradeTickAtMs = 0L
     private val transferAssembler = MobileTransferCodec.ChunkAssembler()
 
@@ -76,7 +82,18 @@ class KyaraRuntime(private val appContext: Context) {
         onMetaUpdated = { refreshState() }
     )
 
-    private val _uiState = MutableStateFlow(MobileUiState())
+    private val _uiState = MutableStateFlow(
+        store.getPrefs().let { initialPrefs ->
+            MobileUiState(
+                selectedAccountId = initialPrefs.selectedAccountId,
+                prefs = initialPrefs,
+                discordConfig = store.getDiscordConfig(),
+                autoTradeConfig = autoTradeStore.getConfig(),
+                dismissedUpdateVersion = initialPrefs.dismissedUpdateVersion.ifBlank { null },
+                isHydrated = false
+            )
+        }
+    )
     val uiState: StateFlow<MobileUiState> = _uiState.asStateFlow()
     private val updater = MobileUpdateCoordinator(appContext, store, scope, mainHandler, _uiState)
 
@@ -88,6 +105,9 @@ class KyaraRuntime(private val appContext: Context) {
             }
             if (area == "local" && changes.containsKey("settings")) {
                 pendingSettingsBump.set(true)
+            }
+            if (area == "local" && (changes.containsKey("settings") || changes.containsKey("kmDashboard") || changes.containsKey("kmOwnedIds") || changes.containsKey("kmOwnedCounts") || changes.containsKey("kmCatalogCache"))) {
+                autoTrader.invalidateCache()
             }
             if (area == "local" && (changes.containsKey("settings") || changes.containsKey("kmDashboard"))) {
                 requestBackgroundServiceSync()
@@ -350,6 +370,7 @@ class KyaraRuntime(private val appContext: Context) {
     }
 
     fun downloadAndInstallUpdate() = updater.downloadAndInstall()
+    fun cancelUpdateDownload() = updater.cancelDownload()
 
     fun saveDiscordConfig(cfg: DiscordConfig) {
         store.updateDiscordConfig(cfg)
@@ -375,9 +396,9 @@ class KyaraRuntime(private val appContext: Context) {
     fun importTransferCode(rawCode: String): MobileTransferImportResult {
         return when (val step = transferAssembler.accept(rawCode)) {
             is MobileTransferCodec.ChunkAssembler.Result.Incomplete -> {
-                _uiState.value = _uiState.value.copy(
-                    statusBanner = "QR ${step.collected}/${step.total} scanné — scanne le QR suivant sur ton PC."
-                )
+                val msg = AppLanguage.localizedContext(appContext)
+                    .getString(R.string.shell_transfer_qr_chunk, step.collected, step.total)
+                _uiState.value = _uiState.value.copy(statusBanner = msg)
                 MobileTransferImportResult(
                     ok = true,
                     needsMoreChunks = true,
@@ -391,9 +412,19 @@ class KyaraRuntime(private val appContext: Context) {
             }
             is MobileTransferCodec.ChunkAssembler.Result.Complete -> {
                 val res = store.importMobileTransferBundle(step.bundle)
-                val multiHint = if (res.accountsImported >= 2) " (Multi-comptes : batterie + sollicitée)" else ""
-                val banner = "Transfert réussi : ${res.accountsImported} compte(s), ${res.pinnedCount} favoris, ${res.wishlistCount} envies !$multiHint"
+                val strings = AppLanguage.localizedContext(appContext)
+                val multiHint = if (res.accountsImported >= 2) {
+                    strings.getString(R.string.shell_transfer_multi_battery)
+                } else ""
+                val banner = strings.getString(
+                    R.string.shell_transfer_success_multi,
+                    res.accountsImported,
+                    res.pinnedCount,
+                    res.wishlistCount,
+                    multiHint
+                )
                 _uiState.value = _uiState.value.copy(statusBanner = banner)
+                autoTrader.invalidateCache()
                 requestBackgroundServiceSync()
                 refreshState()
                 res
@@ -403,6 +434,7 @@ class KyaraRuntime(private val appContext: Context) {
 
     fun updateAutoTradeConfig(transform: (MobileAutoTradeConfig) -> MobileAutoTradeConfig) {
         autoTradeStore.updateConfig(transform)
+        autoTrader.invalidateCache()
         refreshState()
     }
 
@@ -505,7 +537,8 @@ class KyaraRuntime(private val appContext: Context) {
                 ignoringBatteryOptimizations = ignoringBatteryOptimizations,
                 hasNotificationPermission = hasNotificationPermission,
                 multiProfileSupported = multiProf,
-                settingsRevision = current.settingsRevision + revisionIncrement
+                settingsRevision = current.settingsRevision + revisionIncrement,
+                isHydrated = true
             )
         }
     }

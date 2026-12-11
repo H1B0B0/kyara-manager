@@ -74,6 +74,7 @@ export const App: React.FC = () => {
   const [showDiscordModal, setShowDiscordModal] = useState(false);
   const [showMobileTransferModal, setShowMobileTransferModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [settingsDrawerAccountId, setSettingsDrawerAccountId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<SilentTab>('accounts');
@@ -266,7 +267,9 @@ export const App: React.FC = () => {
     Boolean(deletingAcc) ||
     showPrefsModal ||
     showDiscordModal ||
+    showMobileTransferModal ||
     showGuideModal ||
+    releaseNotesOpen ||
     showCommandPalette ||
     Boolean(inspectedCard) ||
     updateModalOpen ||
@@ -351,6 +354,7 @@ export const App: React.FC = () => {
         onOpenGuide={() => setShowGuideModal(true)}
         onOpenPreferences={() => setShowPrefsModal(true)}
         onClickUpdater={() => setUpdateModalOpen(true)}
+        onReleaseNotesOpenChange={setReleaseNotesOpen}
       />
 
       <div className="workspace">
@@ -464,6 +468,7 @@ export const App: React.FC = () => {
           updater={updater}
           onTogglePreventSleep={(preventSleep) => void window.kyaraDesktop.updateConfig({ preventSleep })}
           onToggleLaunchAtLogin={(launchAtLogin) => void window.kyaraDesktop.updateConfig({ launchAtLogin })}
+          onToggleMinimizeToTray={(minimizeToTray) => void window.kyaraDesktop.updateConfig({ minimizeToTray })}
           onImportExtensionConfig={(accountId, rawJson) => window.kyaraDesktop.importExtensionConfig(accountId, rawJson)}
           onOpenDiscord={() => {
             setShowPrefsModal(false);

@@ -13,10 +13,10 @@
   --fg: #f5f3f0;
   --fg2: #b5b0be;
   --fg3: #dedae6;
-  --mut: #7d7888;
-  --dim: #5e5968;
+  --mut: #938ea0;
+  --dim: #736d7f;
   --acc: #ff5b3d;
-  --acc-solid: #ff4d2e;
+  --acc-solid: #c93218;
   --acc2: #ff7a66;
   --acc-soft: rgba(255, 77, 46, 0.15);
   --cyan: #4dd6ff;
@@ -46,14 +46,6 @@
   --spring-snappy: cubic-bezier(0.22, 1.32, 0.36, 1);
   --scrollbar-thumb: rgba(244, 236, 232, 0.16);
   --scrollbar-track: transparent;
-
-  /* Responsive table column labels (modern-web-guidance: responsive-table) */
-  --label-col-1: "Carte";
-  --label-col-2: "Valeur 1";
-  --label-col-3: "Valeur 2";
-  --label-col-4: "Valeur 3";
-  --label-col-5: "Valeur 4";
-  --label-col-6: "Action";
 
   /* Baseline scrollbar styling (modern-web-guidance: customize-scrollbar-color-and-thickness) */
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);

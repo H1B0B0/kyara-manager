@@ -88,7 +88,14 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
 
   if (!card) return null;
 
-  const isMythic = card.rarity === 'M';
+  const rarityPillClass =
+    card.rarity === 'M'
+      ? 'shiny-pill--mythic'
+      : card.rarity === 'L'
+        ? 'shiny-pill--legendary'
+        : card.rarity === 'E'
+          ? 'shiny-pill--epic'
+          : 'shiny-pill--rare';
   const sceneRarityClass =
     card.rarity === 'M'
       ? 'foil-scene--mythic'
@@ -194,7 +201,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
 
         <div className="foil-caption">
           <div className="foil-caption__badges">
-            <span className={`shiny-pill ${isMythic ? 'shiny-pill--mythic' : 'shiny-pill--legendary'}`}>
+            <span className={`shiny-pill ${rarityPillClass}`}>
               <Sparkles size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
               {rarityLabel}
             </span>

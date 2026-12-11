@@ -65,7 +65,7 @@ describe('Chrome release notes', () => {
       onOpenReleaseNotes: () => {}
     }));
     expect(html).toContain('Notes de mise à jour');
-    expect(html).toContain('Vérifier CWS');
+    expect(html).toContain('Vérifier les mises à jour');
   });
 
   it('renders history with versions no newer than the running extension and leaves the dialog closed', () => {

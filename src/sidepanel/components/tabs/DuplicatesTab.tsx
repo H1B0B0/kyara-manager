@@ -1,10 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import type { DuplicateCard, MarketListing, CollectionStats } from '../../../types/kyara';
-import type { KyaraSettings } from '../../../types/settings';
+import { resolveAdaptiveSellThresholds, type KyaraSettings } from '../../../types/settings';
 import { RarityPill } from '../common/RarityPill';
 import { VerdictBadge } from '../common/VerdictBadge';
 import { PedagogyCard } from '../common/PedagogyCard';
-import { t, formatNumber } from '../../../lib/i18n';
+import { t } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
 
 export interface DuplicatesTabProps {
@@ -25,9 +25,9 @@ const PinIcon: React.FC<{ active?: boolean }> = ({ active }) => (
   </svg>
 );
 
-const getSellTier = (price: number) =>
-  price < 12 ? { label: t('panelDuplicatesFastTier'), cls: 'sell-tier-pill--fast' }
-  : price < 60 ? { label: t('panelDuplicatesStandardTier'), cls: 'sell-tier-pill--normal' }
+const getSellTier = (price: number, cheapBelow: number, premiumAbove: number) =>
+  price < cheapBelow ? { label: t('panelDuplicatesFastTier'), cls: 'sell-tier-pill--fast' }
+  : price < premiumAbove ? { label: t('panelDuplicatesStandardTier'), cls: 'sell-tier-pill--normal' }
   : { label: t('panelDuplicatesPatientTier'), cls: 'sell-tier-pill--patient' };
 
 const getListingAgeMinutes = (listing: MarketListing) => {
@@ -107,6 +107,8 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
     else { onToast(res?.error || t('panelDuplicatesError')); }
   };
 
+  const { cheapBelow, premiumAbove } = resolveAdaptiveSellThresholds(settings);
+
   const filteredDuplicates = useMemo(() => {
     const q = search.trim().toLowerCase();
     return duplicates.filter((d) => {
@@ -116,8 +118,8 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
       if (filter === 'RECYCLER' && d.verdict !== 'RECYCLER') return false;
       if (filter === 'CONSERVER' && d.verdict !== 'CONSERVER') return false;
       if (filter === 'PROTÉGÉ' && !isPinned) return false;
-      if (filter === 'FAST' && recPrice >= 12) return false;
-      if (filter === 'PATIENT' && recPrice < 60) return false;
+      if (filter === 'FAST' && recPrice >= cheapBelow) return false;
+      if (filter === 'PATIENT' && recPrice < premiumAbove) return false;
       if (!q) return true;
       return (
         (d.name || '').toLowerCase().includes(q) ||
@@ -126,7 +128,7 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
         String(d.characterId) === q
       );
     });
-  }, [duplicates, search, filter, pinnedCards]);
+  }, [duplicates, search, filter, pinnedCards, cheapBelow, premiumAbove]);
 
   return (
     <section className="tab-panel is-active">
@@ -170,15 +172,6 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
           placeholder={t('searchPlaceholder')}
           className="input input--search"
         />
-        <select value={filter} onChange={(e) => setFilter(e.target.value)} className="select">
-          <option value="ALL">{t('filterAll')} ({formatNumber(duplicates.length)})</option>
-          <option value="VENDRE">{t('filterSell')}</option>
-          <option value="RECYCLER">{t('filterRecycle')}</option>
-          <option value="CONSERVER">{t('filterHold')}</option>
-          <option value="FAST">{t('panelDuplicatesFast12')}</option>
-          <option value="PATIENT">{t('panelDuplicatesPatient60')}</option>
-          <option value="PROTÉGÉ">{t('filterProtected')}</option>
-        </select>
         <div className="view-toggle">
           <button
             type="button"
@@ -225,7 +218,7 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
             const isPedagogyOpen = openPedagogyId === d.characterId;
             const recPrice = d.prices?.recommended || d.lowestFixed || 10;
             const netGain = d.fees?.netProceeds ?? Math.max(1, Math.round(recPrice * 0.93));
-            const tier = getSellTier(recPrice);
+            const tier = getSellTier(recPrice, cheapBelow, premiumAbove);
             const recQty = d.recyclableSpare ?? d.spare;
             const displayQty = d.verdict === 'RECYCLER' ? recQty : d.spare;
 
@@ -395,7 +388,7 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
                 <div key={listing.id} className="active-listing-item">
                   <div className="active-listing-item__info">
                     {listing.rarity && <RarityPill rarity={listing.rarity} />}
-                    <strong className="active-listing-item__name">{listing.name || `Carte #${listing.characterId}`}</strong>
+                    <strong className="active-listing-item__name">{listing.name || t('shellCardNumber', { id: listing.characterId })}</strong>
                     <span className="active-listing-item__price font-mono">{listing.price} ◆</span>
                     {age !== null && (
                       <span className="listing-age">

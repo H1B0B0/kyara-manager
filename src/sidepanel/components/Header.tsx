@@ -25,6 +25,8 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
         })
       : t('accountStatusDefault');
 
+  const isFullMode = typeof document !== 'undefined' && document.documentElement.classList.contains('km-mode-full');
+
   const openFullscreen = () => {
     const manifest = chrome.runtime?.getManifest?.();
     const defaultPath = manifest?.side_panel?.default_path || 'sidepanel/index.html';
@@ -71,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
               </svg>
               <span className="icon-btn__text">{t('shellCloseCockpit')}</span>
             </button>
-          ) : (
+          ) : !isFullMode ? (
             <button
               type="button"
               onClick={openFullscreen}
@@ -83,7 +85,7 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
                 <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
               </svg>
             </button>
-          )}
+          ) : null}
 
           <button
             type="button"

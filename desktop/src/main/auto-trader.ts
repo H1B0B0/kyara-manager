@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { SupportedLanguage } from '../../../src/lib/i18n/language';
+import { mainText } from './main-i18n';
 import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogCard, TradeHistoryRecord } from '../shared/types';
 import { DEFAULT_AUTO_TRADE_CONFIG, normalizeAutoTradeConfig } from './accounts';
 import {
@@ -24,6 +26,7 @@ export interface AutoTraderDeps {
   getCatalog: () => CatalogCard[];
   sendCommand: (accountId: string, command: Record<string, any>) => Promise<any>;
   setSisterShieldIds?: (accountId: string, ids: number[]) => void;
+  getLanguage?: () => SupportedLanguage;
   onStateChanged: () => void;
 }
 
@@ -68,17 +71,22 @@ export class AutoTraderService {
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private lastRunAt: number | null = null;
-  private lastMessage = 'En attente d’activation';
+  private lastMessage: string;
   private lastMessageInfo: Pick<AutoTradeStatus, 'lastMessageCode' | 'lastMessageCount' | 'lastMessageDetail'> = {
     lastMessageCode: 'idle'
   };
   private completedTotal = 0;
 
   constructor(private readonly deps: AutoTraderDeps) {
+    this.lastMessage = mainText(deps.getLanguage?.() || 'fr', 'autoTrader.waiting');
     this.ledgerFile = path.join(deps.baseDir, 'gift-ledger.json');
     this.historyFile = path.join(deps.baseDir, 'trade-history.json');
     this.loadLedger();
     this.loadHistory();
+  }
+
+  private lang(): SupportedLanguage {
+    return this.deps.getLanguage?.() || 'fr';
   }
 
   private loadLedger(): void {
@@ -220,8 +228,9 @@ export class AutoTraderService {
   }
 
   private async executeSwap(swap: PlannedSwapTrade): Promise<{ ok: boolean; error?: string }> {
+    const lang = this.lang();
     if (!swap.accountAUserId || !swap.accountBUserId) {
-      return { ok: false, error: 'Identifiant joueur Kyara manquant.' };
+      return { ok: false, error: mainText(lang, 'autoTrader.missingUser') };
     }
     const label = `${swap.giveCardName} ⇄ ${swap.receiveCardName}`;
     const created = await this.deps.sendCommand(swap.accountAId, {
@@ -232,7 +241,7 @@ export class AutoTraderService {
       label
     });
     if (!created?.ok || !created?.tradeId) {
-      return { ok: false, error: created?.error || 'Échec création échange 1-pour-1.' };
+      return { ok: false, error: created?.error || mainText(lang, 'autoTrader.swapCreateFailed') };
     }
 
     const accepted = await this.deps.sendCommand(swap.accountBId, {
@@ -242,13 +251,14 @@ export class AutoTraderService {
     });
     if (!accepted?.ok) {
       await this.deps.sendCommand(swap.accountAId, { type: 'km:cmd:trade-cancel', tradeId: created.tradeId }).catch(() => {});
-      return { ok: false, error: accepted?.error || 'Échec acceptation échange 1-pour-1.' };
+      return { ok: false, error: accepted?.error || mainText(lang, 'autoTrader.swapAcceptFailed') };
     }
     return { ok: true };
   }
 
   private async executeGift(gift: PlannedGiftTrade): Promise<{ ok: boolean; error?: string }> {
-    if (!gift.toUserId) return { ok: false, error: 'Destinataire introuvable.' };
+    const lang = this.lang();
+    if (!gift.toUserId) return { ok: false, error: mainText(lang, 'autoTrader.missingRecipient') };
     const label = `${gift.cardName} → ${gift.toAccountName} (${gift.counterChakra} ◆)`;
     const created = await this.deps.sendCommand(gift.fromAccountId, {
       type: 'km:cmd:trade-create',
@@ -258,7 +268,7 @@ export class AutoTraderService {
       label
     });
     if (!created?.ok || !created?.tradeId) {
-      return { ok: false, error: created?.error || 'Échec création don.' };
+      return { ok: false, error: created?.error || mainText(lang, 'autoTrader.giftCreateFailed') };
     }
 
     const accepted = await this.deps.sendCommand(gift.toAccountId, {
@@ -268,7 +278,7 @@ export class AutoTraderService {
     });
     if (!accepted?.ok) {
       await this.deps.sendCommand(gift.fromAccountId, { type: 'km:cmd:trade-cancel', tradeId: created.tradeId }).catch(() => {});
-      return { ok: false, error: accepted?.error || 'Échec acceptation don.' };
+      return { ok: false, error: accepted?.error || mainText(lang, 'autoTrader.giftAcceptFailed') };
     }
 
     this.ledger.push({
@@ -290,9 +300,10 @@ export class AutoTraderService {
     const eligible = snapshots.filter(isEligibleForAutoTrade);
     const catalog = this.deps.getCatalog();
 
+    const lang = this.lang();
     if (eligible.length < 2 || catalog.length === 0) {
       if (opts.manual) {
-        this.lastMessage = 'Connecte au moins 2 comptes (hors mode Jeu libre / Simulation).';
+        this.lastMessage = mainText(lang, 'autoTrader.needsAccounts');
         this.lastMessageInfo = { lastMessageCode: 'needsAccounts' };
         this.deps.onStateChanged();
       }
@@ -389,19 +400,19 @@ export class AutoTraderService {
       }
 
       if (doneCount > 0) {
-        this.lastMessage = `${doneCount} échange(s) exécuté(s) avec succès.`;
+        this.lastMessage = mainText(lang, 'autoTrader.completed', { count: doneCount });
         this.lastMessageInfo = { lastMessageCode: 'completed', lastMessageCount: doneCount };
         for (const accId of touchedAccounts) {
           void this.deps.sendCommand(accId, { type: 'km:cmd:refresh' }).catch(() => {});
         }
       } else if (lastError) {
         this.lastMessageInfo = { lastMessageCode: 'interrupted', lastMessageDetail: lastError };
-        this.lastMessage = `Interrompu : ${lastError}`;
+        this.lastMessage = mainText(lang, 'autoTrader.interrupted', { err: lastError });
       } else if (plan.deferredByQuota.length > 0) {
         this.lastMessageInfo = { lastMessageCode: 'deferred', lastMessageCount: plan.deferredByQuota.length };
-        this.lastMessage = `${plan.deferredByQuota.length} don(s) en attente (plafond 48 h atteint).`;
+        this.lastMessage = mainText(lang, 'autoTrader.deferred', { count: plan.deferredByQuota.length });
       } else {
-        this.lastMessage = 'Aucun doublon échangeable à transférer pour l’instant.';
+        this.lastMessage = mainText(lang, 'autoTrader.noEligible');
         this.lastMessageInfo = { lastMessageCode: 'noEligible' };
       }
       this.syncSisterShield(this.deps.getSnapshots(), this.deps.getCatalog(), cfg);

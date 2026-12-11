@@ -4,6 +4,7 @@ import { History, Sparkles } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
 import { classifyActivityHighlight, type ActivityHighlight, type ActivityHighlightTier } from './activity-highlights';
 import type { InspectableCard } from './CardFoilModal';
+import { normalizeKyaraAssetUrl } from './dashboard-metrics';
 import { useFoilTilt } from './useGameFeel';
 
 interface ActivityPanelProps {
@@ -42,6 +43,7 @@ const PullCardItem: React.FC<{
   const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 5, enabled: isRare });
   const pullMod = p.rarity === 'M' ? 'pull-card--mythic km-foil-card' : p.rarity === 'L' ? 'pull-card--legendary km-foil-card km-foil-card--legendary' : '';
   const pullStyle = p.rarity === 'M' ? ({ '--shiny-delay': `${(idx % 5) * 1.15}s` } as React.CSSProperties) : undefined;
+  const imgUrl = normalizeKyaraAssetUrl(p.image);
 
   return (
     <div
@@ -57,7 +59,7 @@ const PullCardItem: React.FC<{
           onInspectCard({
             name: String(p.name || t('content.activity.card')),
             rarity: p.rarity,
-            image: p.image || null,
+            image: imgUrl,
             medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
             packName: p.packName || null,
             accountName: isMulti ? p.accountName : null
@@ -70,7 +72,7 @@ const PullCardItem: React.FC<{
           onInspectCard({
             name: String(p.name || t('content.activity.card')),
             rarity: p.rarity,
-            image: p.image || null,
+            image: imgUrl,
             medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
             packName: p.packName || null,
             accountName: isMulti ? p.accountName : null
@@ -78,8 +80,8 @@ const PullCardItem: React.FC<{
         }
       }}
     >
-      {p.image ? (
-        <img src={p.image} alt={p.name} width={38} height={52} loading="lazy" decoding="async" />
+      {imgUrl ? (
+        <img src={imgUrl} alt={p.name} width={38} height={52} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.hidden = true; }} />
       ) : (
         <div className="collection-card-tile__placeholder">{p.rarity}</div>
       )}
@@ -100,7 +102,7 @@ const PullCardItem: React.FC<{
 
 /** Clean drops gallery and readable recent player activity list. */
 export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspectCard }) => {
-  const { t, locale } = useDesktopLocale();
+  const { t, locale, language } = useDesktopLocale();
   const RAR_FILTERS: Array<{ id: RarityFilter; label: string }> = [
     { id: 'ALL', label: t('content.activity.allRarities') },
     { id: 'M', label: t('content.activity.mythic') },
@@ -129,7 +131,7 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
     for (const s of accounts) {
       if (journalAccountId !== 'ALL' && s.account.id !== journalAccountId) continue;
       for (const entry of s.journal || []) {
-        const highlight = classifyActivityHighlight(entry);
+        const highlight = classifyActivityHighlight(entry, language);
         if (logFilter === 'IMPORTANT' && highlight.kind !== 'drop' && highlight.kind !== 'sale' && highlight.tier === 'none') {
           continue;
         }
@@ -137,7 +139,7 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
       }
     }
     return rows.sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0)).slice(0, 70);
-  }, [accounts, journalAccountId, logFilter]);
+  }, [accounts, journalAccountId, logFilter, language]);
 
   return (
     <div className="split-2">

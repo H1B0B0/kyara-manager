@@ -286,7 +286,7 @@
 
   :is(html.km-mode-full, html.km-mode-overlay) .app-shell {
     display: grid;
-    grid-template-columns: 244px minmax(0, 1fr);
+    grid-template-columns: 256px minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     height: 100dvh;
     overflow: hidden;
@@ -308,9 +308,12 @@
     gap: 10px;
   }
 
-  :is(html.km-mode-full, html.km-mode-overlay) .kpi-bar--desktop-only,
-  :is(html.km-mode-full, html.km-mode-overlay) .pity-banner--desktop-only {
+  :is(html.km-mode-full, html.km-mode-overlay) .kpi-bar--desktop-only {
     display: grid;
+  }
+
+  :is(html.km-mode-full, html.km-mode-overlay) .pity-banner--desktop-only {
+    display: flex;
   }
 
   :is(html.km-mode-full, html.km-mode-overlay) .v3-mobile-hero-band,

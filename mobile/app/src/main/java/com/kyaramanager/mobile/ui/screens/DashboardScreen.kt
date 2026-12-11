@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -62,6 +63,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,6 +174,7 @@ fun DashboardScreen(
 
     var isRefreshing by remember { mutableStateOf(false) }
     var previewPullIndex by remember { mutableStateOf<Int?>(null) }
+    var pendingDeleteAccount by remember { mutableStateOf<AccountSnapshot?>(null) }
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) {
             delay(1_100L)
@@ -304,7 +307,7 @@ fun DashboardScreen(
                         },
                         onOpenCockpit = { onOpenCockpit(targetSnap.account.id) },
                         onOpenKyara = { onOpenKyara(targetSnap.account.id) },
-                        onDeleteAccount = { onDeleteAccount(targetSnap.account.id) }
+                        onDeleteAccount = { pendingDeleteAccount = targetSnap }
                     )
                 }
             }
@@ -326,6 +329,45 @@ fun DashboardScreen(
                 pulls = scopedPulls,
                 initialIndex = activeIdx,
                 onDismiss = { previewPullIndex = null }
+            )
+        }
+
+        val toDelete = pendingDeleteAccount
+        if (toDelete != null) {
+            AlertDialog(
+                onDismissRequest = { pendingDeleteAccount = null },
+                title = {
+                    Text(
+                        text = stringResource(R.string.screen_delete_named_profile, toDelete.account.name),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(R.string.screen_delete_confirm_message, toDelete.account.name),
+                        color = cs.onSurfaceVariant,
+                        fontSize = 13.5.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingDeleteAccount = null
+                            onDeleteAccount(toDelete.account.id)
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.screen_delete),
+                            color = cs.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteAccount = null }) {
+                        Text(stringResource(R.string.screen_cancel))
+                    }
+                }
             )
         }
     }
@@ -594,7 +636,7 @@ private fun AccountSwitcherPillRow(
                                 avatarUrl = s.stats.avatarUrl,
                                 size = 20.dp,
                                 containerColor = badgeColor,
-                                contentColor = Color.White,
+                                contentColor = if (idx == 0) Color.White else Color(0xFF1F1600),
                                 modifier = Modifier.border(1.5.dp, cs.background, CircleShape)
                             )
                         }

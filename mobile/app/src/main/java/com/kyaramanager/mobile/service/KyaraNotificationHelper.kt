@@ -129,6 +129,7 @@ object KyaraNotificationHelper {
     }
 
     fun notifyRareDrop(context: Context, pull: PullEntry) {
+        if (!hasNotificationPermission(context)) return
         ensureChannels(context)
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val openIntent = PendingIntent.getActivity(
@@ -149,7 +150,8 @@ object KyaraNotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(openIntent)
             .build()
-        val notifId = ((pull.characterId * 31) + (pull.pulledAt % 10_000L).toInt()).and(0x7FFFFFFF)
+        val rawId = ((pull.characterId * 31) + (pull.pulledAt % 10_000L).toInt()).and(0x3FFFFFFF)
+        val notifId = 10_000 + (rawId % 1_000_000)
         nm.notify(notifId, notification)
     }
 
@@ -181,6 +183,7 @@ object KyaraNotificationHelper {
     }
 
     fun notifyGeneric(context: Context, title: String, message: String) {
+        if (!hasNotificationPermission(context)) return
         ensureChannels(context)
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val notification = NotificationCompat.Builder(context, CHANNEL_DROPS_ID)
@@ -189,7 +192,8 @@ object KyaraNotificationHelper {
             .setContentText(message)
             .setAutoCancel(true)
             .build()
-        nm.notify((System.currentTimeMillis() % 100_000L).toInt(), notification)
+        val notifId = 1_100_000 + (System.currentTimeMillis() % 100_000L).toInt()
+        nm.notify(notifId, notification)
     }
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
@@ -203,11 +207,15 @@ object KyaraNotificationHelper {
             PackageManager.PERMISSION_GRANTED
     }
 
-    fun buildIgnoreBatteryIntent(context: Context): Intent =
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+    fun buildIgnoreBatteryIntent(context: Context): Intent {
+        if (!com.kyaramanager.mobile.BuildConfig.ALLOW_SELF_UPDATE) {
+            return buildAppDetailsIntent(context)
+        }
+        return Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+    }
 
     fun buildAppDetailsIntent(context: Context): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {

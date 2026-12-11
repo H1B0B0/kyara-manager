@@ -44,4 +44,47 @@ class UpdateCheckerTest {
         assertEquals(0, UpdateChecker.compareSemver("1.2.0", "1.2.0"))
         assertTrue(UpdateChecker.compareSemver("1.3.0", "1.2.9") > 0)
     }
+
+    @Test
+    fun rejectsReleaseWithoutApkAssetAndPreservesSizeWhenAssetNameOmitsVersion() {
+        val noApkHttp = object : UpdateHttpClient {
+            override fun get(url: String): Pair<Int, String> = Pair(
+                200,
+                """
+                {
+                  "name": "Kyara Manager Mobile v9.9.9",
+                  "html_url": "https://github.com/H1B0B0/kyara-manager/releases/tag/mobile-latest",
+                  "assets": []
+                }
+                """.trimIndent()
+            )
+        }
+        val missingApk = UpdateChecker("1.0.0", noApkHttp).checkForUpdate()
+        assertFalse(missingApk.hasUpdate)
+        assertEquals(null, missingApk.downloadUrl)
+
+        val unversionedAssetHttp = object : UpdateHttpClient {
+            override fun get(url: String): Pair<Int, String> = Pair(
+                200,
+                """
+                {
+                  "name": "Kyara Manager Mobile v1.5.0",
+                  "html_url": "https://github.com/H1B0B0/kyara-manager/releases/tag/mobile-latest",
+                  "assets": [
+                    {
+                      "name": "kyara-mobile.apk",
+                      "size": 12345678,
+                      "browser_download_url": "https://github.com/H1B0B0/kyara-manager/releases/download/mobile-latest/kyara-mobile.apk"
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        }
+        val sizedInfo = UpdateChecker("1.0.0", unversionedAssetHttp).checkForUpdate()
+        assertTrue(sizedInfo.hasUpdate)
+        assertEquals("1.5.0", sizedInfo.latestVersion)
+        assertEquals(12345678L, sizedInfo.apkSizeBytes)
+        assertEquals("https://github.com/H1B0B0/kyara-manager/releases/download/mobile-latest/kyara-mobile.apk", sizedInfo.downloadUrl)
+    }
 }

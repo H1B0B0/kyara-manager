@@ -1,5 +1,5 @@
 import { useDesktopLocale } from './locale';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, History, Play, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus } from '../shared/types';
 
@@ -40,6 +40,18 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
   const priorityAccountId = config?.priorityAccountId || '';
   const rarities = config?.rarities?.length ? config.rarities : [...ALL_RARITIES];
   const safeLimit = config?.safeGiftLimit48h ?? status?.quotaLimit48h ?? 2800;
+  const [limitDraft, setLimitDraft] = useState(String(safeLimit));
+  useEffect(() => {
+    setLimitDraft(String(safeLimit));
+  }, [safeLimit]);
+  const commitLimitDraft = () => {
+    const parsed = Number(limitDraft);
+    const clamped = Math.min(3000, Math.max(100, Number.isFinite(parsed) ? Math.round(parsed) : safeLimit));
+    setLimitDraft(String(clamped));
+    if (clamped !== safeLimit) {
+      onUpdateConfig({ safeGiftLimit48h: clamped });
+    }
+  };
   const used48h = status?.quotaUsed48h ?? 0;
   const quotaPct = safeLimit > 0 ? Math.min(100, Math.round((used48h / safeLimit) * 100)) : 0;
 
@@ -259,8 +271,15 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
               step={100}
               className="cockpit-drawer__select mono-num"
               style={{ width: 82 }}
-              value={safeLimit}
-              onChange={(e) => onUpdateConfig({ safeGiftLimit48h: Number(e.target.value) || 2800 })}
+              value={limitDraft}
+              onChange={(e) => setLimitDraft(e.target.value)}
+              onBlur={commitLimitDraft}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitLimitDraft();
+                }
+              }}
             />
             <span>◆</span>
           </label>

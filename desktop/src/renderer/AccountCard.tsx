@@ -151,7 +151,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             className={`acc-avatar ${(m.isPityNear || m.isGoldenReady) && !needsInitialLogin ? 'acc-avatar--prestige' : ''}`}
             style={m.avatar ? undefined : { background: pickAvatarGradient(account.name) }}
           >
-            {m.avatar ? <img src={m.avatar} alt="" /> : avatarInitial}
+            {m.avatar ? <img src={m.avatar} alt="" onError={(e) => { e.currentTarget.hidden = true; }} /> : avatarInitial}
           </span>
           <span className="acc-title-stack">
             <span className="acc-title-top">
@@ -220,6 +220,15 @@ export const AccountCard: React.FC<AccountCardProps> = ({
         </div>
       ) : (
         <>
+          {snap.lastError && (
+            <div className="sim-notice-bar">
+              <span><ShieldAlert size={12} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />{t('content.account.loadError', { error: snap.lastError })}</span>
+              <button type="button" className="btn btn--sm" onClick={() => onSendCommand(account.id, { type: 'km:cmd:refresh' })}>
+                {t('common.refresh')}
+              </button>
+            </div>
+          )}
+
           {snap.needsLogin && (
             <div className="sim-notice-bar">
               <span><ShieldAlert size={12} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />{t('content.account.expired')}</span>
@@ -419,6 +428,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                 <button
                   type="button"
                   className="btn btn--sm"
+                  disabled={Boolean(snap.busy)}
                   onClick={() => onSendCommand(account.id, { type: 'km:cmd:run-games-farm', manual: true })}
                 >
                   {snap.gamesTabOpen ? t('content.account.roomRunning') : t('content.account.runRoom')}

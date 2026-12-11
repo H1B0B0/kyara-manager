@@ -155,8 +155,10 @@ describe('window visibility after Windows updates', () => {
     fs.rmSync(userData, { recursive: true, force: true });
   });
 
-  it('starts in the tray after an unattended installer launch but opens from a normal shortcut', () => {
+  it('starts in the tray after an unattended installer launch or hidden login launch, but opens from a normal shortcut', () => {
     expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', updatedArgs)).toBe(false);
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', ['kyara.exe', '--hidden'])).toBe(false);
+    expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'darwin', ['kyara'], true)).toBe(false);
     expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'win32', ['kyara.exe'])).toBe(true);
     expect(shouldShowDesktopOnLaunch(userData, '1.0.2', 'darwin', updatedArgs)).toBe(true);
   });

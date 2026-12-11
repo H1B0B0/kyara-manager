@@ -1,5 +1,7 @@
 package com.kyaramanager.mobile.service
 
+import android.content.Context
+import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.core.AccountRecord
 import com.kyaramanager.mobile.core.AccountStore
@@ -19,20 +21,70 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
+data class AutoTraderStrings(
+    val waiting: String = "En attente d'activation",
+    val needTwoAccounts: String = "Ajoute au moins 2 comptes connectés pour échanger.",
+    val syncTwoAccounts: String = "Synchronise tes 2 comptes dans Kyara pour activer les échanges.",
+    val executed: (Int) -> String = { n -> "$n échange(s) exécuté(s) avec succès." },
+    val interrupted: (String) -> String = { err -> "Interrompu : $err" },
+    val deferredQuota: (Int) -> String = { n -> "$n don(s) en attente (plafond 48h)." },
+    val noDuplicates: String = "Aucun doublon échangeable pour l'instant.",
+    val errRecipient: String = "Destinataire introuvable",
+    val errCreateSwap: String = "Échec création échange",
+    val errMissingId: String = "Identifiant échange manquant",
+    val errAcceptSwap: String = "Échec acceptation échange",
+    val errCreateGift: String = "Échec création don (quota 48h ?)",
+    val errAcceptGift: String = "Échec acceptation don"
+) {
+    companion object {
+        fun fromContext(context: Context): AutoTraderStrings = AutoTraderStrings(
+            waiting = context.getString(R.string.screen_trade_waiting),
+            needTwoAccounts = context.getString(R.string.screen_trade_need_two_accounts),
+            syncTwoAccounts = context.getString(R.string.screen_trade_sync_two_accounts),
+            executed = { n -> context.getString(R.string.screen_trade_executed, n) },
+            interrupted = { err -> context.getString(R.string.screen_trade_interrupted, err) },
+            deferredQuota = { n -> context.getString(R.string.screen_trade_deferred_quota, n) },
+            noDuplicates = context.getString(R.string.screen_trade_no_duplicates),
+            errRecipient = context.getString(R.string.screen_trade_err_recipient),
+            errCreateSwap = context.getString(R.string.screen_trade_err_create_swap),
+            errMissingId = context.getString(R.string.screen_trade_err_missing_id),
+            errAcceptSwap = context.getString(R.string.screen_trade_err_accept_swap),
+            errCreateGift = context.getString(R.string.screen_trade_err_create_gift),
+            errAcceptGift = context.getString(R.string.screen_trade_err_accept_gift)
+        )
+    }
+}
+
 class NativeAutoTrader(
     private val store: AccountStore,
     private val autoTradeStore: AutoTradeStore,
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
-    private val httpClient: OkHttpClient = defaultClient()
+    private val httpClient: OkHttpClient = defaultClient(),
+    private val stringsProvider: () -> AutoTraderStrings = { AutoTraderStrings() }
 ) {
     private val running = AtomicBoolean(false)
     @Volatile private var lastRunAt: Long? = null
-    @Volatile private var lastMessage: String = "En attente d'activation"
+    @Volatile private var lastMessage: String? = null
     @Volatile private var lastShieldSig: String = ""
     @Volatile private var protectedDuplicateCount: Int = 0
+    @Volatile private var cachedCatalogAt: Long = -1L
+    @Volatile private var cachedCatalogSize: Int = -1
+    @Volatile private var cachedCatalogList: List<NativeCatalogCard> = emptyList()
+    @Volatile private var cachedStatus: MobileAutoTradeStatus? = null
+    @Volatile private var cachedStatusAt: Long = 0L
+
+    fun invalidateCache() {
+        cachedStatus = null
+        cachedStatusAt = 0L
+    }
 
     fun getStatus(): MobileAutoTradeStatus {
         val now = nowProvider()
+        val existing = cachedStatus
+        if (existing != null && existing.running == running.get() && (now - cachedStatusAt) in 0L..4_000L) {
+            return existing
+        }
+        val strings = stringsProvider()
         val cfg = autoTradeStore.getConfig()
         val accounts = store.getAccounts()
         val catalog = loadCatalogCached()
@@ -62,10 +114,10 @@ class NativeAutoTrader(
             }
         }
 
-        return MobileAutoTradeStatus(
+        val status = MobileAutoTradeStatus(
             running = running.get(),
             lastRunAt = lastRunAt,
-            lastMessage = lastMessage,
+            lastMessage = lastMessage ?: strings.waiting,
             quotaUsed48h = NativeAutoTradePlanner.rollingUsage(ledger, null, now),
             quotaLimit48h = plan.quotaLimit48h,
             pendingSwaps = plan.swaps.size,
@@ -79,16 +131,21 @@ class NativeAutoTrader(
             protectedDuplicateCount = protectedDuplicateCount,
             recentHistory = history.take(40)
         )
+        cachedStatus = status
+        cachedStatusAt = now
+        return status
     }
 
     fun runCycle(manual: Boolean = false): MobileAutoTradeStatus {
         if (!running.compareAndSet(false, true)) return getStatus()
+        invalidateCache()
+        val strings = stringsProvider()
         try {
             val cfg = autoTradeStore.getConfig()
             if (!manual && !cfg.enabled) return getStatus()
             val accounts = store.getAccounts()
             if (accounts.size < 2) {
-                if (manual) lastMessage = "Ajoute au moins 2 comptes connectés pour échanger."
+                if (manual) lastMessage = strings.needTwoAccounts
                 return getStatus()
             }
 
@@ -99,7 +156,7 @@ class NativeAutoTrader(
             val now = nowProvider()
             val states = buildStates(accounts, catalog).filter { it.authObj != null && !it.userId.isNullOrBlank() && it.owned.isNotEmpty() }
             if (states.size < 2 || catalog.isEmpty()) {
-                if (manual) lastMessage = "Synchronise tes 2 comptes dans Kyara pour activer les échanges."
+                if (manual) lastMessage = strings.syncTwoAccounts
                 return getStatus()
             }
 
@@ -114,7 +171,7 @@ class NativeAutoTrader(
                 if (item is NativePlannedSwap) {
                     val a = byId[item.accountAId] ?: continue
                     val b = byId[item.accountBId] ?: continue
-                    val err = executeSwap(a, b, item)
+                    val err = executeSwap(a, b, item, strings)
                     if (err == null) {
                         doneCount++
                         recordSwap(a, b, item)
@@ -124,7 +181,7 @@ class NativeAutoTrader(
                 } else if (item is NativePlannedGift) {
                     val from = byId[item.fromAccountId] ?: continue
                     val to = byId[item.toAccountId] ?: continue
-                    val err = executeGift(from, to, item)
+                    val err = executeGift(from, to, item, strings)
                     if (err == null) {
                         doneCount++
                         recordGift(from, to, item)
@@ -138,15 +195,17 @@ class NativeAutoTrader(
             lastMessage = when {
                 doneCount > 0 -> {
                     refreshTouchedAccounts(accounts)
-                    "$doneCount échange(s) exécuté(s) avec succès."
+                    strings.executed(doneCount)
                 }
-                !lastError.isNullOrBlank() -> "Interrompu : $lastError"
-                plan.deferredByQuota > 0 -> "${plan.deferredByQuota} don(s) en attente (plafond 48h)."
-                else -> "Aucun doublon échangeable pour l'instant."
+                !lastError.isNullOrBlank() -> strings.interrupted(lastError)
+                plan.deferredByQuota > 0 -> strings.deferredQuota(plan.deferredByQuota)
+                else -> strings.noDuplicates
             }
+            invalidateCache()
             return getStatus()
         } finally {
             running.set(false)
+            invalidateCache()
         }
     }
 
@@ -202,38 +261,38 @@ class NativeAutoTrader(
         NativeKyaraPlanner.appendJournal(store, to.accountId, "info", msg, ts)
     }
 
-    private fun executeSwap(a: NativeAccountTradeState, b: NativeAccountTradeState, s: NativePlannedSwap): String? {
-        val toId = s.accountBUserId ?: return "Destinataire introuvable"
+    private fun executeSwap(a: NativeAccountTradeState, b: NativeAccountTradeState, s: NativePlannedSwap, strings: AutoTraderStrings): String? {
+        val toId = s.accountBUserId ?: return strings.errRecipient
         val body = JSONObject()
             .put("toUserId", toId)
             .put("give", JSONObject().put("cards", JSONArray().put(JSONObject().put("characterId", s.giveCardId).put("qty", 1))).put("chakra", 0))
             .put("want", JSONObject().put("cards", JSONArray().put(JSONObject().put("characterId", s.receiveCardId).put("qty", 1))).put("chakra", 0))
-        val created = postJson(a.authObj, "/trades", body) ?: return "Échec création échange"
+        val created = postJson(a.authObj, "/trades", body) ?: return strings.errCreateSwap
         val tradeId = created.optJSONObject("trade")?.optString("id")?.ifBlank { null }
             ?: created.optString("id").ifBlank { null }
-            ?: return "Identifiant échange manquant"
+            ?: return strings.errMissingId
         val accepted = postJson(b.authObj, "/trades/$tradeId/accept", JSONObject())
         if (accepted == null) {
             runCatching { postJson(a.authObj, "/trades/$tradeId/cancel", JSONObject()) }
-            return "Échec acceptation échange"
+            return strings.errAcceptSwap
         }
         return null
     }
 
-    private fun executeGift(from: NativeAccountTradeState, to: NativeAccountTradeState, g: NativePlannedGift): String? {
-        val toId = g.toUserId ?: return "Destinataire introuvable"
+    private fun executeGift(from: NativeAccountTradeState, to: NativeAccountTradeState, g: NativePlannedGift, strings: AutoTraderStrings): String? {
+        val toId = g.toUserId ?: return strings.errRecipient
         val body = JSONObject()
             .put("toUserId", toId)
             .put("give", JSONObject().put("cards", JSONArray().put(JSONObject().put("characterId", g.cardId).put("qty", 1))).put("chakra", 0))
             .put("want", JSONObject().put("cards", JSONArray()).put("chakra", max(1, g.counterChakra)))
-        val created = postJson(from.authObj, "/trades", body) ?: return "Échec création don (quota 48h ?)"
+        val created = postJson(from.authObj, "/trades", body) ?: return strings.errCreateGift
         val tradeId = created.optJSONObject("trade")?.optString("id")?.ifBlank { null }
             ?: created.optString("id").ifBlank { null }
-            ?: return "Identifiant don manquant"
+            ?: return strings.errMissingId
         val accepted = postJson(to.authObj, "/trades/$tradeId/accept", JSONObject())
         if (accepted == null) {
             runCatching { postJson(from.authObj, "/trades/$tradeId/cancel", JSONObject()) }
-            return "Échec acceptation don"
+            return strings.errAcceptGift
         }
         return null
     }
@@ -289,23 +348,28 @@ class NativeAutoTrader(
                 bestArr = arr
             }
         }
-        val list = mutableListOf<NativeCatalogCard>()
-        if (bestArr != null) {
-            for (i in 0 until bestArr.length()) {
-                val o = bestArr.optJSONObject(i) ?: continue
-                val id = o.optInt("id", 0)
-                if (id <= 0) continue
-                list.add(
-                    NativeCatalogCard(
-                        id = id,
-                        name = o.optString("name").ifBlank { "Carte #$id" },
-                        series = o.optString("series", "Autre"),
-                        rarity = o.optString("rarity", "C").uppercase(),
-                        image = o.optString("image").ifBlank { null }
-                    )
-                )
-            }
+        if (bestArr == null) return emptyList()
+        if (bestAt == cachedCatalogAt && bestArr.length() == cachedCatalogSize && cachedCatalogList.isNotEmpty()) {
+            return cachedCatalogList
         }
+        val list = mutableListOf<NativeCatalogCard>()
+        for (i in 0 until bestArr.length()) {
+            val o = bestArr.optJSONObject(i) ?: continue
+            val id = o.optInt("id", 0)
+            if (id <= 0) continue
+            list.add(
+                NativeCatalogCard(
+                    id = id,
+                    name = o.optString("name").ifBlank { "Card #$id" },
+                    series = o.optString("series", "Kyara"),
+                    rarity = o.optString("rarity", "C").uppercase(),
+                    image = o.optString("image").ifBlank { null }
+                )
+            )
+        }
+        cachedCatalogAt = bestAt
+        cachedCatalogSize = bestArr.length()
+        cachedCatalogList = list
         return list
     }
 

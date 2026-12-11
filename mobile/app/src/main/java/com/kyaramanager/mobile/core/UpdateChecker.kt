@@ -52,6 +52,7 @@ class UpdateChecker(
         val notes = parseReleaseNotes(json.optString("body", ""))
 
         var apkUrl: String? = null
+        var apkSizeBytes: Long? = null
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
@@ -61,6 +62,7 @@ class UpdateChecker(
                 if (name.endsWith(".apk", ignoreCase = true) && dl.startsWith("https://")) {
                     val sizeBytes = asset.optLong("size", 0L).takeIf { it > 0L }
                     apkUrl = dl
+                    apkSizeBytes = sizeBytes
                     extractVersion(name)?.let { assetVer ->
                         if (compareSemver(assetVer, extracted) >= 0) {
                             return UpdateInfo(
@@ -83,8 +85,9 @@ class UpdateChecker(
             hasUpdate = compareSemver(extracted, currentVersion) > 0 && apkUrl != null,
             currentVersion = currentVersion,
             latestVersion = extracted,
-            downloadUrl = apkUrl ?: htmlUrl,
+            downloadUrl = apkUrl,
             releaseNotesUrl = htmlUrl,
+            apkSizeBytes = apkSizeBytes,
             releaseNotes = notes
         )
     }

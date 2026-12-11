@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
 import type { InspectableCard } from './CardFoilModal';
+import { normalizeKyaraAssetUrl } from './dashboard-metrics';
 import { playDropChime } from './sound-fx';
 
 export interface LiveRareDrop {
@@ -38,7 +39,7 @@ export function detectNewRareDrops(accounts: AccountSnapshot[], seenKeys: Set<st
         card: {
           name: String(p.name || ''),
           rarity: p.rarity,
-          image: p.image || null,
+          image: normalizeKyaraAssetUrl(p.image),
           medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
           packName: p.packName || null,
           series: p.series || null,
@@ -65,6 +66,10 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
   const seenKeysRef = useRef<Set<string>>(new Set());
   const seededRef = useRef(false);
   const timersRef = useRef<Map<string, number>>(new Map());
+  const accountsRef = useRef(accounts);
+  accountsRef.current = accounts;
+  const soundRef = useRef(soundEnabled);
+  soundRef.current = soundEnabled;
   const { t, locale } = useDesktopLocale();
   const [toasts, setToasts] = useState<LiveRareDrop[]>([]);
 
@@ -79,7 +84,7 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
 
   const enqueueToast = (drop: LiveRareDrop, playChime: boolean) => {
     setToasts((prev) => [drop, ...prev.filter((d) => d.key !== drop.key)].slice(0, 3));
-    if (playChime && soundEnabled) {
+    if (playChime && soundRef.current) {
       playDropChime(drop.rarity);
     }
     const existingTimer = timersRef.current.get(drop.key);
@@ -100,7 +105,7 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
 
     const latest = fresh.slice(0, 3);
     latest.forEach((drop, idx) => enqueueToast(drop, idx === 0));
-  }, [accounts, soundEnabled]);
+  }, [accounts]);
 
   useEffect(() => {
     const onPreviewToast = (ev: Event) => {
@@ -113,7 +118,7 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
         packName: 'Shōnen Mix',
         series: 'Jujutsu Kaisen',
         accountName: 'Main Account',
-        image: accounts[0]?.bestPulls?.[0]?.image || null
+        image: normalizeKyaraAssetUrl(accountsRef.current[0]?.bestPulls?.[0]?.image)
       };
       enqueueToast(
         {
@@ -132,7 +137,7 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
       for (const timer of timersRef.current.values()) window.clearTimeout(timer);
       timersRef.current.clear();
     };
-  }, [accounts]);
+  }, []);
 
   if (toasts.length === 0) return null;
 
@@ -155,7 +160,14 @@ export const DropToastHost: React.FC<DropToastHostProps> = ({
               }}
             >
               {drop.card.image ? (
-                <img className="drop-toast__img" src={drop.card.image} alt={name} width={38} height={52} />
+                <img
+                  className="drop-toast__img"
+                  src={drop.card.image}
+                  alt={name}
+                  width={38}
+                  height={52}
+                  onError={(e) => { e.currentTarget.hidden = true; }}
+                />
               ) : (
                 <div className="drop-toast__placeholder">{drop.rarity}</div>
               )}

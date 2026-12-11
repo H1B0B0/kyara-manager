@@ -251,7 +251,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
                         className="rail-avatar rail-avatar--sm"
                         style={av ? undefined : { background: AVATAR_GRADIENTS[idx % AVATAR_GRADIENTS.length] }}
                       >
-                        {av ? <img src={av} alt="" className="rail-avatar__img" /> : init}
+                        {av ? <img src={av} alt="" className="rail-avatar__img" onError={(e) => { e.currentTarget.hidden = true; }} /> : init}
                       </span>
                     </React.Fragment>
                   );

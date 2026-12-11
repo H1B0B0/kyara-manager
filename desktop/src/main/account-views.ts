@@ -282,7 +282,7 @@ export class AccountViewsManager {
     const resolvedTab = tab || null;
     const url = this.buildCockpitUrl(accountId, tab);
     if (this.cockpitView && !this.cockpitView.webContents.isDestroyed()) {
-      if (this.cockpitAccountId !== accountId || (resolvedTab && this.cockpitTab !== resolvedTab)) {
+      if (this.cockpitAccountId !== accountId || this.cockpitTab !== resolvedTab) {
         this.cockpitAccountId = accountId;
         this.cockpitTab = resolvedTab;
         this.contextByWcId.set(this.cockpitView.webContents.id, { accountId, role: 'cockpit' });

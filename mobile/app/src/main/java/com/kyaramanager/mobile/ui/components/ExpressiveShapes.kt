@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,12 +61,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
+val LocalAnimationsActive = staticCompositionLocalOf { true }
+
+/**
+ * Reads the single hoisted animation-activity flag provided at the root of the app.
+ */
+@Composable
+fun rememberAnimationsActive(): Boolean = LocalAnimationsActive.current
+
 /**
  * Returns true only when system reduced-motion / Battery Saver is off AND the Activity/Screen
  * is actively resumed. Dynamically tracks live PowerManager.ACTION_POWER_SAVE_MODE_CHANGED broadcasts.
  */
 @Composable
-fun rememberAnimationsActive(): Boolean {
+fun rememberAnimationsActiveRoot(): Boolean {
     val reducedMotion = rememberReducedMotion()
     val context = LocalContext.current
     val powerManager = remember(context) {

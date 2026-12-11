@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FileText, X } from 'lucide-react';
 import { getReleaseNotes, getReleaseNotesLabels, hasUnreadReleaseNotes } from '../../../src/lib/release-notes';
@@ -16,20 +16,32 @@ function readSeenVersion(): string | null {
   }
 }
 
-export function DesktopReleaseNotes({ installedVersion }: { installedVersion: string }) {
+export function DesktopReleaseNotes({
+  installedVersion,
+  onOpenChange
+}: {
+  installedVersion: string;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const [isOpen, setOpen] = useState(false);
   const [seenVersion, setSeenVersion] = useState(readSeenVersion);
   const { language } = useDesktopLocale();
   const notes = getReleaseNotes('desktop', installedVersion, language);
   const labels = getReleaseNotesLabels(language);
   const titleId = useId();
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    onOpenChange?.(false);
+  };
   const dialogRef = useDialogA11y(close, isOpen);
   const unread = hasUnreadReleaseNotes(notes, seenVersion);
   const title = unread ? labels.unreadTitle : labels.title;
 
+  useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
+
   function openNotes() {
     setOpen(true);
+    onOpenChange?.(true);
     if (!unread) return;
     const latestVersion = notes[0].version;
     setSeenVersion(latestVersion);

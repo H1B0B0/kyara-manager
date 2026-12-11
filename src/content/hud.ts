@@ -2,22 +2,23 @@ import { state, loadSettings } from './state';
 import { appendJournal } from './journal';
 import { runAutomationCycle } from './automation/cycle';
 import { toggleCockpitOverlay } from './overlay';
+import { formatNumber, t } from '../lib/i18n';
 import type { UpdateState } from '../types/updates';
 
 function renderUpdateToast(update: UpdateState | null | undefined): void {
   const toast = document.getElementById('km-update-toast');
   const dot = document.getElementById('km-hud-dot');
   const status = update?.status || 'idle';
-  const hasVisibleUpdate =
+  const hasPendingDot =
     status === 'waiting' ||
     status === 'installing' ||
-    status === 'updated' ||
     (status === 'available' && Boolean(update?.availableVersion) && update?.dismissedVersion !== update.availableVersion);
+  const showNonBlockingPill = status === 'waiting' || status === 'installing';
 
-  dot?.classList.toggle('has-update', Boolean(hasVisibleUpdate));
+  dot?.classList.toggle('has-update', Boolean(hasPendingDot));
   if (!toast) return;
 
-  if (!hasVisibleUpdate) {
+  if (!showNonBlockingPill) {
     toast.hidden = true;
     toast.classList.remove('km-update-toast--modal');
     delete toast.dataset.status;
@@ -28,75 +29,19 @@ function renderUpdateToast(update: UpdateState | null | undefined): void {
   const titleEl = document.getElementById('km-update-toast-title');
   const descEl = document.getElementById('km-update-toast-desc');
   const progressEl = document.getElementById('km-update-toast-progress') as HTMLProgressElement | null;
-  const applyBtn = document.getElementById('km-update-toast-apply') as HTMLButtonElement | null;
-  const storeBtn = document.getElementById('km-update-toast-store') as HTMLButtonElement | null;
-  const closeBtn = document.getElementById('km-update-toast-close') as HTMLButtonElement | null;
-  if (!titleEl || !descEl || !applyBtn || !storeBtn || !closeBtn || !progressEl) return;
+  if (!titleEl || !descEl || !progressEl) return;
 
-  const isCws = update?.cwsInstall !== false;
-  const isCwsPending = status === 'available' && Boolean(update?.cwsPending) && isCws;
-  const isDevGithubOnly = status === 'available' && update?.cwsInstall === false && Boolean(update?.releaseUrl);
-  const cwsUrl =
-    update?.cwsUrl ||
-    (chrome.runtime?.id ? `https://chromewebstore.google.com/detail/${chrome.runtime.id}` : undefined);
-  const badgeVer = status === 'updated' ? update?.currentVersion : update?.availableVersion || update?.currentVersion;
-
+  const badgeVer = update?.availableVersion || update?.currentVersion || '';
   if (versionEl) {
     versionEl.textContent = badgeVer ? `v${badgeVer}` : '';
     versionEl.hidden = !badgeVer;
   }
   toast.dataset.status = status;
-  toast.classList.add('km-update-toast--modal');
+  toast.classList.remove('km-update-toast--modal');
 
-  if (status === 'waiting' || status === 'installing') {
-    titleEl.textContent = `Kyara Manager se met à jour (v${update?.availableVersion || ''})…`;
-    descEl.textContent =
-      status === 'waiting'
-        ? 'Mise à jour prête sur Chrome Web Store. Fin de l’action en cours avant rechargement automatique…'
-        : 'Installation automatique via Chrome Web Store en cours, l’extension va se recharger dans un instant.';
-    progressEl.hidden = false;
-    applyBtn.hidden = true;
-    storeBtn.hidden = true;
-    closeBtn.hidden = true;
-  } else if (status === 'updated') {
-    titleEl.textContent = `Kyara Manager a été mis à jour (v${update?.currentVersion || ''})`;
-    descEl.textContent = 'Les dernières optimisations Chrome Web Store sont maintenant actives.';
-    progressEl.hidden = true;
-    applyBtn.hidden = true;
-    storeBtn.hidden = true;
-    closeBtn.hidden = false;
-    closeBtn.textContent = 'Continuer';
-  } else {
-    const pendingMsg =
-      update?.lastCheckStatus === 'throttled'
-        ? 'Chrome limite temporairement les vérifications auto. Utilise chrome://extensions (Mettre à jour) ou réessaie dans quelques minutes.'
-        : update?.lastCheckStatus === 'no_update'
-          ? 'Le Chrome Web Store n’a pas encore propagé cette version. L’extension s’installera automatiquement dès qu’elle sera prête.'
-          : 'Publication Chrome Web Store en cours de validation/déploiement par Google. L’extension s’installera automatiquement dès disponibilité.';
-    titleEl.textContent = `Nouvelle mise à jour disponible (v${update?.availableVersion || ''})`;
-    descEl.textContent = isCwsPending
-      ? pendingMsg
-      : isCws
-        ? 'Prête à être installée automatiquement via le Chrome Web Store sans perdre ta session.'
-        : 'Nouvelle version détectée sur GitHub (build local sans update_url).';
-    progressEl.hidden = true;
-    applyBtn.hidden = false;
-    applyBtn.textContent = isCwsPending ? 'Vérifier CWS' : 'Mettre à jour';
-    closeBtn.hidden = false;
-    closeBtn.textContent = 'Plus tard';
-    if (isCws && (isCwsPending || update?.source === 'github') && cwsUrl) {
-      storeBtn.hidden = false;
-      storeBtn.textContent = 'Chrome Web Store';
-      storeBtn.dataset.url = cwsUrl;
-    } else if (isDevGithubOnly && update?.releaseUrl) {
-      storeBtn.hidden = false;
-      storeBtn.textContent = 'Voir sur GitHub';
-      storeBtn.dataset.url = update.releaseUrl;
-    } else {
-      storeBtn.hidden = true;
-      delete storeBtn.dataset.url;
-    }
-  }
+  titleEl.textContent = t('shellHudUpdateUpdating', { version: badgeVer });
+  descEl.textContent = status === 'waiting' ? t('shellHudUpdateWaitingDesc') : t('shellHudUpdateInstallingDesc');
+  progressEl.hidden = false;
   toast.hidden = false;
 }
 
@@ -121,7 +66,7 @@ export function mountFloatingHud(): () => void {
   seal.className = 'km-hud__seal';
   seal.id = 'km-hud-dot';
   seal.textContent = '操';
-  seal.title = 'Kyara Manager (clique pour réduire/agrandir)';
+  seal.title = t('shellHudToggleTooltip');
   seal.addEventListener('click', () => {
     hud.classList.toggle('is-collapsed');
     try {
@@ -142,14 +87,14 @@ export function mountFloatingHud(): () => void {
   const pill = document.createElement('span');
   pill.className = 'km-hud__status-pill';
   pill.id = 'km-hud-pill';
-  pill.textContent = 'PAUSE';
+  pill.textContent = t('shellHudPauseBadge');
 
   titleRow.append(title, pill);
 
   const meta = document.createElement('span');
   meta.className = 'km-hud__meta';
   meta.id = 'km-hud-meta';
-  meta.textContent = 'Synchronisation…';
+  meta.textContent = t('shellHudSyncing');
 
   info.append(titleRow, meta);
 
@@ -164,7 +109,7 @@ export function mountFloatingHud(): () => void {
   toggleBtn.type = 'button';
   toggleBtn.className = 'km-hud__btn km-hud__btn--toggle';
   toggleBtn.id = 'km-hud-toggle';
-  toggleBtn.textContent = 'Auto Off';
+  toggleBtn.textContent = t('shellHudAutoOff');
   toggleBtn.addEventListener('click', async () => {
     await loadSettings();
     const next = !state.currentSettings.masterEnabled;
@@ -173,15 +118,15 @@ export function mountFloatingHud(): () => void {
     if (!saved?.ok) {
       await loadSettings();
       updateFloatingHud();
-      setHudStatusText(saved?.error || 'Enregistrement impossible');
+      setHudStatusText(saved?.error || t('shellSaveError'));
       return;
     }
     updateFloatingHud();
     if (next) {
-      await appendJournal('info', 'Pilote automatique activé');
+      await appendJournal('info', t('shellHudPilotEnabled'));
       void runAutomationCycle({ manual: true });
     } else {
-      await appendJournal('info', 'Pilote automatique en pause');
+      await appendJournal('info', t('shellHudPilotPaused'));
     }
   });
 
@@ -189,8 +134,8 @@ export function mountFloatingHud(): () => void {
   cycleBtn.type = 'button';
   cycleBtn.className = 'km-hud__btn km-hud__btn--cycle';
   cycleBtn.id = 'km-hud-cycle';
-  cycleBtn.textContent = 'Cycle';
-  cycleBtn.title = 'Lancer un cycle complet maintenant';
+  cycleBtn.textContent = t('shellHudCycle');
+  cycleBtn.title = t('shellHudCycleTitle');
   cycleBtn.addEventListener('click', async () => {
     if (cycleBtn.disabled) return;
     cycleBtn.disabled = true;
@@ -200,15 +145,15 @@ export function mountFloatingHud(): () => void {
       if (res?.dashboard) updateFloatingHud(res.dashboard);
     } finally {
       cycleBtn.disabled = false;
-      cycleBtn.textContent = 'Cycle';
+      cycleBtn.textContent = t('shellHudCycle');
     }
   });
 
   const openBtn = document.createElement('button');
   openBtn.type = 'button';
   openBtn.className = 'km-hud__btn km-hud__btn--primary';
-  openBtn.textContent = 'Cockpit';
-  openBtn.title = 'Ouvrir le Cockpit Overlay (Alt+K)';
+  openBtn.textContent = t('shellHudCockpit');
+  openBtn.title = t('shellHudCockpitTitle');
   openBtn.addEventListener('click', () => {
     toggleCockpitOverlay();
   });
@@ -216,7 +161,7 @@ export function mountFloatingHud(): () => void {
   const sidepanelBtn = document.createElement('button');
   sidepanelBtn.type = 'button';
   sidepanelBtn.className = 'km-hud__btn km-hud__btn--icon';
-  sidepanelBtn.title = 'Ouvrir le panneau latéral Chrome';
+  sidepanelBtn.title = t('shellHudSidepanelTitle');
   sidepanelBtn.textContent = '◫';
   sidepanelBtn.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'km:open-sidepanel' }).catch(() => {});
@@ -225,7 +170,7 @@ export function mountFloatingHud(): () => void {
   const collapseBtn = document.createElement('button');
   collapseBtn.type = 'button';
   collapseBtn.className = 'km-hud__btn km-hud__btn--icon';
-  collapseBtn.title = 'Réduire au logo';
+  collapseBtn.title = t('shellHudCollapseTitle');
   collapseBtn.textContent = '−';
   collapseBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -242,14 +187,12 @@ export function mountFloatingHud(): () => void {
   const toast = document.createElement('div');
   toast.id = 'km-update-toast';
   toast.className = 'km-update-toast';
+  toast.setAttribute('role', 'status');
+  toast.setAttribute('aria-live', 'polite');
   toast.hidden = true;
 
   const toastCard = document.createElement('div');
   toastCard.className = 'km-update-toast__card';
-  toastCard.setAttribute('role', 'dialog');
-  toastCard.setAttribute('aria-modal', 'true');
-  toastCard.setAttribute('aria-labelledby', 'km-update-toast-title');
-  toastCard.setAttribute('aria-describedby', 'km-update-toast-desc');
 
   const toastSealWrap = document.createElement('div');
   toastSealWrap.className = 'km-update-toast__seal-wrap';
@@ -275,56 +218,10 @@ export function mountFloatingHud(): () => void {
   const toastProgress = document.createElement('progress');
   toastProgress.id = 'km-update-toast-progress';
   toastProgress.className = 'km-update-toast__progress';
-  toastProgress.setAttribute('aria-label', 'Progression de la mise à jour Chrome Web Store');
+  toastProgress.setAttribute('aria-label', t('shellUpdateStoreProgress'));
   toastProgress.hidden = true;
 
-  const toastActions = document.createElement('div');
-  toastActions.className = 'km-update-toast__actions';
-  const toastApply = document.createElement('button');
-  toastApply.type = 'button';
-  toastApply.id = 'km-update-toast-apply';
-  toastApply.className = 'km-hud__btn km-hud__btn--primary';
-  toastApply.textContent = 'Mettre à jour';
-  toastApply.addEventListener('click', async () => {
-    toastApply.disabled = true;
-    try {
-      const res = await chrome.runtime.sendMessage({ type: 'km:update-apply' }).catch(() => null);
-      const upd = res?.kmUpdate as UpdateState | undefined;
-      if (upd) renderUpdateToast(upd);
-      if (upd?.cwsInstall === false && !upd?.cwsPending && upd?.source === 'github' && upd?.releaseUrl) {
-        window.open(upd.releaseUrl, '_blank', 'noopener');
-      }
-    } finally {
-      toastApply.disabled = false;
-    }
-  });
-  const toastStore = document.createElement('button');
-  toastStore.type = 'button';
-  toastStore.id = 'km-update-toast-store';
-  toastStore.className = 'km-hud__btn';
-  toastStore.textContent = 'Chrome Web Store';
-  toastStore.hidden = true;
-  toastStore.addEventListener('click', () => {
-    const targetUrl = toastStore.dataset.url;
-    if (targetUrl) window.open(targetUrl, '_blank', 'noopener');
-  });
-  const toastClose = document.createElement('button');
-  toastClose.type = 'button';
-  toastClose.id = 'km-update-toast-close';
-  toastClose.className = 'km-hud__btn';
-  toastClose.textContent = 'Plus tard';
-  const dismissToast = () => {
-    if (toast.dataset.status === 'installing' || toast.dataset.status === 'waiting') return;
-    toast.hidden = true;
-    toast.classList.remove('km-update-toast--modal');
-    void chrome.runtime.sendMessage({ type: 'km:update-dismiss' }).catch(() => {});
-  };
-  toastClose.addEventListener('click', dismissToast);
-  toast.addEventListener('click', (event) => {
-    if (event.target === toast) dismissToast();
-  });
-  toastActions.append(toastApply, toastStore, toastClose);
-  toastCard.append(toastSealWrap, toastCopy, toastProgress, toastActions);
+  toastCard.append(toastSealWrap, toastCopy, toastProgress);
   toast.append(toastCard);
   document.body.appendChild(toast);
 
@@ -365,25 +262,25 @@ export function updateFloatingHud(dashboard: any = null): void {
   const on = Boolean(state.currentSettings.masterEnabled);
   dot.classList.toggle('is-on', on);
   if (pill) {
-    pill.textContent = on ? 'ACTIF' : 'PAUSE';
+    pill.textContent = on ? t('shellHudActiveBadge') : t('shellHudPauseBadge');
     pill.classList.toggle('is-on', on);
   }
-  toggleBtn.textContent = on ? 'Auto On' : 'Auto Off';
+  toggleBtn.textContent = on ? t('shellHudAutoOn') : t('shellHudAutoOff');
   toggleBtn.classList.toggle('is-on', on);
 
   if (dashboard && dashboard.authenticated && dashboard.me) {
     const listingsCount = dashboard.activeListings?.length ?? 0;
     const maxSlots = state.currentSettings.autoSellMaxListings ?? 10;
     const freePacks = dashboard.me.freePacks ?? 0;
-    const chakra = new Intl.NumberFormat('fr-FR').format(dashboard.me.chakra ?? 0);
+    const chakra = formatNumber(dashboard.me.chakra ?? 0);
     let telemetry = '';
     if (dashboard.me.goldenIn !== undefined && dashboard.me.goldenIn !== null && dashboard.me.goldenIn <= 1) {
-      telemetry = ' · 金 Doré';
+      telemetry = t('shellHudGolden');
     } else if (state.currentSettings.renaissanceFocusEnabled && dashboard.renaissance) {
       telemetry = ` · 転 ${Math.round(dashboard.renaissance.overallPct)}%`;
     }
     meta.textContent = `${dashboard.me.pseudo} · ${chakra} ◆ · ${freePacks}/10 札 · ${listingsCount}/${maxSlots} 市${telemetry}`;
   } else if (dashboard && !dashboard.authenticated) {
-    meta.textContent = 'Non connecté';
+    meta.textContent = t('shellStatusOffline');
   }
 }

@@ -13,6 +13,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -171,6 +172,18 @@ fun KyaraObsidianTheme(
         content = content
     )
 }
+
+@Composable
+fun semanticGold(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFFA66F00) else ObsidianColors.Gold
+
+@Composable
+fun semanticEmerald(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFF0E7C4B) else ObsidianColors.Emerald
+
+@Composable
+fun semanticWarning(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFFB45309) else ObsidianColors.Warning
 
 fun rarityAccentColor(rarity: String): Color = when (rarity.uppercase()) {
     "M" -> ObsidianColors.Mythic

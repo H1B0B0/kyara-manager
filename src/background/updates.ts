@@ -3,7 +3,6 @@ import type { UpdateState } from '../types/updates';
 const GITHUB_RELEASE_API = 'https://api.github.com/repos/H1B0B0/kyara-manager/releases/latest';
 const REMOTE_POLL_INTERVAL_MS = 15 * 60 * 1000;
 const CWS_AUTO_CHECK_INTERVAL_MS = 60 * 60 * 1000;
-const CWS_PENDING_AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const STAGED_UPDATE_WAIT_MS = 8000;
 const RELOAD_MODAL_DELAY_MS = 2000;
 
@@ -141,69 +140,23 @@ export function applyPendingUpdate(): Promise<void> {
   applying = (async () => {
     const { kmUpdate } = await readUpdate();
     if (!kmUpdate?.availableVersion || !['available', 'waiting', 'installing'].includes(kmUpdate.status)) return;
-    if (kmUpdate.source === 'github' && !crxReadyVersion && kmUpdate.cwsReady !== true) {
-      // GitHub release detected before CWS CRX rollout: check Chrome Web Store CRX readiness first.
-      const res = await chrome.runtime.requestUpdateCheck().catch(() => null);
-      const latest = await readUpdate();
-      const stagedNow = Boolean(crxReadyVersion) || latest.kmUpdate?.cwsReady === true;
-
-      if (!stagedNow && res?.status === 'update_available') {
-        const targetVersion = res.version || kmUpdate.availableVersion;
+    if (kmUpdate.source === 'github') {
+      if (isCwsManaged()) {
         await storeUpdate({
-          status: 'waiting',
-          availableVersion: targetVersion,
-          source: 'cws',
+          status: 'idle',
+          availableVersion: undefined,
+          source: undefined,
           cwsPending: false,
           cwsReady: false,
-          lastCheckStatus: 'update_available',
-          dismissedVersion: undefined,
+          releaseUrl: undefined,
+          notes: undefined,
           error: undefined
         });
-        await waitForStagedUpdate(STAGED_UPDATE_WAIT_MS);
-        const afterWait = await readUpdate();
-        const readyVersion =
-          crxReadyVersion ||
-          (afterWait.kmUpdate?.availableVersion ?? targetVersion);
-        await storeUpdate({
-          status: 'waiting',
-          availableVersion: readyVersion,
-          source: 'cws',
-          cwsPending: false,
-          cwsReady: true,
-          lastCheckStatus: 'update_available',
-          dismissedVersion: undefined,
-          error: undefined
-        });
-      } else if (stagedNow || latest.kmUpdate?.source === 'cws') {
-        const readyVersion =
-          crxReadyVersion ||
-          (res?.status === 'update_available' ? res.version : undefined) ||
-          latest.kmUpdate?.availableVersion ||
-          kmUpdate.availableVersion;
-        await storeUpdate({
-          status: 'available',
-          availableVersion: readyVersion,
-          source: 'cws',
-          cwsPending: false,
-          cwsReady: true,
-          lastCheckStatus: 'update_available',
-          dismissedVersion: undefined,
-          error: undefined
-        });
-      } else {
-        const checkStatus: UpdateState['lastCheckStatus'] =
-          res?.status === 'throttled' || res?.status === 'no_update' ? res.status : 'error';
-        await storeUpdate({
-          cwsPending: isCwsManaged(),
-          cwsReady: false,
-          status: 'available',
-          source: 'github',
-          lastCheckStatus: checkStatus,
-          checkedAt: Date.now()
-        });
-        return;
       }
-    } else if (kmUpdate.source === 'cws' && kmUpdate.status === 'waiting' && !crxReadyVersion && kmUpdate.cwsReady === false) {
+      return;
+    }
+    if (kmUpdate.source !== 'cws') return;
+    if (kmUpdate.status === 'waiting' && !crxReadyVersion && kmUpdate.cwsReady === false) {
       await waitForStagedUpdate(STAGED_UPDATE_WAIT_MS);
       await storeUpdate({ cwsReady: true, cwsPending: false });
     }
@@ -218,7 +171,7 @@ export function applyPendingUpdate(): Promise<void> {
       return;
     }
     await storeUpdate({ status: 'installing', cwsPending: false, cwsReady: true });
-    // Keep the "Kyara Manager se met à jour" modal visible before reloading extension contexts.
+    // Keep the "Kyara Manager se met à jour" indicator visible before reloading extension contexts.
     await new Promise((resolve) => setTimeout(resolve, RELOAD_MODAL_DELAY_MS));
     chrome.runtime.reload();
   })().finally(() => { applying = null; });
@@ -265,21 +218,39 @@ export async function dismissUpdateNotification(): Promise<void> {
 export async function pollForUpdateSilently(force = false): Promise<void> {
   if (remotePolling) return remotePolling;
   remotePolling = (async () => {
-    const { kmUpdate } = await readUpdate();
+    const cwsManaged = isCwsManaged();
+    let { kmUpdate } = await readUpdate();
+
+    if (cwsManaged && (kmUpdate?.source === 'github' || kmUpdate?.cwsPending)) {
+      await storeUpdate({
+        status: 'idle',
+        availableVersion: undefined,
+        source: undefined,
+        cwsPending: false,
+        cwsReady: false,
+        releaseUrl: undefined,
+        notes: undefined,
+        error: undefined
+      });
+      ({ kmUpdate } = await readUpdate());
+    }
+
     if (kmUpdate?.availableVersion && ['waiting', 'installing'].includes(kmUpdate.status)) {
-      if (kmUpdate.source !== 'github') await applyPendingUpdate();
+      if (kmUpdate.source === 'cws') await applyPendingUpdate();
       return;
     }
+
     const now = Date.now();
-    const isPendingCws = Boolean(kmUpdate?.source === 'github' || kmUpdate?.cwsPending);
-    const cwsInterval = isPendingCws ? CWS_PENDING_AUTO_CHECK_INTERVAL_MS : CWS_AUTO_CHECK_INTERVAL_MS;
+    const cwsInterval = CWS_AUTO_CHECK_INTERVAL_MS;
     const throttledRecently =
       kmUpdate?.lastCheckStatus === 'throttled' &&
       now - (kmUpdate?.checkedAt || 0) < CWS_AUTO_CHECK_INTERVAL_MS;
     const shouldCheckCws =
       (force || now - (kmUpdate?.checkedAt || 0) >= cwsInterval) &&
       !(throttledRecently && !force);
-    const shouldCheckGithub = force || now - (kmUpdate?.remoteCheckedAt || 0) >= REMOTE_POLL_INTERVAL_MS;
+    const shouldCheckGithub =
+      !cwsManaged &&
+      (force || now - (kmUpdate?.remoteCheckedAt || 0) >= REMOTE_POLL_INTERVAL_MS);
 
     if (!shouldCheckCws && !shouldCheckGithub) {
       return;
@@ -293,7 +264,7 @@ export async function pollForUpdateSilently(force = false): Promise<void> {
           cws?.status === 'update_available' || cws?.status === 'no_update' || cws?.status === 'throttled'
             ? cws.status
             : 'error';
-        await storeUpdate({ checkedAt: Date.now(), lastCheckStatus: checkStatus });
+        await storeUpdate({ checkedAt: Date.now(), lastCheckStatus: checkStatus, cwsPending: false });
         if (cws?.status === 'update_available') {
           const targetVersion = cws.version || kmUpdate?.availableVersion || currentVersion;
           if (!crxReadyVersion) {
@@ -330,17 +301,33 @@ export async function pollForUpdateSilently(force = false): Promise<void> {
 export function checkForUpdate(options: { includeRemote?: boolean; bypassThrottle?: boolean } = {}): Promise<void> {
   if (checking) return checking;
   checking = (async () => {
-    const { kmUpdate } = await readUpdate();
-    if (kmUpdate?.availableVersion && ['available', 'waiting', 'installing'].includes(kmUpdate.status) && kmUpdate.source !== 'github') {
+    const cwsManaged = isCwsManaged();
+    let { kmUpdate } = await readUpdate();
+
+    if (cwsManaged && (kmUpdate?.source === 'github' || kmUpdate?.cwsPending)) {
+      await storeUpdate({
+        status: 'idle',
+        availableVersion: undefined,
+        source: undefined,
+        cwsPending: false,
+        cwsReady: false,
+        releaseUrl: undefined,
+        notes: undefined,
+        error: undefined
+      });
+      ({ kmUpdate } = await readUpdate());
+    }
+
+    if (kmUpdate?.availableVersion && ['available', 'waiting', 'installing'].includes(kmUpdate.status) && kmUpdate.source === 'cws') {
       await applyPendingUpdate();
       return;
     }
-    const isGithubPending = Boolean(kmUpdate?.availableVersion && kmUpdate.source === 'github');
-    if (!options.bypassThrottle && !isGithubPending && Date.now() - (kmUpdate?.checkedAt || 0) < 60000) {
-      await storeUpdate({ status: 'throttled', lastCheckStatus: 'throttled' });
+
+    if (!options.bypassThrottle && Date.now() - (kmUpdate?.checkedAt || 0) < 60000) {
+      await storeUpdate({ status: 'throttled', lastCheckStatus: 'throttled', cwsPending: false });
       return;
     }
-    await storeUpdate({ status: 'checking', checkedAt: Date.now(), error: undefined });
+    await storeUpdate({ status: 'checking', checkedAt: Date.now(), cwsPending: false, error: undefined });
     try {
       const result = await chrome.runtime.requestUpdateCheck();
       if (result.status === 'update_available') {
@@ -362,7 +349,8 @@ export function checkForUpdate(options: { includeRemote?: boolean; bypassThrottl
         await applyPendingUpdate();
         return;
       }
-      if (options.includeRemote && (result.status === 'no_update' || result.status === 'throttled')) {
+
+      if (!cwsManaged && options.includeRemote && (result.status === 'no_update' || result.status === 'throttled')) {
         const remote = await checkGithubLatestRelease();
         const currentVersion = chrome.runtime.getManifest().version;
         if (remote && isNewerVersion(remote.version, currentVersion)) {
@@ -370,24 +358,30 @@ export function checkForUpdate(options: { includeRemote?: boolean; bypassThrottl
           return;
         }
       }
+
       const latest = await readUpdate();
       const currentVersion = chrome.runtime.getManifest().version;
       if (
+        !cwsManaged &&
         latest.kmUpdate?.availableVersion &&
         latest.kmUpdate.source === 'github' &&
         isNewerVersion(latest.kmUpdate.availableVersion, currentVersion)
       ) {
         await storeUpdate({
           status: 'available',
-          cwsPending: isCwsManaged() || Boolean(latest.kmUpdate.cwsPending),
+          cwsPending: false,
           cwsReady: false,
           lastCheckStatus: result.status
         });
       } else {
-        await storeUpdate({ status: result.status, lastCheckStatus: result.status });
+        await storeUpdate({
+          status: result.status,
+          lastCheckStatus: result.status,
+          cwsPending: false
+        });
       }
     } catch (err: any) {
-      await storeUpdate({ status: 'error', lastCheckStatus: 'error', error: String(err?.message || err) });
+      await storeUpdate({ status: 'error', lastCheckStatus: 'error', cwsPending: false, error: String(err?.message || err) });
     }
   })().finally(() => { checking = null; });
   return checking;

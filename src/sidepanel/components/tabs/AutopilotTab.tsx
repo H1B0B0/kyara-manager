@@ -251,7 +251,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
     settings.renaissanceFocusEnabled && t('panelBuyOrdersRebirth')
   ].filter(Boolean);
 
-  const drawerCadence = Math.max(20, Number(settings.loopIntervalSec) || 45);
+  const drawerCadence = Math.max(30, Number(settings.loopIntervalSec) || 60);
   const ready = Boolean(dashboard?.authenticated);
   const pityCirc = 2 * Math.PI * 18;
   const pityDashOffset = pityCirc * (1 - pityPct / 100);
@@ -279,13 +279,6 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
             <span className="v3-album-chip">{formatNumber(completionPct, { maximumFractionDigits: 1 })} %</span>
           </div>
         </section>
-
-        <DailyChecklistBar
-          dashboard={dashboard}
-          onNavigateTab={(tab) => onNavigateTab?.(tab)}
-          onOpenDailyPack={handleOpenDailyPack}
-          onClaimMissions={handleRunCycle}
-        />
 
         <section className="v3-bento-grid" aria-label={t('shellKpiLabel')}>
           <div className="v3-bento-card v3-bento-card--tall">
@@ -327,9 +320,10 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
                   </div>
                 </div>
                 <div className={`bento-ring-wrap${pityPulsing ? ' is-progressing' : ''}`} aria-label={`${pityPct}%`}>
-                  <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+                  <svg className="bento-ring-svg" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
                     <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="4.5" />
                     <circle
+                      className="bento-ring-value"
                       cx="22" cy="22" r="18" fill="none" stroke="var(--purple)" strokeWidth="4.5"
                       strokeDasharray={pityCirc.toFixed(1)} strokeDashoffset={pityDashOffset.toFixed(1)}
                       strokeLinecap="round"
@@ -345,7 +339,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
                 <button type="button" className="v3-split-cell" onClick={() => onNavigateTab?.('market')}>
                   <span className="v3-bento-title">{t('tabMarket')}</span>
                   <span className="v3-split-val">{listingsCount} / {listingsMax}</span>
-                  <span className="v3-split-sub">{dealsCount} {t('panelMarketOffersCount', { count: dealsCount }).toLowerCase()}</span>
+                  <span className="v3-split-sub">{t('panelMarketOffersCount', { count: dealsCount })}</span>
                 </button>
                 <button type="button" className="v3-split-cell" onClick={() => toggleModule('games')}>
                   <span className="v3-bento-title">{t('shellArcadeTitle')}</span>
@@ -359,6 +353,13 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
       </div>
 
       {/* Desktop + Narrow Unified Cockpit */}
+      <DailyChecklistBar
+        dashboard={dashboard}
+        onNavigateTab={(tab) => onNavigateTab?.(tab)}
+        onOpenDailyPack={handleOpenDailyPack}
+        onClaimMissions={handleRunCycle}
+      />
+
       <div className="autopilot-cockpit-grid">
         <div className="cockpit-col cockpit-col--main">
           {isPityNear && (

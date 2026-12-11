@@ -117,7 +117,8 @@ data class MobilePrefs(
     val dynamicBackground: Boolean = true,
     val lightTheme: Boolean = false,
     val themeOnboardingShown: Boolean = false,
-    val lastNotifiedUpdateVersion: String = ""
+    val lastNotifiedUpdateVersion: String = "",
+    val dismissedUpdateVersion: String = ""
 )
 
 @Immutable

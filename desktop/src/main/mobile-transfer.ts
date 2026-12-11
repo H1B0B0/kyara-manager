@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import { DEFAULT_SETTINGS } from '../../../src/types/settings';
 import type { AccountStore } from './accounts';
 import type { MobileTransferQrPayload } from '../shared/types';
+import type { SupportedLanguage } from '../../../src/lib/i18n/language';
+import { mainText } from './main-i18n';
 
 export const KM_SYNC_PREFIX = 'KM-SYNC1:';
 const SINGLE_QR_MAX_LEN = 1800;
@@ -125,7 +127,7 @@ export function encodeMobileTransferPayload(
 /** Builds SVG QR code(s) ready to display inside the Desktop UI for offline phone scanning. */
 export async function buildMobileTransferQr(
   store: Pick<AccountStore, 'getAccounts' | 'getConfig' | 'storageGet'>,
-  opts: MobileTransferOptions = {}
+  opts: MobileTransferOptions & { lang?: SupportedLanguage } = {}
 ): Promise<MobileTransferQrPayload> {
   try {
     const encoded = encodeMobileTransferPayload(store, opts);
@@ -150,7 +152,7 @@ export async function buildMobileTransferQr(
   } catch (err: any) {
     return {
       ok: false,
-      error: err?.message || 'Impossible de générer le QR code de transfert.',
+      error: err?.message || mainText(opts.lang || 'fr', 'transfer.qrError'),
       chunks: [],
       qrSvgs: [],
       code: '',

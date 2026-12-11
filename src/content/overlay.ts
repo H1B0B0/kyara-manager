@@ -1,3 +1,5 @@
+import { t } from '../lib/i18n';
+
 const OVERLAY_ID = 'km-cockpit-overlay';
 const DRAWER_PUSH_CLASS = 'km-drawer-pushed';
 const DRAWER_MODE_KEY = 'km:drawerMode';
@@ -27,7 +29,7 @@ function syncDrawerLayout(overlay: HTMLElement | null, open: boolean): void {
   }
   const toggleBtn = overlay?.querySelector?.('.km-drawer-mode-btn') as HTMLElement | null;
   if (toggleBtn) {
-    toggleBtn.title = mode === 'push' ? 'Passer en mode flottant (sans décaler Kyara)' : 'Passer en tiroir ancré (décaler Kyara)';
+    toggleBtn.title = mode === 'push' ? t('shellOverlayFloatTitle') : t('shellOverlayPushTitle');
     toggleBtn.setAttribute('aria-label', toggleBtn.title);
     toggleBtn.textContent = mode === 'push' ? '◧' : '❐';
   }

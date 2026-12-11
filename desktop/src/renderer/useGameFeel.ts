@@ -108,6 +108,9 @@ export function useAnimatedNumber(target: number, { duration = 420 } = {}) {
         setIsFlashing(false);
         setDelta(null);
       }, 880);
+    } else {
+      setIsFlashing(false);
+      setDelta(null);
     }
 
     if (reduced || duration <= 0) {

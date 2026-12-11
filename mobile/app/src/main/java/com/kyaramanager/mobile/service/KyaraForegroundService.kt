@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class KyaraForegroundService : Service() {
-    private val serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var schedulerJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotifSignature: String? = null
@@ -60,6 +60,14 @@ class KyaraForegroundService : Service() {
                 explicitStop = true
                 schedulerJob?.cancel()
                 runtime.stopAllPilotsFromNotification()
+                KyaraKeepAliveScheduler.cancelAll(applicationContext)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(true)
+                }
+                stopSelf()
                 return START_NOT_STICKY
             }
             KyaraNotificationHelper.ACTION_SYNC_ALL -> {
@@ -110,10 +118,12 @@ class KyaraForegroundService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         if (!explicitStop && runtime.shouldRunBackgroundService()) {
             KyaraKeepAliveScheduler.ensureWatchdog(applicationContext)
-            KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, 60_000L)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_DETACH)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
         }
         stopSelf(startId)
     }
@@ -168,12 +178,11 @@ class KyaraForegroundService : Service() {
             val prefs = runtime.uiState.value.prefs
             val ecoNow = prefs.batteryEcoMode || isBatterySaverActive()
             val keepAwakePref = prefs.keepWakeLock && !ecoNow
-            if (keepAwakePref) acquireWakeBurst(20_000L)
+            val timeoutSec = if (ecoNow) 25L else 45L
+            if (keepAwakePref) acquireWakeBurst((timeoutSec + 5L) * 1000L)
 
             val cycleFuture = runCatching { runtime.bridge.tickSchedulerWithHandle() }.getOrNull()
             if (cycleFuture != null) {
-                val timeoutSec = if (ecoNow) 25L else 45L
-                acquireWakeBurst((timeoutSec + 5L) * 1000L)
                 runCatching { cycleFuture.get(timeoutSec, TimeUnit.SECONDS) }
             }
             runtime.maybeRunBackgroundMaintenance()

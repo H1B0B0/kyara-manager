@@ -82,7 +82,8 @@ class AccountStore(
                 dynamicBackground = obj.optBoolean("dynamicBackground", true),
                 lightTheme = obj.optBoolean("lightTheme", false),
                 themeOnboardingShown = obj.optBoolean("themeOnboardingShown", false),
-                lastNotifiedUpdateVersion = obj.optString("lastNotifiedUpdateVersion", "")
+                lastNotifiedUpdateVersion = obj.optString("lastNotifiedUpdateVersion", ""),
+                dismissedUpdateVersion = obj.optString("dismissedUpdateVersion", "")
             )
         }
         if (accounts.none { it.id == prefs.selectedAccountId }) {
@@ -112,7 +113,7 @@ class AccountStore(
 
     fun updateDiscordConfig(cfg: DiscordConfig): DiscordConfig = synchronized(lock) {
         discord = DiscordDropNotifier.normalizeConfig(cfg)
-        atomicWriteText(discordFile, ExtensionMigration.discordToJson(discord).toString(2))
+        writeSerialized(discordFile, ExtensionMigration.discordToJson(discord).toString(2))
         discord
     }
 
@@ -379,7 +380,7 @@ class AccountStore(
                 put("createdAt", acc.createdAt)
             })
         }
-        atomicWriteText(accountsFile, arr.toString(2))
+        writeSerialized(accountsFile, arr.toString(2))
     }
 
     private fun persistPrefsLocked() {
@@ -397,8 +398,17 @@ class AccountStore(
             put("lightTheme", prefs.lightTheme)
             put("themeOnboardingShown", prefs.themeOnboardingShown)
             put("lastNotifiedUpdateVersion", prefs.lastNotifiedUpdateVersion)
+            put("dismissedUpdateVersion", prefs.dismissedUpdateVersion)
         }
-        atomicWriteText(prefsFile, obj.toString(2))
+        writeSerialized(prefsFile, obj.toString(2))
+    }
+
+    private fun writeSerialized(target: File, payload: String) {
+        if (asyncLocalPersist) {
+            persistExecutor.execute { atomicWriteText(target, payload) }
+        } else {
+            atomicWriteText(target, payload)
+        }
     }
 
     private fun persistLocalLocked(accountId: String, map: JSONObject) {
@@ -431,9 +441,12 @@ class AccountStore(
             null
         }
 
+        private val tmpSeq = java.util.concurrent.atomic.AtomicLong(0L)
+
         fun atomicWriteText(target: File, content: String) {
             target.parentFile?.mkdirs()
-            val tmp = File(target.parentFile, "${target.name}.tmp")
+            val seq = tmpSeq.incrementAndGet()
+            val tmp = File(target.parentFile, "${target.name}.$seq.tmp")
             tmp.writeText(content, Charsets.UTF_8)
             if (!tmp.renameTo(target)) {
                 target.writeText(content, Charsets.UTF_8)

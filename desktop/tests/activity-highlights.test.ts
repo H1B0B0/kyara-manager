@@ -97,4 +97,59 @@ describe('classifyActivityHighlight', () => {
     });
     expect(mythicSold.tier).toBe('mega-chakra');
   });
+
+  it('supports EN and ES mythic/legendary drops, net Chakra sales, purchase filtering, and localized badges', () => {
+    expect(
+      classifyActivityHighlight(
+        { type: 'open', message: 'Mythic drop: Satoru Gojo in Awakening Pack!' },
+        'en'
+      )
+    ).toEqual({
+      kind: 'drop',
+      tier: 'mythic',
+      chakraGain: null,
+      badge: '✦ Mythic'
+    });
+
+    expect(
+      classifyActivityHighlight(
+        { type: 'open', message: 'Legendary drop: Killua Zoldyck in Classic Pack!' },
+        'en'
+      )
+    ).toEqual({
+      kind: 'drop',
+      tier: 'legendary',
+      chakraGain: null,
+      badge: 'Legendary'
+    });
+
+    expect(
+      classifyActivityHighlight(
+        { type: 'open', message: 'Tirada Mítica: Satoru Gojo en sobre Despertar!' },
+        'es'
+      )
+    ).toEqual({
+      kind: 'drop',
+      tier: 'mythic',
+      chakraGain: null,
+      badge: '✦ Mítica'
+    });
+
+    expect(
+      classifyActivityHighlight(
+        { type: 'open', message: 'Carta Legendaria conseguida en sobre Clásico' },
+        'es'
+      )
+    ).toEqual({
+      kind: 'drop',
+      tier: 'legendary',
+      chakraGain: null,
+      badge: 'Legendaria'
+    });
+
+    expect(extractPositiveChakraGain('Card sold: Gojo for 950 ◆ (net +902 ◆)', 'sold')).toBe(902);
+    expect(extractPositiveChakraGain('Carta vendida: Gojo por 950 ◆ (neto +902 ◆)', 'sold')).toBe(902);
+    expect(extractPositiveChakraGain('Buy order placed for Gojo +400 ◆', 'buy')).toBeNull();
+    expect(extractPositiveChakraGain('Comprado Gojo [M] por 900 ◆', 'buy')).toBeNull();
+  });
 });

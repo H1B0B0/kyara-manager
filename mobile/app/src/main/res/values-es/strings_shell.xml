@@ -21,7 +21,7 @@
     <string name="shell_dynamic_background_details">Halos de color en el fondo que se desactivan automáticamente en modo Ahorro de batería.</string>
     <string name="shell_device_colors">Colores del teléfono (Material You)</string>
     <string name="shell_device_colors_details">Usa los colores de tu fondo de pantalla para el tema de Kyara.</string>
-    <string name="shell_background_settings">Segundo plano, batería y Nothing OS</string>
+    <string name="shell_background_settings">Segundo plano y batería en Android</string>
     <string name="shell_persistent_service">Servicio persistente en segundo plano</string>
     <string name="shell_persistent_service_details">Sigue funcionando al cerrar la app desde Recientes y en el modo Doze.</string>
     <string name="shell_battery_preset">Modo Ahorro de batería (recomendado)</string>
@@ -38,7 +38,7 @@
     <string name="shell_notifications_blocked">Notificaciones · Bloqueadas</string>
     <string name="shell_service_active">Servicio · Activo</string>
     <string name="shell_service_stopped">Servicio · Detenido</string>
-    <string name="shell_battery_tip">En Nothing OS y Android 15, abre Información de la aplicación → Batería. Elige «Sin restricciones» y desactiva «Pausar actividad si no se usa».</string>
+    <string name="shell_battery_tip">En Android 15, abre Información de la aplicación → Batería. Elige «Sin restricciones» y desactiva «Pausar actividad si no se usa».</string>
     <string name="shell_battery_ok">Batería OK</string>
     <string name="shell_disable_eco">Desactivar optimización</string>
     <string name="shell_app_info">Información de la app (SO)</string>
@@ -121,4 +121,17 @@
     <string name="shell_notification_drop_title">Tirada %1$s · %2$s</string>
     <string name="shell_notification_drop_text">%1$s%2$s (%3$s)%4$s</string>
     <string name="shell_notification_update_action">Toca para descargar e instalar Kyara Manager%1$s.</string>
+    <string name="shell_update_up_to_date">Kyara Manager Mobile está actualizado (v%1$s).</string>
+    <string name="shell_update_unknown_sources">Permite «Instalar apps desconocidas» para Kyara Manager y vuelve a tocar Descargar e instalar.</string>
+    <string name="shell_update_download_failed">No se pudo descargar la actualización.</string>
+    <string name="shell_update_http_failed">Error al descargar el APK (HTTP %1$d).</string>
+    <string name="shell_update_empty_body">Respuesta vacía al descargar el APK.</string>
+    <string name="shell_update_invalid_package">El archivo descargado no es un APK de Android válido.</string>
+    <string name="shell_update_apk_missing">No se encontró el archivo APK.</string>
+    <string name="shell_update_installer_failed">No se pudo abrir el instalador de Android.</string>
+    <string name="shell_update_play_managed">Las actualizaciones se gestionan automáticamente desde Google Play.</string>
+    <string name="shell_update_cancel">Cancelar</string>
+    <string name="shell_transfer_qr_chunk">QR %1$d/%2$d escaneado — escanea el siguiente QR en tu PC.</string>
+    <string name="shell_transfer_success_multi">Transferencia completada · %1$d cuenta(s), %2$d fijadas, %3$d deseos%4$s</string>
+    <string name="shell_transfer_multi_battery"> (Varias cuentas: mayor consumo de batería)</string>
 </resources>

@@ -10,6 +10,8 @@ import {
   validateMacInstallTarget,
   type StagedMacUpdate
 } from './mac-updater';
+import type { SupportedLanguage } from '../../../src/lib/i18n/language';
+import { mainText } from './main-i18n';
 import type { UpdaterStatus } from '../shared/types';
 
 const { autoUpdater } = updaterPkg;
@@ -45,6 +47,7 @@ export interface UpdaterDeps {
   onStatus: (status: UpdaterStatus) => void;
   initialDelayMs?: number;
   installDelayMs?: number;
+  getLanguage?: () => SupportedLanguage;
   macOps?: Partial<MacUpdaterOps>;
 }
 
@@ -68,6 +71,10 @@ export class DesktopUpdater {
     this.status = { status: 'idle', currentVersion: deps.currentVersion };
   }
 
+  private lang(): SupportedLanguage {
+    return this.deps.getLanguage?.() || 'fr';
+  }
+
   getStatus(): UpdaterStatus {
     return { ...this.status };
   }
@@ -86,7 +93,7 @@ export class DesktopUpdater {
       autoUpdater.on('checking-for-update', () => {
         this.setStatus({
           status: 'checking',
-          message: 'Vérification des mises à jour GitHub…',
+          message: mainText(this.lang(), 'updater.checking'),
           lastCheckedAt: Date.now()
         });
       });
@@ -95,7 +102,7 @@ export class DesktopUpdater {
           status: 'available',
           availableVersion: info?.version,
           progressPct: 0,
-          message: `Nouvelle version v${info?.version || ''} détectée — téléchargement…`
+          message: mainText(this.lang(), 'updater.available', { version: info?.version || '' })
         });
       });
       autoUpdater.on('download-progress', (p: any) => {
@@ -106,7 +113,7 @@ export class DesktopUpdater {
           bytesPerSec: typeof p?.bytesPerSecond === 'number' ? p.bytesPerSecond : undefined,
           downloadedBytes: typeof p?.transferred === 'number' ? p.transferred : undefined,
           totalBytes: typeof p?.total === 'number' ? p.total : undefined,
-          message: `Téléchargement : ${pct}%`
+          message: mainText(this.lang(), 'updater.downloading', { pct })
         });
       });
       autoUpdater.on('update-not-available', () => {
@@ -118,7 +125,7 @@ export class DesktopUpdater {
           downloadedBytes: undefined,
           totalBytes: undefined,
           releaseUrl: undefined,
-          message: 'Application à jour.',
+          message: mainText(this.lang(), 'updater.upToDate'),
           lastCheckedAt: Date.now()
         });
       });
@@ -128,7 +135,7 @@ export class DesktopUpdater {
           availableVersion: info?.version || this.status.availableVersion,
           progressPct: 100,
           bytesPerSec: undefined,
-          message: `Mise à jour v${info?.version || ''} prête à installer.`
+          message: mainText(this.lang(), 'updater.ready', { version: info?.version || '' })
         });
       });
       autoUpdater.on('error', (err) => {
@@ -136,7 +143,7 @@ export class DesktopUpdater {
         this.setStatus({
           status: 'error',
           releaseUrl: DESKTOP_RELEASES_URL,
-          message: err?.message ? String(err.message) : 'Erreur lors de la vérification de mise à jour'
+          message: err?.message ? String(err.message) : mainText(this.lang(), 'updater.errorCheck')
         });
       });
     }
@@ -161,7 +168,7 @@ export class DesktopUpdater {
     if (!this.deps.isPackaged) {
       this.setStatus({
         status: 'idle',
-        message: 'Mode développement local (auto-update actif sur build packagé GitHub Releases).',
+        message: mainText(this.lang(), 'updater.devMode'),
         lastCheckedAt: Date.now()
       });
       return this.getStatus();
@@ -183,21 +190,22 @@ export class DesktopUpdater {
       this.setStatus({
         status: 'error',
         releaseUrl: DESKTOP_RELEASES_URL,
-        message: err?.message || 'Impossible de contacter GitHub Releases.'
+        message: err?.message || mainText(this.lang(), 'updater.githubUnreachable')
       });
     }
     return this.getStatus();
   }
 
   private async checkMac(): Promise<UpdaterStatus> {
+    const lang = this.lang();
     this.setStatus({
       status: 'checking',
       releaseUrl: undefined,
-      message: 'Vérification des mises à jour GitHub…',
+      message: mainText(lang, 'updater.checking'),
       lastCheckedAt: Date.now()
     });
     try {
-      const manifest = await this.macOps.fetchManifest(this.arch);
+      const manifest = await this.macOps.fetchManifest(this.arch, undefined, undefined, lang);
       if (!manifest || compareSemver(manifest.version, this.deps.currentVersion) <= 0) {
         this.setStatus({
           status: 'idle',
@@ -207,7 +215,7 @@ export class DesktopUpdater {
           downloadedBytes: undefined,
           totalBytes: undefined,
           releaseUrl: undefined,
-          message: 'Application à jour.',
+          message: mainText(lang, 'updater.upToDate'),
           lastCheckedAt: Date.now()
         });
         return this.getStatus();
@@ -218,7 +226,7 @@ export class DesktopUpdater {
           status: 'downloaded',
           availableVersion: manifest.version,
           progressPct: 100,
-          message: `Mise à jour v${manifest.version} prête à installer.`
+          message: mainText(lang, 'updater.ready', { version: manifest.version })
         });
         return this.getStatus();
       }
@@ -229,11 +237,12 @@ export class DesktopUpdater {
         progressPct: 0,
         totalBytes: manifest.size,
         releaseUrl: DESKTOP_RELEASES_URL,
-        message: `Nouvelle version v${manifest.version} détectée — téléchargement…`
+        message: mainText(lang, 'updater.available', { version: manifest.version })
       });
 
       const staged = await this.macOps.downloadAndStage({
         manifest,
+        lang,
         onProgress: (p) => {
           this.setStatus({
             status: 'downloading',
@@ -242,7 +251,7 @@ export class DesktopUpdater {
             downloadedBytes: p.downloadedBytes,
             totalBytes: p.totalBytes,
             bytesPerSec: p.bytesPerSec,
-            message: `Téléchargement v${manifest.version} : ${p.progressPct}%`
+            message: mainText(lang, 'updater.downloadingMac', { version: manifest.version, pct: p.progressPct })
           });
         },
         onVerifying: () => {
@@ -251,7 +260,7 @@ export class DesktopUpdater {
             availableVersion: manifest.version,
             progressPct: 100,
             bytesPerSec: undefined,
-            message: 'Vérification de la signature SHA-512…'
+            message: mainText(lang, 'updater.verifying')
           });
         }
       });
@@ -263,14 +272,14 @@ export class DesktopUpdater {
         progressPct: 100,
         bytesPerSec: undefined,
         releaseUrl: DESKTOP_RELEASES_URL,
-        message: `Mise à jour v${manifest.version} prête à installer.`
+        message: mainText(lang, 'updater.ready', { version: manifest.version })
       });
     } catch (err: any) {
       this.setStatus({
         status: 'error',
         releaseUrl: DESKTOP_RELEASES_URL,
         bytesPerSec: undefined,
-        message: err?.message || 'Erreur lors de la mise à jour macOS.'
+        message: err?.message || mainText(lang, 'updater.macError')
       });
     }
     return this.getStatus();
@@ -281,18 +290,19 @@ export class DesktopUpdater {
     if (!this.deps.isPackaged || this.status.status !== 'downloaded') return false;
     this.installing = true;
 
+    const lang = this.lang();
     try {
       const stagedMac = this.stagedMac;
       const macTarget = this.platform === 'darwin'
-        ? await this.macOps.validateTarget(this.macOps.resolveAppPath(this.deps.execPath ?? process.execPath))
+        ? await this.macOps.validateTarget(this.macOps.resolveAppPath(this.deps.execPath ?? process.execPath), lang)
         : null;
       if (macTarget !== null && (!macTarget.ok || !stagedMac)) {
-        throw new Error(macTarget.ok === false ? macTarget.reason : 'Mise à jour macOS introuvable.');
+        throw new Error(macTarget.ok === false ? macTarget.reason : mainText(lang, 'updater.macMissing'));
       }
       this.setStatus({
         status: 'installing',
         progressPct: 100,
-        message: `Installation de v${this.status.availableVersion || ''} et redémarrage…`
+        message: mainText(lang, 'updater.installing', { version: this.status.availableVersion || '' })
       });
       const delay = this.deps.installDelayMs ?? INSTALL_ANIM_DELAY_MS;
       if (delay > 0) await new Promise((r) => setTimeout(r, delay));
@@ -319,7 +329,7 @@ export class DesktopUpdater {
       this.setStatus({
         status: 'error',
         releaseUrl: DESKTOP_RELEASES_URL,
-        message: err?.message || 'Impossible d’installer la mise à jour.'
+        message: err?.message || mainText(lang, 'updater.installFailed')
       });
       return false;
     }

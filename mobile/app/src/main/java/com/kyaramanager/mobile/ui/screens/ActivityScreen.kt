@@ -97,10 +97,14 @@ fun ActivityScreen(
     val filteredJournal = remember(state.journal, journalFilter, journalAccountId) {
         state.journal.filter { entry ->
             val matchesAcc = journalAccountId == "ALL" || entry.accountId == journalAccountId
+            val kindLow = entry.kind.lowercase(Locale.ROOT)
             val matchesCat = when (journalFilter) {
-                "DROPS" -> matchesJournalKeywords(entry, "drop", "mythique", "légendaire", "avent", "noël", "cadeau")
-                "MARKET" -> matchesJournalKeywords(entry, "vente", "vendu", "achat", "marché", "recycl")
-                "ALERTS" -> matchesJournalKeywords(entry, "erreur", "429", "bloqué", "choix", "error", "warn", "expir")
+                "DROPS" -> kindLow in setOf("drop", "open", "advent") ||
+                    matchesJournalKeywords(entry, "drop", "tirage", "pull", "tirada", "mythique", "mythic", "mítica", "légendaire", "legendary", "legendaria", "avent", "advent", "adviento", "noël", "cadeau")
+                "MARKET" -> kindLow in setOf("sell", "sold", "buy", "recycle", "market", "trade") ||
+                    matchesJournalKeywords(entry, "vente", "vendu", "sold", "sell", "venta", "listed", "achat", "bought", "purchas", "compr", "marché", "market", "mercado", "recycl", "recicl")
+                "ALERTS" -> kindLow in setOf("error", "warn", "alert") ||
+                    matchesJournalKeywords(entry, "erreur", "429", "bloqué", "block", "bloque", "choix", "error", "warn", "expir", "fallo", "échec", "failed")
                 else -> true
             }
             matchesAcc && matchesCat
@@ -394,21 +398,27 @@ private fun EmptyActivityMessage(text: String) {
 }
 
 private fun matchesJournalKeywords(entry: JournalEntry, vararg needles: String): Boolean {
-    val hay = "${entry.kind} ${entry.text} ${entry.detail}".lowercase(Locale.FRANCE)
+    val hay = "${entry.kind} ${entry.text} ${entry.detail}".lowercase(Locale.ROOT)
     return needles.any { hay.contains(it) }
 }
 
 @Composable
-private fun classifyJournalVisual(entry: JournalEntry): Pair<androidx.compose.ui.graphics.Color, String> =
-    when {
-        matchesJournalKeywords(entry, "erreur", "429", "bloqué", "choix", "error", "warn", "expir") ->
+private fun classifyJournalVisual(entry: JournalEntry): Pair<androidx.compose.ui.graphics.Color, String> {
+    val kindLow = entry.kind.lowercase(Locale.ROOT)
+    return when {
+        kindLow in setOf("error", "warn", "alert") ||
+            matchesJournalKeywords(entry, "erreur", "429", "bloqué", "block", "bloque", "choix", "error", "warn", "expir", "fallo", "échec", "failed") ->
             ObsidianColors.Warning to stringResource(R.string.screen_journal_badge_alert)
-        matchesJournalKeywords(entry, "avent", "noël", "cadeau") ->
+        kindLow == "advent" ||
+            matchesJournalKeywords(entry, "avent", "advent", "adviento", "noël", "cadeau") ->
             ObsidianColors.Emerald to stringResource(R.string.screen_journal_badge_advent)
-        matchesJournalKeywords(entry, "drop", "mythique", "légendaire") ->
+        kindLow in setOf("drop", "open") ||
+            matchesJournalKeywords(entry, "drop", "tirage", "pull", "tirada", "mythique", "mythic", "mítica", "légendaire", "legendary", "legendaria") ->
             ObsidianColors.Gold to stringResource(R.string.screen_journal_badge_drop)
-        matchesJournalKeywords(entry, "vente", "vendu", "achat", "marché", "recycl") ->
+        kindLow in setOf("sell", "sold", "buy", "recycle", "market", "trade") ||
+            matchesJournalKeywords(entry, "vente", "vendu", "sold", "sell", "venta", "listed", "achat", "bought", "purchas", "compr", "marché", "market", "mercado", "recycl", "recicl") ->
             ObsidianColors.Rare to stringResource(R.string.screen_market)
         else ->
             ObsidianColors.Vermilion to stringResource(R.string.screen_journal_badge_pilot)
     }
+}

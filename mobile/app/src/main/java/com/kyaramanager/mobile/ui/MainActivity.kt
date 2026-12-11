@@ -74,6 +74,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -107,12 +108,15 @@ import com.kyaramanager.mobile.KyaraRuntime
 import com.kyaramanager.mobile.MobileTab
 import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.core.AppLanguage
+import com.kyaramanager.mobile.core.MobileUpdateCoordinator
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
 import com.kyaramanager.mobile.ui.components.AnimatedAuroraBackdrop
 import com.kyaramanager.mobile.ui.components.ExpressiveMotion
+import com.kyaramanager.mobile.ui.components.LocalAnimationsActive
 import com.kyaramanager.mobile.ui.components.MultiAccountWarningDialog
 import com.kyaramanager.mobile.ui.components.ThemeOnboardingDialog
 import com.kyaramanager.mobile.ui.components.UpdateModalDialog
+import com.kyaramanager.mobile.ui.components.rememberAnimationsActiveRoot
 import com.kyaramanager.mobile.ui.screens.ActivityScreen
 import com.kyaramanager.mobile.ui.screens.CockpitScreen
 import com.kyaramanager.mobile.ui.screens.DashboardScreen
@@ -296,6 +300,8 @@ private fun KyaraMobileRoot(
             .offset((-10000).dp, (-10000).dp)
     }
 
+    val animationsActive = rememberAnimationsActiveRoot()
+    CompositionLocalProvider(LocalAnimationsActive provides animationsActive) {
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedAuroraBackdrop(
             enabled = state.prefs.dynamicBackground && state.activeTab != MobileTab.KYARA_LIVE,
@@ -305,7 +311,12 @@ private fun KyaraMobileRoot(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent,
                 snackbarHost = {
-                    SnackbarHost(snackbarHostState) { data ->
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .padding(bottom = 84.dp)
+                    ) { data ->
                         Snackbar(
                             snackbarData = data,
                             shape = RoundedCornerShape(14.dp),
@@ -497,15 +508,20 @@ private fun KyaraMobileRoot(
         }
 
         val upd = state.updateInfo
-        if (upd?.hasUpdate == true && (state.dismissedUpdateVersion != upd.latestVersion || state.downloadProgress != null)) {
+        if (MobileUpdateCoordinator.isSelfUpdateAllowed(context) &&
+            upd?.hasUpdate == true &&
+            (state.dismissedUpdateVersion != upd.latestVersion || state.downloadProgress != null)
+        ) {
             UpdateModalDialog(
                 info = upd,
                 downloadProgress = state.downloadProgress,
+                errorMessage = state.updateError,
                 onInstallClick = { runtime.downloadAndInstallUpdate() },
+                onCancelDownload = { runtime.cancelUpdateDownload() },
                 onDismiss = { runtime.dismissUpdatePopup() }
             )
         }
-        if (!state.prefs.themeOnboardingShown) {
+        if (state.isHydrated && !state.prefs.themeOnboardingShown) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 ThemeOnboardingDialog(
                     lightTheme = state.prefs.lightTheme,
@@ -521,6 +537,7 @@ private fun KyaraMobileRoot(
                 }
             }
         }
+    }
     }
 }
 
@@ -618,7 +635,7 @@ private fun KyaraFloatingExpressiveDock(
                         label = "dockItemScale"
                     )
                     val itemBg = if (isSelected) activeAccent else Color.Transparent
-                    val itemTint = if (isSelected) Color.White else cs.onSurfaceVariant.copy(alpha = 0.72f)
+                    val itemTint = if (isSelected) cs.onPrimary else cs.onSurfaceVariant.copy(alpha = 0.72f)
 
                     Box(
                         contentAlignment = Alignment.Center,
@@ -672,7 +689,7 @@ private fun KyaraFloatingExpressiveDock(
                                     Spacer(Modifier.width(7.dp))
                                     Text(
                                         text = label,
-                                        color = Color.White,
+                                        color = cs.onPrimary,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
@@ -728,7 +745,7 @@ private fun KyaraFloatingExpressiveDock(
                 Icon(
                     imageVector = Icons.Rounded.Language,
                     contentDescription = stringResource(R.string.shell_nav_live),
-                    tint = if (isKyaraLiveSelected) Color.White else activeAccent,
+                    tint = if (isKyaraLiveSelected) cs.onPrimary else activeAccent,
                     modifier = Modifier.size(25.dp)
                 )
             }

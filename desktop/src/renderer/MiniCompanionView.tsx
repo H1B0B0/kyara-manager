@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import brandIcon from '../../../icons/icon-48.png';
 import { Maximize2, Pause, Play, Sparkles } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
-import { extractAccountMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
+import { extractAccountMetrics, MYTHIC_PITY_CAP, normalizeKyaraAssetUrl } from './dashboard-metrics';
 import { useAnimatedNumber, useLiveCountdown } from './useGameFeel';
 
 interface MiniCompanionViewProps {
@@ -99,7 +99,9 @@ export const MiniCompanionView: React.FC<MiniCompanionViewProps> = ({
     for (const snap of accounts) {
       const list = snap.bestPulls.length ? snap.bestPulls : snap.dashboard?.bestPulls || [];
       for (const p of list) {
-        if (p?.rarity === 'M' || p?.rarity === 'L') pulls.push({ ...p, accountName: snap.account.name });
+        if (p?.rarity === 'M' || p?.rarity === 'L') {
+          pulls.push({ ...p, image: normalizeKyaraAssetUrl(p.image), accountName: snap.account.name });
+        }
       }
     }
     pulls.sort((a, b) => Number(b.pulledAt || 0) - Number(a.pulledAt || 0));
@@ -143,7 +145,7 @@ export const MiniCompanionView: React.FC<MiniCompanionViewProps> = ({
           title={t('content.mini.expandDrop')}
         >
           {latestTrophy.image ? (
-            <img src={latestTrophy.image} alt={latestTrophy.name} />
+            <img src={latestTrophy.image} alt={latestTrophy.name} onError={(e) => { e.currentTarget.hidden = true; }} />
           ) : (
             <div className="mini-drop-foot__placeholder">{latestTrophy.rarity}</div>
           )}

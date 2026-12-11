@@ -2,6 +2,7 @@ import { useDesktopLocale, type DesktopTranslation } from './locale';
 import React, { useMemo, useState } from 'react';
 import { MessageSquareHeart, Send, RotateCcw, Sparkles, X, Check } from 'lucide-react';
 import type { DiscordConfig } from '../shared/types';
+import { useDialogA11y } from './useUiPolish';
 
 const DEFAULT_TEMPLATE =
   '✨ Coucou ! **{pseudo}** vient de drop une **{rarity}** : **{card}** ({series}) dans *{pack}* !';
@@ -52,6 +53,7 @@ export const DiscordModal: React.FC<{
   onClose: () => void;
 }> = ({ initial, onSave, onTest, onClose }) => {
   const { t } = useDesktopLocale();
+  const dialogRef = useDialogA11y(onClose);
   const [draft, setDraft] = useState<DiscordConfig>({ ...DEFAULT_CFG, ...initial, template: initial?.template || t('discord.defaultTemplate') });
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -61,6 +63,7 @@ export const DiscordModal: React.FC<{
   const toggleRarity = (r: string) => {
     setDraft((prev) => {
       const has = prev.rarities.includes(r);
+      if (has && prev.rarities.length <= 1) return prev;
       return { ...prev, rarities: has ? prev.rarities.filter((x) => x !== r) : [...prev.rarities, r] };
     });
   };
@@ -87,7 +90,7 @@ export const DiscordModal: React.FC<{
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card discord-modal" role="dialog" aria-modal="true" aria-labelledby="desktop-discord-title" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} className="modal-card discord-modal" role="dialog" aria-modal="true" aria-labelledby="desktop-discord-title" onClick={(e) => e.stopPropagation()}>
         <div className="panel__head">
           <h3 id="desktop-discord-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
             <MessageSquareHeart size={18} color="#818cf8" /> {t('discord.title')}

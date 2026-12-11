@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol, screen, shell } from 'electron';
 import { pathToFileURL } from 'node:url';
 import { AccountStore } from './accounts';
-import { resolveLanguage } from '../../../src/lib/i18n/language';
+import { resolveLanguage, type SupportedLanguage } from '../../../src/lib/i18n/language';
+import { mainText } from './main-i18n';
 import { AccountViewsManager } from './account-views';
 import { ChromeBridge } from './chrome-bridge';
 import { PowerAndTrayManager } from './power-and-tray';
@@ -97,8 +98,10 @@ async function boot(): Promise<void> {
     () => schedulePushState()
   );
 
+  let currentUiLanguage: SupportedLanguage = 'fr';
   const applyUiLanguage = (preference: unknown) => {
     const language = resolveLanguage(preference ?? 'auto', app.getLocale());
+    currentUiLanguage = language;
     views.setUiLanguage(language);
     powerTray.setUiLanguage(language);
   };
@@ -174,12 +177,14 @@ async function boot(): Promise<void> {
         store.storageSet(accountId, 'local', { kmSisterNeededIds: ids });
       }
     },
+    getLanguage: () => currentUiLanguage,
     onStateChanged: () => schedulePushState()
   });
 
   const updater = new DesktopUpdater({
     currentVersion: app.getVersion(),
     isPackaged: app.isPackaged,
+    getLanguage: () => currentUiLanguage,
     onBeforeInstallQuit: () => {
       isQuitting = true;
       mainWindow?.removeAllListeners('close');
@@ -249,11 +254,13 @@ async function boot(): Promise<void> {
     closeGamesView: (accId) => views.closeGamesView(accId),
     getAllAccountWebContents: (accId) => views.getAllAccountWebContents(accId),
     openKyaraUrlForAccount: (accId, url) => {
+      if (miniMode) applyMiniMode(false);
       const acc = store.getAccount(accId);
       if (acc && acc.mode === 'silent') store.updateAccount(accId, { mode: 'hybrid' });
       store.updateConfig({ selectedAccountId: accId });
       if (url) views.navigateAccount(accId, url);
       if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
         mainWindow.show();
         mainWindow.focus();
       }
@@ -366,14 +373,14 @@ async function boot(): Promise<void> {
   ipcMain.handle('km:desktop:test-discord', (_e, patch) => discordNotifier.sendTestDrop(patch));
   ipcMain.handle('km:desktop:set-mini-mode', (_e, p) => applyMiniMode(Boolean(p?.enabled)));
   ipcMain.handle('km:desktop:build-mobile-transfer-qr', (_e, p) =>
-    buildMobileTransferQr(store, { includeDiscord: p?.includeDiscord !== false })
+    buildMobileTransferQr(store, { includeDiscord: p?.includeDiscord !== false, lang: currentUiLanguage })
   );
   ipcMain.handle('km:desktop:import-extension-config', (_e, p) => {
     const targetId = String(p?.accountId || store.getConfig().selectedAccountId || '');
     const acc = store.getAccount(targetId);
-    if (!acc) return { ok: false, message: 'Compte cible introuvable.' };
-    const parsed = parseExtensionMigrationJson(String(p?.rawJson || ''));
-    if (!parsed.ok) return { ok: false, message: 'error' in parsed ? parsed.error : 'JSON invalide.' };
+    if (!acc) return { ok: false, message: mainText(currentUiLanguage, 'migration.accountNotFound') };
+    const parsed = parseExtensionMigrationJson(String(p?.rawJson || ''), currentUiLanguage);
+    if (!parsed.ok) return { ok: false, message: 'error' in parsed ? parsed.error : mainText(currentUiLanguage, 'migration.invalidShort') };
     const snap = buildSnapshot(acc.id);
     const curSettings = store.storageGet(acc.id, 'local', 'settings').settings || {};
     const nextSettings = {
@@ -388,7 +395,11 @@ async function boot(): Promise<void> {
     pushStateNow();
     return {
       ok: true,
-      message: `Importé sur ${acc.name} (${parsed.pinnedCards.length} carte(s) protégée(s), ${parsed.wishlist.length} envie(s)).`
+      message: mainText(currentUiLanguage, 'migration.imported', {
+        name: acc.name,
+        pinned: parsed.pinnedCards.length,
+        wishlist: parsed.wishlist.length
+      })
     };
   });
 
@@ -396,17 +407,55 @@ async function boot(): Promise<void> {
     ? path.join(desktopRoot, 'resources', 'icon.png')
     : path.join(extensionDir, 'icons', 'icon-128.png');
 
-  const showOnLaunch = !app.isPackaged || shouldShowDesktopOnLaunch(userData, app.getVersion(), process.platform, process.argv);
+  const wasOpenedAsHidden =
+    process.platform === 'darwin' && Boolean(app.getLoginItemSettings?.()?.wasOpenedAsHidden);
+  const showOnLaunch =
+    !app.isPackaged ||
+    shouldShowDesktopOnLaunch(userData, app.getVersion(), process.platform, process.argv, wasOpenedAsHidden);
+
+  const savedBounds = store.getConfig().windowBounds;
+  let initialWidth = 1440;
+  let initialHeight = 920;
+  let initialX: number | undefined;
+  let initialY: number | undefined;
+  if (
+    savedBounds &&
+    Number.isFinite(savedBounds.width) &&
+    Number.isFinite(savedBounds.height) &&
+    savedBounds.width >= 1020 &&
+    savedBounds.height >= 680
+  ) {
+    initialWidth = Math.round(savedBounds.width);
+    initialHeight = Math.round(savedBounds.height);
+    if (typeof savedBounds.x === 'number' && typeof savedBounds.y === 'number') {
+      const targetRect = { x: Math.round(savedBounds.x), y: Math.round(savedBounds.y), width: initialWidth, height: initialHeight };
+      const fitsDisplay = screen.getAllDisplays().some((d) => {
+        const wa = d.workArea;
+        return (
+          targetRect.x < wa.x + wa.width - 80 &&
+          targetRect.x + targetRect.width > wa.x + 80 &&
+          targetRect.y < wa.y + wa.height - 80 &&
+          targetRect.y + targetRect.height > wa.y
+        );
+      });
+      if (fitsDisplay) {
+        initialX = targetRect.x;
+        initialY = targetRect.y;
+      }
+    }
+  }
+
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
+    width: initialWidth,
+    height: initialHeight,
+    ...(initialX !== undefined && initialY !== undefined ? { x: initialX, y: initialY } : {}),
     minWidth: 1020,
     minHeight: 680,
     title: 'Kyara Manager Desktop',
     backgroundColor: '#050507',
     icon: iconFile,
-    show: showOnLaunch,
-    paintWhenInitiallyHidden: showOnLaunch,
+    show: false,
+    paintWhenInitiallyHidden: true,
     webPreferences: {
       preload: path.join(preloadDir, 'shell-preload.cjs'),
       contextIsolation: true,
@@ -414,6 +463,28 @@ async function boot(): Promise<void> {
       backgroundThrottling: true
     }
   });
+
+  mainWindow.once('ready-to-show', () => {
+    if (showOnLaunch && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+    }
+  });
+
+  let boundsTimer: NodeJS.Timeout | null = null;
+  const scheduleSaveWindowBounds = () => {
+    if (!mainWindow || mainWindow.isDestroyed() || miniMode || mainWindow.isMinimized() || mainWindow.isMaximized()) return;
+    if (boundsTimer) clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(() => {
+      boundsTimer = null;
+      if (!mainWindow || mainWindow.isDestroyed() || miniMode || mainWindow.isMinimized() || mainWindow.isMaximized()) return;
+      const b = mainWindow.getBounds();
+      if (b.width >= 1020 && b.height >= 680) {
+        store.updateConfig({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height } });
+      }
+    }, 500);
+  };
+  mainWindow.on('resize', scheduleSaveWindowBounds);
+  mainWindow.on('move', scheduleSaveWindowBounds);
 
   const notifyWindowVisibility = (visible: boolean) => {
     views.setWindowVisible(visible);
@@ -432,9 +503,6 @@ async function boot(): Promise<void> {
     if (miniMode) {
       savedNormalBounds = mainWindow.getBounds();
       currentCockpitDrawer = null;
-      for (const a of store.getAccounts()) {
-        if (a.mode !== 'silent') store.updateAccount(a.id, { mode: 'silent' });
-      }
       mainWindow.setMinimumSize(320, 420);
       mainWindow.setSize(368, 560);
       mainWindow.setAlwaysOnTop(true, 'floating');
@@ -445,7 +513,8 @@ async function boot(): Promise<void> {
         mainWindow.setBounds(savedNormalBounds);
         savedNormalBounds = null;
       } else {
-        mainWindow.setSize(1440, 920);
+        const wb = store.getConfig().windowBounds;
+        mainWindow.setSize(wb?.width && wb.width >= 1020 ? wb.width : 1440, wb?.height && wb.height >= 680 ? wb.height : 920);
       }
     }
     pushStateNow();
@@ -474,6 +543,14 @@ async function boot(): Promise<void> {
     }
   });
 
+  app.on('activate', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
   app.on('second-instance', (_event, argv) => {
     if (app.isPackaged && isWindowsUpdateLaunch(process.platform, argv)) return;
     if (mainWindow) {
@@ -492,6 +569,14 @@ async function boot(): Promise<void> {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    if (stateTimer) {
+      clearTimeout(stateTimer);
+      stateTimer = null;
+    }
+    if (boundsTimer) {
+      clearTimeout(boundsTimer);
+      boundsTimer = null;
+    }
     store.flushPendingWrites();
     updater.dispose();
     autoTrader.dispose();

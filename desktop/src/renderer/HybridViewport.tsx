@@ -1,6 +1,6 @@
 import { useDesktopLocale } from './locale';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, LogIn, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, LogIn, RefreshCw } from 'lucide-react';
 import type { AccountMode, AccountSnapshot, ViewportBounds } from '../shared/types';
 import { extractAccountMetrics } from './dashboard-metrics';
 
@@ -167,6 +167,25 @@ export const HybridViewport: React.FC<Props> = ({
               </button>
             )}
           </div>
+        </div>
+      ) : null}
+
+      {snapshot.lastError ? (
+        <div className="login-helper-bar">
+          <span>
+            <AlertTriangle size={13} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--warn)' }} />
+            <b>{t('content.hybrid.errorTitle')}</b> — {snapshot.lastError}
+          </span>
+          <button type="button" className="btn btn--sm" onClick={() => onReload(account.id)}>
+            <RefreshCw size={11} aria-hidden="true" /> {t('content.hybrid.reload')}
+          </button>
+        </div>
+      ) : snapshot.loading && !modalOpen ? (
+        <div className="login-helper-bar">
+          <span>
+            <RefreshCw size={12} aria-hidden="true" className="upd-spin" style={{ verticalAlign: 'middle', marginRight: 6 }} />
+            {t('content.hybrid.loading')}
+          </span>
         </div>
       ) : null}
 

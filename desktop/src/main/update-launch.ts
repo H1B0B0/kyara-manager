@@ -25,8 +25,10 @@ export function shouldShowDesktopOnLaunch(
   userData: string,
   version: string,
   platform: NodeJS.Platform,
-  argv: readonly string[]
+  argv: readonly string[],
+  wasOpenedAsHidden = false
 ): boolean {
+  if (argv.includes('--hidden') || wasOpenedAsHidden) return false;
   if (!isWindowsUpdateLaunch(platform, argv)) return true;
 
   const marker = path.join(userData, RESTART_MARKER);

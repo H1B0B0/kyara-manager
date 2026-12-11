@@ -209,7 +209,7 @@ describe('in-page-bars tactical bar refresh & wiki price fallback', () => {
     renderInPageBars(ctx);
     const bar101 = dom.doc.getElementById('km-inpage-wiki-bar');
     expect(bar101).not.toBeNull();
-    expect(bar101!.textContent).toContain('Carte #101');
+    expect(bar101!.textContent).toContain('Gojo Satoru');
     expect(bar101!.textContent).toContain('~100 ◆');
 
     // Navigate SPA to /wiki/202 (median7d is null, median30d is 200)
@@ -220,7 +220,7 @@ describe('in-page-bars tactical bar refresh & wiki price fallback', () => {
     expect(bar202).not.toBeNull();
     expect(bar202).not.toBe(bar101);
     expect(bar101!.isConnected).toBe(false);
-    expect(bar202!.textContent).toContain('Carte #202');
+    expect(bar202!.textContent).toContain('Naruto Uzumaki');
     expect(bar202!.textContent).toContain('~200 ◆');
     expect(bar202!.textContent).toContain('~180 ◆');
     expect(bar202!.textContent).toContain('150 ◆');

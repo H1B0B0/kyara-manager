@@ -48,9 +48,15 @@ const ExternalIcon: React.FC = () => (
   </svg>
 );
 
-const isWideCockpit = () =>
-  (typeof document !== 'undefined' && document.documentElement.classList.contains('km-mode-full')) ||
-  (typeof window !== 'undefined' && window.innerWidth >= 860);
+const isWideCockpit = () => {
+  if (typeof document !== 'undefined' && document.documentElement.classList.contains('km-mode-overlay')) {
+    return false;
+  }
+  return (
+    (typeof document !== 'undefined' && document.documentElement.classList.contains('km-mode-full')) ||
+    (typeof window !== 'undefined' && window.innerWidth >= 860)
+  );
+};
 
 export const RenaissancePanel: React.FC<RenaissancePanelProps> = ({
   renaissance, settings, onUpdateSettings, onQuickBatchForRarity, onToast, onRefresh

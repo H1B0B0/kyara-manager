@@ -4,6 +4,7 @@ import { BarChart3, Flame, Gem, Layers, Sparkles, TrendingUp } from 'lucide-reac
 import type { AccountSnapshot } from '../shared/types';
 import type { InspectableCard } from './CardFoilModal';
 import { buildEconomyReport } from './economy-analytics';
+import { normalizeKyaraAssetUrl } from './dashboard-metrics';
 import { useFoilTilt } from './useGameFeel';
 
 interface EconomyPanelProps {
@@ -19,6 +20,7 @@ const HallCard: React.FC<{ item: InspectableCard; idx: number; onInspectCard?: (
   const { t, locale } = useDesktopLocale();
   const isMythic = item.rarity === 'M';
   const tilt = useFoilTilt<HTMLButtonElement>({ maxDeg: 5 });
+  const imgUrl = normalizeKyaraAssetUrl(item.image);
 
   return (
     <button
@@ -34,8 +36,8 @@ const HallCard: React.FC<{ item: InspectableCard; idx: number; onInspectCard?: (
       onPointerLeave={tilt.onPointerLeave}
       onClick={() => onInspectCard?.(item)}
     >
-      {item.image ? (
-        <img src={item.image} alt={item.name} width={38} height={52} loading="lazy" />
+      {imgUrl ? (
+        <img src={imgUrl} alt={item.name} width={38} height={52} loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />
       ) : (
         <div className="collection-card-tile__placeholder">{item.rarity}</div>
       )}

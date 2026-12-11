@@ -32,8 +32,9 @@ import com.kyaramanager.mobile.R
 import com.kyaramanager.mobile.core.ExtensionMigrationResult
 import com.kyaramanager.mobile.core.MobileTransferCodec
 import com.kyaramanager.mobile.core.MobileTransferImportResult
+import com.kyaramanager.mobile.core.MobileUpdateCoordinator
 import com.kyaramanager.mobile.core.UpdateChecker
-import com.kyaramanager.mobile.ui.theme.ObsidianColors
+import com.kyaramanager.mobile.ui.theme.semanticGold
 
 @Composable
 fun SettingsSectionCard(title: String, content: @Composable () -> Unit) {
@@ -139,6 +140,8 @@ fun AppUpdatesCard(
     onOpenUrl: (String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val selfUpdateAllowed = MobileUpdateCoordinator.isSelfUpdateAllowed(context)
     SettingsSectionCard(title = stringResource(R.string.shell_updates)) {
         Text(
             text = stringResource(R.string.shell_app_version, BuildConfig.VERSION_NAME),
@@ -146,12 +149,20 @@ fun AppUpdatesCard(
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.5.sp
         )
+        if (!selfUpdateAllowed) {
+            Text(
+                text = stringResource(R.string.shell_update_play_managed),
+                color = cs.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            return@SettingsSectionCard
+        }
         val upd = state.updateInfo
         val progress = state.downloadProgress
         if (upd?.hasUpdate == true) {
             Text(
                 text = stringResource(R.string.shell_update_available, upd.latestVersion),
-                color = ObsidianColors.Gold,
+                color = semanticGold(),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold
             )

@@ -106,6 +106,8 @@ export function UpdateNotice({
     if (!canDismiss) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
         void handleDismiss();
       }
     };
@@ -209,7 +211,7 @@ export function UpdateNotice({
       setUpdate((prev) => ({
         ...prev,
         status: 'error',
-        currentVersion: chrome.runtime?.getManifest?.()?.version || prev?.currentVersion || '2.6.2',
+        currentVersion: chrome.runtime?.getManifest?.()?.version || prev?.currentVersion || '',
         error: result.error
       }));
     } else if (result.kmUpdate) {

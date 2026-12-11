@@ -86,6 +86,10 @@
   position: relative;
   overflow: hidden;
   border: 1px solid transparent;
+  color: #f5f3f0;
+  --fg: #f5f3f0;
+  --fg2: #d6d1df;
+  --mut: #a7a1b5;
   background:
     radial-gradient(circle at 18% 50%, rgba(255, 70, 50, 0.22), transparent 56%),
     radial-gradient(circle at 88% 84%, rgba(245, 184, 46, 0.12), transparent 56%),
@@ -293,6 +297,8 @@
 }
 .shiny-pill--chakra { color: var(--gold); border: 1px solid var(--gold-line); background: var(--gold-soft); }
 .shiny-pill--legendary { color: #f7d674; border: 1px solid rgba(245, 184, 46, 0.34); background: rgba(245, 184, 46, 0.1); }
+.shiny-pill--epic { color: #d8b4fe; border: 1px solid rgba(176, 114, 255, 0.42); background: rgba(176, 114, 255, 0.14); }
+.shiny-pill--rare { color: #7dd3fc; border: 1px solid rgba(77, 155, 255, 0.42); background: rgba(77, 155, 255, 0.14); }
 
 /* --- Subtle AccountCard Gold & Pity Tension Accents --- */
 .stat-col__sub.is-golden-ready {

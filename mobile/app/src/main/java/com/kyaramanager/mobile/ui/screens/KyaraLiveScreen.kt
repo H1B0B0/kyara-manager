@@ -26,7 +26,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,6 +141,39 @@ fun KyaraLiveScreen(
                 ExpressiveWavyLoadingBar(modifier = Modifier.fillMaxWidth())
             } else {
                 HorizontalDivider(color = cs.outlineVariant, thickness = 1.dp)
+            }
+
+            val pageErr = activeSnap?.lastError
+            if (!pageErr.isNullOrBlank()) {
+                Surface(
+                    color = cs.errorContainer.copy(alpha = 0.9f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.screen_live_load_error, pageErr),
+                            color = cs.onErrorContainer,
+                            fontSize = 11.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onReload) {
+                            Text(
+                                text = stringResource(R.string.screen_reload),
+                                color = cs.onErrorContainer,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             }
         }
 

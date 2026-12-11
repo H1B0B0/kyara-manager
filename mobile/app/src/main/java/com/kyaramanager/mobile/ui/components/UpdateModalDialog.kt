@@ -43,7 +43,9 @@ import com.kyaramanager.mobile.ui.theme.ObsidianColors
 fun UpdateModalDialog(
     info: UpdateInfo,
     downloadProgress: Int?,
+    errorMessage: String? = null,
     onInstallClick: () -> Unit,
+    onCancelDownload: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -90,7 +92,7 @@ fun UpdateModalDialog(
                     Icon(
                         imageVector = Icons.Rounded.RocketLaunch,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = cs.onPrimary,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -159,6 +161,22 @@ fun UpdateModalDialog(
                     }
                 }
 
+                if (!errorMessage.isNullOrBlank()) {
+                    Surface(
+                        color = cs.errorContainer.copy(alpha = 0.8f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = errorMessage,
+                            color = cs.onErrorContainer,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+
                 if (downloadProgress != null) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -184,6 +202,12 @@ fun UpdateModalDialog(
                             animateWave = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        TextButton(
+                            onClick = onCancelDownload,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.shell_update_cancel), color = cs.onSurfaceVariant, fontSize = 13.sp)
+                        }
                     }
                 } else {
                     Column(

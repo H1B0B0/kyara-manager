@@ -20,6 +20,7 @@ import {
   parseRaidPoolCards
 } from './automation/games-extra';
 import type { EnhancerContext } from './in-page-bars';
+import { formatNumber, t } from '../lib/i18n';
 
 const HINT_CLASS = 'km-game-hint';
 const KM_IGNORE_SEL = '#km-inpage-games-bar, .km-inpage-bar, #km-floating-hud, #km-cockpit-overlay';
@@ -87,7 +88,7 @@ export function renderGamesBar(ctx: EnhancerContext): void {
   bar.className = 'km-inpage-bar';
   bar.dataset.mini = isMiniGame ? '1' : '0';
   bar.dataset.kmSig = sig;
-  bar.setAttribute('aria-label', 'Kyara Manager — Salle de Jeux');
+  bar.setAttribute('aria-label', `Kyara Manager — ${t('shellInPageGamesTitle')}`);
 
   const left = document.createElement('div');
   left.className = 'km-inpage-bar__left';
@@ -96,27 +97,27 @@ export function renderGamesBar(ctx: EnhancerContext): void {
   seal.textContent = '遊';
   const title = document.createElement('strong');
   title.className = 'km-inpage-bar__title';
-  title.textContent = 'Salle de Jeux & Lot';
+  title.textContent = t('shellInPageGamesTitle');
   left.append(seal, title);
 
   if (arcade) {
     left.append(
-      pill(`Jour : ${arcade.today}/${arcade.dayCap} 🎟`, arcade.today >= arcade.dayCap ? 'owned' : 'gold'),
-      pill(`Semaine : ${arcade.week}/${arcade.weekCap}`),
-      pill(`Solde : ${arcade.balance} 🎟`, arcade.canBuyLot ? 'gold' : '')
+      pill(t('shellInPageGamesToday', { today: formatNumber(arcade.today), cap: formatNumber(arcade.dayCap) }), arcade.today >= arcade.dayCap ? 'owned' : 'gold'),
+      pill(t('shellInPageGamesWeek', { week: formatNumber(arcade.week), cap: formatNumber(arcade.weekCap) })),
+      pill(t('shellInPageGamesBalance', { balance: formatNumber(arcade.balance) }), arcade.canBuyLot ? 'gold' : '')
     );
     if (arcade.bestLotLabel && arcade.bestLotPrice) {
       left.append(
         pill(
           arcade.canBuyLot
-            ? `✓ Dispo : ${arcade.bestLotLabel}`
-            : `Cible : ${arcade.bestLotLabel} (${arcade.bestLotPrice} 🎟)`,
+            ? t('shellInPageGamesLotReady', { label: arcade.bestLotLabel })
+            : t('shellInPageGamesLotTarget', { label: arcade.bestLotLabel, price: formatNumber(arcade.bestLotPrice) }),
           arcade.canBuyLot ? 'owned' : ''
         )
       );
     }
   } else {
-    left.append(pill('Cap : 60/jour · Lot Lég. 200 🎟 · Sceau Myth. 1000 🎟', 'gold'));
+    left.append(pill(t('shellInPageGamesCapFallback'), 'gold'));
   }
 
   const actions = document.createElement('div');
@@ -124,13 +125,13 @@ export function renderGamesBar(ctx: EnhancerContext): void {
 
   if (isMiniGame) {
     actions.appendChild(
-      btn('Résoudre manche', false, (b) => runCmdBtn(b, { type: 'km:cmd:solve-current-game' }, 'Joué !'))
+      btn(t('shellInPageGamesSolve'), false, (b) => runCmdBtn(b, { type: 'km:cmd:solve-current-game' }, t('shellInPageGamesPlayed')))
     );
   }
   actions.append(
-    btn('Farmer la Salle', true, (b) => runCmdBtn(b, { type: 'km:cmd:run-games-farm' }, 'Farm OK')),
-    btn('Comptoir Boosters', false, () => void navigateSpaTo('/jouer/comptoir', { owner: 'nav' })),
-    btn('Cockpit', false, () => toggleCockpitOverlay())
+    btn(t('shellInPageGamesFarm'), true, (b) => runCmdBtn(b, { type: 'km:cmd:run-games-farm' }, t('shellInPageGamesFarmOk'))),
+    btn(t('shellInPageGamesVault'), false, () => void navigateSpaTo('/jouer/comptoir', { owner: 'nav' })),
+    btn(t('shellHudCockpit'), false, () => toggleCockpitOverlay())
   );
 
   bar.append(left, actions);
@@ -227,7 +228,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
     const { winnerIndex, ranks } = pickMostLovedWinner(ids, names, catalog);
     candidates.forEach((card, idx) => {
       const rankLabel = ranks[idx] !== null ? `#${ranks[idx]}` : '#?';
-      if (idx === winnerIndex) markWin(card, `👑 ${rankLabel} Plus aimé`);
+      if (idx === winnerIndex) markWin(card, t('shellInPageHintMostLoved', { rank: rankLabel }));
       else card.appendChild(createHintBadge(rankLabel, 'lose'));
     });
     return;
@@ -246,7 +247,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
     const idx = matchCharacterChoice(clueIds, labels, catalog, path.startsWith('/jouer/serie-express') ? 'series' : 'character');
     if (idx >= 0) {
       if (!beginAnnotation(`${path}:${clueIds.join(',')}:${labels.join('|')}:${idx}`)) return;
-      markWin(choiceBtns[idx], '✓ Réponse');
+      markWin(choiceBtns[idx], t('shellInPageHintAnswer'));
     }
     return;
   }
@@ -263,7 +264,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
     const isMainKyara = path.startsWith('/jouer/main-kyara');
     const decision = isMainKyara ? decideMainKyaraAction(enriched, parseMainKyaraHud()) : null;
     const best = decision ? decision.indices : chooseBestDailyHandIndices(enriched);
-    const label = decision?.action === 'discard' ? '↺ Défausser' : '★ Combo';
+    const label = decision?.action === 'discard' ? t('shellInPageHintDiscard') : t('shellInPageHintCombo');
     const sig = `${path}:${enriched.map((c) => `${c.name}-${c.rarity}-${c.pow ?? ''}`).join('|')}:${label}:${best.join(',')}`;
     if (!beginAnnotation(sig)) return;
     best.forEach((idx) => { if (slots[idx]) markWin(slots[idx], label); });
@@ -275,13 +276,13 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
     if (poolBtns.length > 0) {
       const best = chooseBestRaidTeamIndices(parseRaidPoolCards(poolBtns), 5);
       if (!beginAnnotation(`${path}:pool:${poolBtns.length}:${best.join(',')}`)) return;
-      best.forEach((idx, pos) => { if (poolBtns[idx]) markWin(poolBtns[idx], `⚔ Raid #${pos + 1}`); });
+      best.forEach((idx, pos) => { if (poolBtns[idx]) markWin(poolBtns[idx], t('shellInPageHintRaid', { pos: pos + 1 })); });
       return;
     }
     const perkBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('main button.perk:not(:disabled), .arena button.perk:not(:disabled)'));
     if (perkBtns.length > 0) {
       if (!beginAnnotation(`${path}:perks:${perkBtns.map((b) => readCleanText(b)).join('|')}`)) return;
-      perkBtns.forEach((b) => markWin(b, '★ Bonus'));
+      perkBtns.forEach((b) => markWin(b, t('shellInPageHintBonus')));
       return;
     }
     if (lastSig.startsWith(`${path}:`)) {
@@ -301,7 +302,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
         const best = chooseBestRaidTeamIndices(parseRaidPoolCards(cardBtns), 5);
         if (!beginAnnotation(`${path}:picker:${cardBtns.length}:${best.join(',')}`)) return;
         best.forEach((idx) => {
-          if (cardBtns[idx]) markWin(cardBtns[idx], '⚔ Équipe');
+          if (cardBtns[idx]) markWin(cardBtns[idx], t('shellInPageHintTeam'));
         });
         return;
       }
@@ -318,7 +319,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
       const idx = pickExpeditionNextIndex(nodes);
       if (idx >= 0) {
         if (!beginAnnotation(`${path}:map:${nodes.map((n) => `${n.label}${n.selectable ? 1 : 0}`).join('|')}:${idx}`)) return;
-        markWin(mapNodes[idx], '★ Recommandé');
+        markWin(mapNodes[idx], t('shellInPageHintRecommended'));
       }
       return;
     }
@@ -328,7 +329,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
       /^(Pick the team|Choisir l'équipe|Finish(?:\s*[×x]\d+)?|Terminer(?:\s*[×x]\d+)?|Claim|Récupérer|Heal|Soigner|Continue|Continuer)$/i
     );
     if (actionBtn && beginAnnotation(`${path}:act:${actionBtn.textContent}`)) {
-      markWin(actionBtn, '▶ Action');
+      markWin(actionBtn, t('shellInPageHintAction'));
     }
     return;
   }
@@ -342,7 +343,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
       if (!beginAnnotation(sig)) return;
       if (bestLine >= 0 && arcs[bestLine]) {
         const target = arcs[bestLine].querySelector<HTMLElement>('button.side.me:not(:disabled)') || arcs[bestLine];
-        markWin(target, `★ Ligne ${bestLine + 1}`);
+        markWin(target, t('shellInPageHintLine', { line: bestLine + 1 }));
       }
       if (kyaraBtn) markWin(kyaraBtn, '⚡ Kyara !');
       return;
@@ -352,7 +353,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
       modeBtns.find((b) => /Against the computer|Contre l'ordinateur|VS AI|Contre l'IA|Bot/i.test(b.innerText || b.textContent || '')) ||
       modeBtns.find((b) => /Learn to play|Apprendre|Tutoriel|Tutorial/i.test(b.innerText || b.textContent || ''));
     if (aiBtn && beginAnnotation(`${path}:mode:${aiBtn.textContent}`)) {
-      markWin(aiBtn, '▶ Solo IA');
+      markWin(aiBtn, t('shellInPageHintSoloAi'));
     }
     return;
   }
@@ -363,7 +364,7 @@ export function annotateActiveMiniGame(ctx: EnhancerContext): void {
     const labels = choiceBtns.map((b) => readCleanText(b));
     const match = findBlindTestMatch(hintText, labels, catalog || undefined);
     if (match.confident && choiceBtns[match.index] && beginAnnotation(`${path}:${hintText}:${labels.join('|')}:${match.index}`)) {
-      markWin(choiceBtns[match.index], '♪ Réponse');
+      markWin(choiceBtns[match.index], t('shellInPageHintAudioAnswer'));
     }
     return;
   }

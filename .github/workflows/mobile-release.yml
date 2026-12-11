@@ -53,7 +53,7 @@ jobs:
 
       - name: Run Kotlin unit tests & assemble debug APK
         working-directory: mobile
-        run: ./gradlew testDebugUnitTest assembleDebug --max-workers=2
+        run: ./gradlew testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug --max-workers=2
 
   release:
     name: Build & Publish Android APK
@@ -97,9 +97,9 @@ jobs:
             echo "ANDROID_KEYSTORE_PATH=${{ runner.temp }}/release.keystore" >> $GITHUB_ENV
           fi
 
-      - name: Build signed Release APK
+      - name: Build signed Release APK & Play App Bundle
         working-directory: mobile
-        run: ./gradlew assembleRelease --max-workers=2
+        run: ./gradlew assembleDirectRelease bundlePlayRelease --max-workers=2
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -109,8 +109,15 @@ jobs:
         run: |
           VERSION="${{ steps.ver.outputs.version }}"
           mkdir -p mobile-artifacts
-          cp mobile/app/build/outputs/apk/release/*.apk "mobile-artifacts/Kyara-Manager-Mobile-${VERSION}.apk"
+          cp mobile/app/build/outputs/apk/direct/release/*.apk "mobile-artifacts/Kyara-Manager-Mobile-${VERSION}.apk"
           ls -lh mobile-artifacts
+
+      - name: Upload Play Store App Bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kyara-manager-mobile-play-aab-${{ steps.ver.outputs.version }}
+          path: mobile/app/build/outputs/bundle/playRelease/*.aab
+          if-no-files-found: error
 
       - name: Generate direct APK download notes
         run: |

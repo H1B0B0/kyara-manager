@@ -61,51 +61,71 @@ describe('update lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
-  it('tracks CWS propagation pending state and auto-installs once CWS becomes available', async () => {
+  it('never polls GitHub on Chrome Web Store managed builds and cleans stale github state', async () => {
     vi.useFakeTimers();
     const fetchSpy = vi.fn(async () => ({
       ok: true,
-      json: async () => ({ tag_name: 'v2.6.2', html_url: 'https://github.com/H1B0B0/kyara-manager/releases/tag/v2.6.2', body: 'Fix CWS' })
+      json: async () => ({ tag_name: 'v2.9.0', html_url: 'https://github.com/H1B0B0/kyara-manager/releases/tag/v2.9.0', body: 'Fix CWS' })
     }));
     vi.stubGlobal('fetch', fetchSpy);
-    const { chrome, data } = mockChrome();
+    const { chrome, data } = mockChrome({
+      kmUpdate: {
+        status: 'available',
+        currentVersion: '2.6.1',
+        availableVersion: '2.6.2',
+        source: 'github',
+        cwsInstall: true,
+        cwsPending: true
+      }
+    });
     (chrome.runtime.getManifest as any).mockReturnValue({
       version: '2.6.1',
       update_url: 'https://clients2.google.com/service/update2/crx',
       content_scripts: []
     });
-    const { checkForUpdate, applyPendingUpdate, dismissUpdateNotification, updateAvailable } = await import('../src/background/updates');
+    const { checkForUpdate, applyPendingUpdate, pollForUpdateSilently, updateAvailable } = await import('../src/background/updates');
 
-    await checkForUpdate({ includeRemote: true });
+    // Manual check on CWS build must NOT call GitHub even with includeRemote: true
+    await checkForUpdate({ includeRemote: true, bypassThrottle: true });
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(data.kmUpdate).toMatchObject({
+      status: 'no_update',
+      cwsInstall: true,
+      cwsPending: false,
+      lastCheckStatus: 'no_update'
+    });
+
+    // Stale github pending state must NOT loop requestUpdateCheck inside applyPendingUpdate
+    data.kmUpdate = {
       status: 'available',
+      currentVersion: '2.6.1',
       availableVersion: '2.6.2',
       source: 'github',
       cwsInstall: true,
-      cwsPending: true,
-      cwsUrl: 'https://chromewebstore.google.com/detail/test-extension'
-    });
-
-    await dismissUpdateNotification();
-    expect(data.kmUpdate.dismissedVersion).toBe('2.6.2');
-
-    // Manual retry while CWS still reports no_update keeps cwsPending: true and records lastCheckStatus honestly
+      cwsPending: true
+    };
+    chrome.runtime.requestUpdateCheck.mockClear();
     await applyPendingUpdate();
-    expect(data.kmUpdate).toMatchObject({
+    expect(chrome.runtime.requestUpdateCheck).not.toHaveBeenCalled();
+    expect(data.kmUpdate.status).toBe('idle');
+    expect(data.kmUpdate.source).toBeUndefined();
+    expect(data.kmUpdate.cwsPending).toBe(false);
+
+    // Silent polling on CWS build also ignores GitHub and clears stale github state
+    data.kmUpdate = {
       status: 'available',
+      currentVersion: '2.6.1',
+      availableVersion: '2.6.2',
       source: 'github',
-      cwsPending: true,
-      cwsReady: false,
-      lastCheckStatus: 'no_update'
-    });
-    expect(chrome.runtime.reload).not.toHaveBeenCalled();
+      cwsInstall: true,
+      cwsPending: true
+    };
+    await pollForUpdateSilently(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(1);
+    expect(data.kmUpdate.source).toBeUndefined();
 
-    // Bypass 60s throttle on CWS re-check when GitHub update is pending
-    await checkForUpdate({ includeRemote: true });
-    expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(3);
-
-    // Once CWS pushes the update, updateAvailable clears dismissedVersion and cwsPending, shows modal 2000ms, then reloads
-    chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'update_available', version: '2.6.2' } as any);
+    // Once CWS fires onUpdateAvailable, it stages and reloads
     const p = updateAvailable('2.6.2');
     await vi.advanceTimersByTimeAsync(2000);
     await p;
@@ -114,7 +134,6 @@ describe('update lifecycle', () => {
       source: 'cws',
       cwsPending: false,
       cwsReady: true,
-      dismissedVersion: undefined,
       cwsInstall: true
     });
     expect(chrome.runtime.reload).toHaveBeenCalledTimes(1);
@@ -123,23 +142,12 @@ describe('update lifecycle', () => {
 
   it('waits for onUpdateAvailable staging before reloading when requestUpdateCheck reports update_available', async () => {
     vi.useFakeTimers();
-    const { chrome, data } = mockChrome({
-      kmUpdate: {
-        status: 'available',
-        currentVersion: '2.6.1',
-        availableVersion: '2.6.2',
-        source: 'github',
-        cwsInstall: true,
-        cwsPending: true,
-        dismissedVersion: '2.6.2'
-      }
-    });
+    const { chrome, data } = mockChrome();
     chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'update_available', version: '2.6.2' } as any);
-    const { applyPendingUpdate, checkForUpdate, updateAvailable } = await import('../src/background/updates');
+    const { checkForUpdate, updateAvailable } = await import('../src/background/updates');
 
-    const p = applyPendingUpdate();
+    const p = checkForUpdate({ bypassThrottle: true });
     await vi.advanceTimersByTimeAsync(100);
-    // Must stay in waiting (not reload immediately) before Chrome finishes staging CRX
     expect(data.kmUpdate).toMatchObject({
       status: 'waiting',
       source: 'cws',
@@ -163,52 +171,27 @@ describe('update lifecycle', () => {
       dismissedVersion: undefined
     });
     expect(chrome.runtime.reload).toHaveBeenCalledTimes(1);
-
-    // bypassThrottle forces checkForUpdate even within 60s
-    data.kmUpdate = { status: 'no_update', currentVersion: '2.6.1', checkedAt: Date.now() };
-    chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'no_update' } as any);
-    await checkForUpdate({ bypassThrottle: true });
-    expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(2);
-
-    // Fallback timeout still reloads cleanly if Chrome already staged before SW wake and never re-fires event
-    vi.resetModules();
-    const secondMock = mockChrome({
-      kmUpdate: {
-        status: 'available',
-        currentVersion: '2.6.1',
-        availableVersion: '2.6.3',
-        source: 'github',
-        cwsInstall: true,
-        cwsPending: true
-      }
-    });
-    secondMock.chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'update_available', version: '2.6.3' } as any);
-    const secondMod = await import('../src/background/updates');
-    const fallbackP = secondMod.applyPendingUpdate();
-    await vi.advanceTimersByTimeAsync(8000);
-    await vi.advanceTimersByTimeAsync(2000);
-    await fallbackP;
-    expect(secondMock.chrome.runtime.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('polls CWS every 30 minutes while cwsPending is true and respects throttled cooldown', async () => {
+  it('polls CWS at most every 60 minutes and backs off when throttled', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })));
     const { chrome, data } = mockChrome({
       kmUpdate: {
-        status: 'available',
+        status: 'no_update',
         currentVersion: '2.6.1',
-        availableVersion: '2.6.2',
-        source: 'github',
-        cwsPending: true,
-        remoteCheckedAt: 1_000_000,
         checkedAt: 1_000_000
       }
     });
+    (chrome.runtime.getManifest as any).mockReturnValue({
+      version: '2.6.1',
+      update_url: 'https://clients2.google.com/service/update2/crx',
+      content_scripts: []
+    });
     const { pollForUpdateSilently } = await import('../src/background/updates');
 
-    await vi.advanceTimersByTimeAsync(29 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(59 * 60 * 1000);
     await pollForUpdateSilently();
     expect(chrome.runtime.requestUpdateCheck).not.toHaveBeenCalled();
 
@@ -218,7 +201,7 @@ describe('update lifecycle', () => {
 
     // When Chrome returns throttled, background polling backs off for 60 minutes
     chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'throttled' } as any);
-    await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
     await pollForUpdateSilently();
     expect(chrome.runtime.requestUpdateCheck).toHaveBeenCalledTimes(2);
     expect(data.kmUpdate.lastCheckStatus).toBe('throttled');
@@ -365,12 +348,9 @@ function installHudDomStub() {
 }
 
 describe('floating HUD update toast', () => {
-  let windowOpenSpy: ReturnType<typeof vi.fn>;
-
   beforeEach(() => {
     vi.resetModules();
-    const dom = installHudDomStub();
-    windowOpenSpy = dom.windowOpen;
+    installHudDomStub();
     vi.doMock('../src/content/state', () => ({
       state: { currentSettings: { masterEnabled: false, autoSellMaxListings: 10 } },
       loadSettings: vi.fn(async () => ({}))
@@ -396,7 +376,7 @@ describe('floating HUD update toast', () => {
     vi.resetModules();
   });
 
-  it('shows modal CWS installing toast when kmUpdate becomes installing', async () => {
+  it('shows non-blocking CWS installing pill without modal class when kmUpdate becomes installing', async () => {
     const { chrome } = mockChrome();
     const { mountFloatingHud } = await import('../src/content/hud');
     mountFloatingHud();
@@ -409,44 +389,40 @@ describe('floating HUD update toast', () => {
     });
 
     const toast = document.getElementById('km-update-toast');
+    const dot = document.getElementById('km-hud-dot');
     expect(toast).not.toBeNull();
-    expect(toast?.classList.contains('km-update-toast--modal')).toBe(true);
+    expect(toast?.classList.contains('km-update-toast--modal')).toBe(false);
     expect(toast?.hidden).toBe(false);
+    expect(dot?.classList.contains('has-update')).toBe(true);
     expect(document.getElementById('km-update-toast-title')?.textContent).toBe(
       'Kyara Manager se met à jour (v2.6.2)…'
     );
     expect(toast?.textContent).toContain('Kyara Manager se met à jour (v2.6.2)…');
   });
 
-  it('sends km:update-apply and does not open GitHub URL on CWS install when clicking apply', async () => {
-    const githubReleaseUrl = 'https://github.com/H1B0B0/kyara-manager/releases/tag/v2.6.2';
+  it('keeps in-page toast hidden on available/updated states while lighting HUD dot for available updates', async () => {
     const availableUpdate = {
       status: 'available',
       availableVersion: '2.6.2',
-      source: 'github',
-      releaseUrl: githubReleaseUrl,
-      cwsInstall: true,
-      cwsUrl: 'https://chromewebstore.google.com/detail/test'
+      source: 'cws',
+      cwsInstall: true
     };
     const { chrome } = mockChrome({ kmUpdate: availableUpdate });
-    chrome.runtime.sendMessage.mockResolvedValue({ ok: true, kmUpdate: availableUpdate } as any);
 
     const { mountFloatingHud } = await import('../src/content/hud');
     mountFloatingHud();
 
     await vi.waitFor(() => {
-      expect(document.getElementById('km-update-toast')?.hidden).toBe(false);
+      expect(document.getElementById('km-hud-dot')?.classList.contains('has-update')).toBe(true);
     });
+    expect(document.getElementById('km-update-toast')?.hidden).toBe(true);
 
-    const applyBtn = document.getElementById('km-update-toast-apply') as HTMLButtonElement | null;
-    expect(applyBtn).not.toBeNull();
-    applyBtn?.click();
-
+    await chrome.storage.local.set({
+      kmUpdate: { status: 'updated', currentVersion: '2.6.2', source: 'cws', cwsInstall: true }
+    });
     await vi.waitFor(() => {
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'km:update-apply' });
-      expect(applyBtn?.disabled).toBe(false);
+      expect(document.getElementById('km-hud-dot')?.classList.contains('has-update')).toBe(false);
     });
-    expect(windowOpenSpy).not.toHaveBeenCalledWith(githubReleaseUrl, expect.anything(), expect.anything());
-    expect(windowOpenSpy).not.toHaveBeenCalled();
+    expect(document.getElementById('km-update-toast')?.hidden).toBe(true);
   });
 });

@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
+import type { SupportedLanguage } from '../../../src/lib/i18n/language';
+import { mainText } from './main-i18n';
 
 const execFileAsync = promisify(execFile);
 
@@ -36,6 +38,7 @@ export interface DownloadAndStageParams {
   manifest: MacReleaseManifest;
   feedBaseUrl?: string;
   tempBaseDir?: string;
+  lang?: SupportedLanguage;
   onProgress?: (p: MacDownloadProgress) => void;
   onVerifying?: () => void;
   fetchImpl?: typeof fetch;
@@ -125,44 +128,35 @@ export function resolveMacAppBundlePath(execPath: string): string | null {
 
 /** Checks that the running `.app` sits in a writable directory (not a read-only DMG or AppTranslocation). */
 export async function validateMacInstallTarget(
-  appBundlePath: string | null
+  appBundlePath: string | null,
+  lang: SupportedLanguage = 'fr'
 ): Promise<{ ok: true; appPath: string } | { ok: false; reason: string }> {
   if (!appBundlePath) {
-    return { ok: false, reason: 'Bundle macOS introuvable pour le remplacement automatique.' };
+    return { ok: false, reason: mainText(lang, 'macUpdater.noBundle') };
   }
   if (appBundlePath.startsWith('/Volumes/')) {
-    return {
-      ok: false,
-      reason:
-        'L’application tourne depuis le DMG. Glissez « Kyara Manager Desktop.app » dans Applications puis relancez-la.'
-    };
+    return { ok: false, reason: mainText(lang, 'macUpdater.dmg') };
   }
   if (appBundlePath.includes('/AppTranslocation/')) {
-    return {
-      ok: false,
-      reason:
-        'macOS exécute l’app en quarantaine (AppTranslocation). Déplacez-la dans /Applications puis relancez-la.'
-    };
+    return { ok: false, reason: mainText(lang, 'macUpdater.translocation') };
   }
   try {
     await fs.promises.access(path.dirname(appBundlePath), fs.constants.W_OK);
     return { ok: true, appPath: appBundlePath };
   } catch {
-    return {
-      ok: false,
-      reason: `Droits insuffisants pour écrire dans ${path.dirname(appBundlePath)}. Déplacez l’app dans Applications.`
-    };
+    return { ok: false, reason: mainText(lang, 'macUpdater.noPerms', { dir: path.dirname(appBundlePath) }) };
   }
 }
 
 export async function fetchMacManifest(
   arch: string,
   feedBaseUrl = DESKTOP_FEED_BASE_URL,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  lang: SupportedLanguage = 'fr'
 ): Promise<MacReleaseManifest | null> {
   const resp = await fetchImpl(`${feedBaseUrl}/latest-mac.yml`, { cache: 'no-store' });
   if (!resp.ok) {
-    throw new Error(`Impossible de lire latest-mac.yml (HTTP ${resp.status}).`);
+    throw new Error(mainText(lang, 'macUpdater.manifestHttp', { status: resp.status }));
   }
   const text = await resp.text();
   return parseLatestMacYml(text, arch);
@@ -194,10 +188,11 @@ export async function downloadAndStageMacUpdate(
   };
 
   try {
+    const lang = params.lang || 'fr';
     const assetUrl = `${feedBaseUrl}/${encodeURIComponent(manifest.url)}`;
     const resp = await fetchImpl(assetUrl, { cache: 'no-store' });
     if (!resp.ok || !resp.body) {
-      await cleanAndFail(`Échec du téléchargement de la mise à jour (HTTP ${resp.status}).`);
+      await cleanAndFail(mainText(lang, 'macUpdater.downloadHttp', { status: resp.status }));
     }
 
     const headerLen = Number(resp.headers.get('content-length') || 0);
@@ -244,14 +239,14 @@ export async function downloadAndStageMacUpdate(
     params.onVerifying?.();
     const digest = hash.digest('base64');
     if (digest !== manifest.sha512) {
-      await cleanAndFail('Échec de vérification d’intégrité SHA-512.');
+      await cleanAndFail(mainText(lang, 'macUpdater.shaMismatch'));
     }
 
     await extractZip(zipPath, extractDir);
     const entries = await fs.promises.readdir(extractDir);
     const appName = entries.find((e) => e.endsWith('.app'));
     if (!appName) {
-      await cleanAndFail('Archive de mise à jour macOS invalide (.app manquant).');
+      await cleanAndFail(mainText(lang, 'macUpdater.invalidArchive'));
     }
     return {
       version: manifest.version,

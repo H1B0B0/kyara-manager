@@ -207,21 +207,21 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, settings, re
                   const isTop = idx === 0 && p.totalMissing > 0;
                   return (
                     <tr key={p.packId}>
-                      <td>
+                      <td data-label={t('thPack')}>
                         <strong>{isTop ? '★ ' : ''}{p.name}</strong>
                         <span className="sub-meta">{t('panelBoostersReady')} {p.openableFreeCount}</span>
                         <div className="booster-progress-track">
                           <div className="booster-progress-bar" style={{ width: `${Math.min(100, p.completionPct)}%` }} />
                         </div>
                       </td>
-                      <td className="num">
+                      <td data-label={t('thCompletion')} className="num">
                         <strong>{p.completionPct}%</strong>
                         <span className="sub-meta">{p.totalMissing} / {p.totalPool}</span>
                       </td>
-                      <td className="num"><strong>{p.probAtLeastOneNewPct}%</strong></td>
-                      <td className="num">{p.expectedNewCards}</td>
-                      <td className="num">{p.expectedChakraValue} ◆</td>
-                      <td>
+                      <td data-label={t('thProbNew')} className="num"><strong>{p.probAtLeastOneNewPct}%</strong></td>
+                      <td data-label={t('thExpectedNew')} className="num">{p.expectedNewCards}</td>
+                      <td data-label={t('thExpectedChakra')} className="num">{p.expectedChakraValue} ◆</td>
+                      <td data-label={t('thLive')}>
                         <button
                           type="button"
                           onClick={() => handleOpenPack(p, 1)}

@@ -12,6 +12,7 @@ interface PreferencesModalProps {
   updater: UpdaterStatus;
   onTogglePreventSleep: (next: boolean) => void;
   onToggleLaunchAtLogin: (next: boolean) => void;
+  onToggleMinimizeToTray: (next: boolean) => void;
   onImportExtensionConfig: (accountId: string, rawJson: string) => Promise<{ ok: boolean; message: string }>;
   onOpenDiscord: () => void;
   onOpenMobileTransfer: () => void;
@@ -27,6 +28,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   updater,
   onTogglePreventSleep,
   onToggleLaunchAtLogin,
+  onToggleMinimizeToTray,
   onImportExtensionConfig,
   onOpenDiscord,
   onOpenMobileTransfer,
@@ -115,6 +117,21 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             onClick={() => onToggleLaunchAtLogin(!config.launchAtLogin)}
           >
             {config.launchAtLogin ? t('common.active') : t('common.disabled')}
+          </button>
+        </div>
+
+        <div className="prefs-row">
+          <div className="prefs-row__copy">
+            <b>{t('prefs.tray')}</b>
+            <span>{t('prefs.trayHelp')}</span>
+          </div>
+          <button
+            type="button"
+            aria-pressed={Boolean(config.minimizeToTray)}
+            className={`pill ${config.minimizeToTray ? 'pill--ok' : ''}`}
+            onClick={() => onToggleMinimizeToTray(!config.minimizeToTray)}
+          >
+            {config.minimizeToTray ? t('common.active') : t('common.disabled')}
           </button>
         </div>
 

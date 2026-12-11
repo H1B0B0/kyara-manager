@@ -2,6 +2,7 @@ import { kyaraApi } from './api';
 import { runtimeCache } from './cache';
 import { toggleCockpitOverlay } from './overlay';
 import { renderGamesBar } from './in-page-games';
+import { formatNumber, t } from '../lib/i18n';
 
 export interface EnhancerContext {
   ownedIds: Set<number>;
@@ -45,7 +46,11 @@ async function probeWikiPrice(charId: number): Promise<number | null> {
         }
         return (Number.isFinite(m7) && m7 > 0 ? m7 : Number.isFinite(m30) && m30 > 0 ? m30 : null);
       })
-      .catch(() => null);
+      .catch(() => null)
+      .then((val) => {
+        if (val === null) pendingPriceProbes.delete(charId);
+        return val;
+      });
     pendingPriceProbes.set(charId, req);
   }
   return pendingPriceProbes.get(charId)!;
@@ -141,18 +146,18 @@ function createBar(id: string, kanji: string, titleText: string): {
 }
 
 function renderWikiBar(charId: number, ctx: EnhancerContext): void {
-  const { bar, left, actions } = createBar('km-inpage-wiki-bar', '評', `Carte #${charId}`);
   const isOwned = ctx.ownedIds.has(charId);
   const isWish = ctx.wishlistIds.has(charId);
   const isPinned = ctx.pinnedIds.has(charId);
   const cardName =
     runtimeCache.catalogById?.get(charId)?.name ||
     document.querySelector('main h1')?.textContent?.trim() ||
-    `Carte #${charId}`;
+    t('shellCardNumber', { id: charId });
+  const { bar, left, actions } = createBar('km-inpage-wiki-bar', '評', cardName);
 
-  if (isWish) left.appendChild(pill('★ Dans vos Envies', 'wish'));
-  else if (isOwned) left.appendChild(pill('Possédée', 'owned'));
-  else left.appendChild(pill('Manquante', 'missing'));
+  if (isWish) left.appendChild(pill(t('shellInPageInWish'), 'wish'));
+  else if (isOwned) left.appendChild(pill(t('shellInPageOwned'), 'owned'));
+  else left.appendChild(pill(t('shellInPageMissing'), 'missing'));
 
   const getCachedMed = (): number | null => {
     const p = runtimeCache.collectionPrices.get(charId);
@@ -161,48 +166,50 @@ function renderWikiBar(charId: number, ctx: EnhancerContext): void {
   };
   const cachedMed = getCachedMed();
   const medPill = pill(
-    cachedMed !== null ? `Médiane 7j : ~${Math.round(cachedMed)} ◆` : 'Médiane : scan…',
+    cachedMed !== null ? t('shellInPageMedian', { price: formatNumber(Math.round(cachedMed)) }) : t('shellInPageMedianScan'),
     'gold'
   );
   left.appendChild(medPill);
 
-  const pinBtn = actionBtn(isPinned ? 'Protégée' : 'Protéger', false, (b) =>
-    sendBgCmd(b, { type: 'km:cmd:toggle-pin', characterId: charId }, isPinned ? 'Déverrouillée' : 'Protégée')
+  const pinBtn = actionBtn(isPinned ? t('shellInPageProtected') : t('shellInPageProtect'), false, (b) =>
+    sendBgCmd(b, { type: 'km:cmd:toggle-pin', characterId: charId }, isPinned ? t('shellInPageUnlocked') : t('shellInPageProtected'))
   );
   if (isPinned) pinBtn.classList.add('is-active');
 
   const initialBudget = cachedMed !== null ? Math.max(5, Math.round(cachedMed * 0.9)) : 20;
-  const wishBtn = actionBtn(`★ + Envie (~${initialBudget} ◆)`, false, (b) => {
+  const wishBtn = actionBtn(t('shellInPageAddWish', { price: formatNumber(initialBudget) }), false, (b) => {
     const m = getCachedMed();
     const budgetChakra = m !== null ? Math.max(5, Math.round(m * 0.9)) : 20;
     sendBgCmd(
       b,
       { type: 'km:cmd:wishlist-add', characterId: charId, name: cardName, budgetChakra, autoBuy: true },
-      'Ajoutée ★'
+      t('shellInPageAddedWish')
     );
   });
 
   const initialBid = cachedMed !== null ? Math.max(1, Math.round(cachedMed * 0.75)) : 10;
-  const orderBtn = actionBtn(`Ordre -25% (${initialBid} ◆)`, true, (b) => {
+  const orderBtn = actionBtn(t('shellInPageOrder25', { price: formatNumber(initialBid) }), true, (b) => {
     const m = getCachedMed();
     const price = m !== null ? Math.max(1, Math.round(m * 0.75)) : 10;
     sendBgCmd(
       b,
       { type: 'km:cmd:place-buy-order', characterId: charId, price, name: cardName },
-      'Ordre posé'
+      t('shellInPageOrderPlaced')
     );
   });
 
-  actions.append(pinBtn, wishBtn, orderBtn, actionBtn('Cockpit', false, () => toggleCockpitOverlay()));
+  actions.appendChild(pinBtn);
+  if (!isWish) actions.appendChild(wishBtn);
+  actions.append(orderBtn, actionBtn(t('shellHudCockpit'), false, () => toggleCockpitOverlay()));
   const sig = `wiki:${charId}:${isOwned ? 1 : 0}:${isWish ? 1 : 0}:${isPinned ? 1 : 0}:${cachedMed !== null ? Math.round(cachedMed) : 0}`;
   mountBarInMain(bar, sig, `wiki:${charId}`);
 
   if (cachedMed === null) {
     void probeWikiPrice(charId).then((med) => {
       if (med && med > 0 && bar.isConnected) {
-        medPill.textContent = `Médiane 7j : ~${Math.round(med)} ◆`;
-        wishBtn.textContent = `★ + Envie (~${Math.max(5, Math.round(med * 0.9))} ◆)`;
-        orderBtn.textContent = `Ordre -25% (${Math.max(1, Math.round(med * 0.75))} ◆)`;
+        medPill.textContent = t('shellInPageMedian', { price: formatNumber(Math.round(med)) });
+        wishBtn.textContent = t('shellInPageAddWish', { price: formatNumber(Math.max(5, Math.round(med * 0.9))) });
+        orderBtn.textContent = t('shellInPageOrder25', { price: formatNumber(Math.max(1, Math.round(med * 0.75))) });
       }
     });
   }
@@ -217,17 +224,17 @@ export function renderInPageBars(ctx: EnhancerContext): void {
   }
 
   if (path.startsWith('/marche')) {
-    const { bar, left, actions } = createBar('km-inpage-market-bar', '市', 'Filtres & Radar Marché');
+    const { bar, left, actions } = createBar('km-inpage-market-bar', '市', t('shellInPageMarketBar'));
     const dealsCount = ctx.dashboard?.deals?.length ?? 0;
-    left.appendChild(pill(`${dealsCount} deal(s)`, 'gold'));
+    left.appendChild(pill(t('shellInPageDealsCount', { count: formatNumber(dealsCount) }), 'gold'));
 
-    const hideBtn = actionBtn('Estomper possédées', false, (b) => {
+    const hideBtn = actionBtn(t('shellInPageHideOwned'), false, (b) => {
       const on = document.body.classList.toggle('km-hide-owned-cards');
       b.classList.toggle('is-active', on);
     });
     hideBtn.classList.toggle('is-active', document.body.classList.contains('km-hide-owned-cards'));
 
-    const hiBtn = actionBtn('Surligner manquantes', false, (b) => {
+    const hiBtn = actionBtn(t('shellInPageHighlightMissing'), false, (b) => {
       const on = document.body.classList.toggle('km-highlight-missing');
       b.classList.toggle('is-active', on);
     });
@@ -236,8 +243,8 @@ export function renderInPageBars(ctx: EnhancerContext): void {
     actions.append(
       hideBtn,
       hiBtn,
-      actionBtn('Scanner (6s)', true, (b) => sendBgCmd(b, { type: 'km:cmd:run-market-watch' }, 'Scan OK')),
-      actionBtn('Lots / Séries', false, () => toggleCockpitOverlay())
+      actionBtn(t('shellInPageScanMarket'), true, (b) => sendBgCmd(b, { type: 'km:cmd:run-market-watch' }, t('shellInPageScanOk'))),
+      actionBtn(t('shellInPageBatchesSeries'), false, () => toggleCockpitOverlay())
     );
     const hideOwned = document.body.classList.contains('km-hide-owned-cards') ? 1 : 0;
     const hiMissing = document.body.classList.contains('km-highlight-missing') ? 1 : 0;
@@ -247,18 +254,18 @@ export function renderInPageBars(ctx: EnhancerContext): void {
 
   if (path.startsWith('/collection') && ctx.dashboard?.collectionStats) {
     const cs = ctx.dashboard.collectionStats;
-    const { bar, left, actions } = createBar('km-inpage-collection-bar', '集', 'Gestion Doublons');
+    const { bar, left, actions } = createBar('km-inpage-collection-bar', '集', t('shellInPageDupTitle'));
     const activeCount = ctx.dashboard?.activeListings?.length ?? 0;
     const maxSlots = ctx.settings?.autoSellMaxListings ?? 10;
     left.append(
-      pill(`Vendables : ${cs.sellableDuplicatesCount ?? 0} (+${cs.sellableNetTotal ?? 0} ◆)`, 'gold'),
-      pill(`Recyclables : ${cs.recyclableDuplicatesCount ?? 0} (+${cs.recyclableChakraTotal ?? 0} ◆)`, 'owned'),
-      pill(`Créneaux : ${activeCount}/${maxSlots}`)
+      pill(t('shellInPageSellable', { count: formatNumber(cs.sellableDuplicatesCount ?? 0), net: formatNumber(cs.sellableNetTotal ?? 0) }), 'gold'),
+      pill(t('shellInPageRecyclable', { count: formatNumber(cs.recyclableDuplicatesCount ?? 0), net: formatNumber(cs.recyclableChakraTotal ?? 0) }), 'owned'),
+      pill(t('shellInPageSlots', { used: formatNumber(activeCount), max: formatNumber(maxSlots) }))
     );
     actions.append(
-      actionBtn('Auto-Vente', true, (b) => sendBgCmd(b, { type: 'km:cmd:sell-now' }, 'Vente OK')),
-      actionBtn('Recyclage Turbo', false, (b) => sendBgCmd(b, { type: 'km:cmd:bulk-recycle' }, 'Recyclé')),
-      actionBtn('Cockpit', false, () => toggleCockpitOverlay())
+      actionBtn(t('shellInPageAutoSellBtn'), true, (b) => sendBgCmd(b, { type: 'km:cmd:sell-now' }, t('shellInPageSellOk'))),
+      actionBtn(t('shellInPageTurboBtn'), false, (b) => sendBgCmd(b, { type: 'km:cmd:bulk-recycle' }, t('shellInPageRecycled'))),
+      actionBtn(t('shellHudCockpit'), false, () => toggleCockpitOverlay())
     );
     mountBarInMain(
       bar,
@@ -270,20 +277,20 @@ export function renderInPageBars(ctx: EnhancerContext): void {
 
   if (path.startsWith('/renaissance') && ctx.dashboard?.renaissance) {
     const ren = ctx.dashboard.renaissance;
-    const { bar, left, actions } = createBar('km-inpage-rebirth-bar', '転', 'Pré-Vol Renaissance');
+    const { bar, left, actions } = createBar('km-inpage-rebirth-bar', '転', t('shellInPageRebirthTitle'));
     left.append(
-      pill(`Cycle : ${Math.round(ren.overallPct ?? 0)}%`, 'gold'),
-      pill(`Payout C/U/R/E : +${ren.rebirthPayoutChakra ?? 0} ◆`, 'owned')
+      pill(t('shellInPageCyclePct', { pct: Math.round(ren.overallPct ?? 0) }), 'gold'),
+      pill(t('shellInPagePayout', { amount: formatNumber(ren.rebirthPayoutChakra ?? 0) }), 'owned')
     );
     if ((ren.blockingListingsCount ?? 0) > 0) {
-      left.appendChild(pill(`Bloquantes : ${ren.blockingListingsCount}`, 'warn'));
+      left.appendChild(pill(t('shellInPageBlocking', { count: ren.blockingListingsCount }), 'warn'));
       actions.appendChild(
-        actionBtn(`Retirer annonces C/U/R/E (${ren.blockingListingsCount})`, true, (b) =>
-          sendBgCmd(b, { type: 'km:cmd:cancel-rebirth-blocking-listings' }, 'Retirées')
+        actionBtn(t('shellInPageCancelBlocking', { count: ren.blockingListingsCount }), true, (b) =>
+          sendBgCmd(b, { type: 'km:cmd:cancel-rebirth-blocking-listings' }, t('shellInPageRemoved'))
         )
       );
     }
-    actions.appendChild(actionBtn('Acheter manquantes par lot', !ren.blockingListingsCount, () => toggleCockpitOverlay()));
+    actions.appendChild(actionBtn(t('shellInPageBuyBatchMissing'), !ren.blockingListingsCount, () => toggleCockpitOverlay()));
     mountBarInMain(
       bar,
       `rebirth:${Math.round(ren.overallPct ?? 0)}:${ren.rebirthPayoutChakra ?? 0}:${ren.blockingListingsCount ?? 0}`,
@@ -295,15 +302,15 @@ export function renderInPageBars(ctx: EnhancerContext): void {
   if (path === '/' && ctx.dashboard?.boosters?.recommendedNew) {
     const rec = ctx.dashboard.boosters.recommendedNew;
     const me = ctx.dashboard.me || {};
-    const { bar, left, actions } = createBar('km-inpage-boosters-bar', '札', 'Booster Sniper');
+    const { bar, left, actions } = createBar('km-inpage-boosters-bar', '札', t('shellInPageBoosterSniper'));
     left.append(
-      pill(`#1 : ${rec.name} (EV ~${rec.expectedChakraValue} ◆ · Nouv. ${rec.probAtLeastOneNewPct}%)`, 'gold'),
-      pill(`Pitié : ${me.pity ?? 0}/250`),
-      pill(me.goldenIn !== null && me.goldenIn !== undefined && me.goldenIn <= 1 ? '金 Pack Doré Prêt' : `Doré : ${me.goldenIn ?? '?'}`)
+      pill(t('shellInPageBestPack', { name: rec.name, ev: formatNumber(rec.expectedChakraValue ?? 0), prob: rec.probAtLeastOneNewPct }), 'gold'),
+      pill(t('shellInPagePityPill', { pity: me.pity ?? 0 })),
+      pill(me.goldenIn !== null && me.goldenIn !== undefined && me.goldenIn <= 1 ? t('shellInPageGoldenReady') : t('shellInPageGoldenWait', { count: me.goldenIn ?? '?' }))
     );
     actions.append(
-      actionBtn(`Ouvrir ${rec.name}`, true, (b) => sendBgCmd(b, { type: 'km:cmd:open-recommended' }, 'Ouvert')),
-      actionBtn('Cockpit', false, () => toggleCockpitOverlay())
+      actionBtn(t('shellInPageOpenPack', { name: rec.name }), true, (b) => sendBgCmd(b, { type: 'km:cmd:open-recommended' }, t('shellInPageOpened'))),
+      actionBtn(t('shellHudCockpit'), false, () => toggleCockpitOverlay())
     );
     mountBarInMain(
       bar,

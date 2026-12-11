@@ -32,7 +32,7 @@ export function buildSettingsBackup(
   pinnedCards: number[] = []
 ): KyaraConfigBackup {
   return {
-    version: '2.3.0',
+    version: chrome.runtime?.getManifest?.()?.version || '2.8.28',
     exportedAt: new Date().toISOString(),
     settings: normalizeSettings(settings),
     wishlist,
@@ -102,6 +102,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
       setDirtyCount(0);
       onToast(t('toastSettingsSaved'));
     } catch (err: any) { onToast(err.message); }
+  };
+
+  const handleDiscardEdits = () => {
+    edits.current = {};
+    setDirtyCount(0);
+    setForm(settings);
   };
 
   const handleResetDefaults = async () => {
@@ -400,7 +406,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
           </div>
         </div>
 
-        <div hidden={!isVisible('market')}>
+        <div hidden={!isVisible('sell')}>
           <AutoRecycleSettingsSection form={form} onChange={handleChange} />
         </div>
 
@@ -476,7 +482,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
         </div>
 
         {/* Boosters */}
-        <div className="card card--compact" hidden={!isVisible('market')}>
+        <div className="card card--compact" hidden={!isVisible('general')}>
           <h3 className="card__title">{t('shellBoosterSettings')}</h3>
           <label
             className="check-row check-row--switch"
@@ -528,8 +534,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
         <div className="km-dirty-bar" role="region" aria-label={t('shellUnsavedChanges')}>
           <span className="km-dirty-bar__info">{t('shellUnsavedChanges')}</span>
           <div style={{ display: 'flex', gap: '6px' }}>
-            <button type="button" className="btn btn--ghost btn--xs" onClick={handleResetDefaults}>
-              {t('shellReset')}
+            <button type="button" className="btn btn--ghost btn--xs" onClick={handleDiscardEdits}>
+              {t('shellDiscard')}
             </button>
             <button type="button" className="btn btn--primary btn--xs" onClick={() => void handleSave()}>
               {t('shellSave')}

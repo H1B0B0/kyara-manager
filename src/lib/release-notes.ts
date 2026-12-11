@@ -36,6 +36,26 @@ const marketChanges = {
 const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]> = {
   desktop: [
     {
+      version: '1.3.10',
+      changes: {
+        fr: [
+          'Les modales restent toujours au premier plan, le clic sur le Dock macOS restaure la fenêtre et le thème clair devient 100 % lisible.',
+          'Démarrage silencieux sans vol de focus, préférence de réduction dans la barre des menus et mémorisation de la taille de fenêtre.',
+          'Messages système, alertes Discord et historique d’activité entièrement traduits en français, anglais et espagnol.'
+        ],
+        en: [
+          'Dialogs stay above the Kyara view, the macOS Dock click restores the window, and the light theme is clear across all views.',
+          'Hidden startup no longer steals focus, with a tray-minimize toggle and remembered window bounds.',
+          'System messages, Discord alerts, and activity logs are fully localized in French, English, and Spanish.'
+        ],
+        es: [
+          'Las ventanas emergentes quedan por encima de Kyara, el Dock de macOS restaura la app y el tema claro es legible en todas las vistas.',
+          'Inicio oculto sin robar el foco, ajuste para minimizar a la bandeja y memoria de tamaño de ventana.',
+          'Mensajes del sistema, avisos de Discord e historial de actividad traducidos al francés, inglés y español.'
+        ]
+      }
+    },
+    {
       version: '1.3.9',
       changes: {
         fr: [
@@ -120,6 +140,26 @@ const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]
     }
   ],
   extension: [
+    {
+      version: '2.8.28',
+      changes: {
+        fr: [
+          'Les mises à jour passent uniquement par le Chrome Web Store, sans spam de notifications ni double fenêtre.',
+          'Le bouton Annuler des Réglages annule vos modifications en cours et tous les tableaux étroits s’affichent traduits.',
+          'Finition complète de la vue plein écran, des textes en page sur Kyara.games et du HUD flottant.'
+        ],
+        en: [
+          'Updates are managed solely through the Chrome Web Store with no notification spam or duplicate popups.',
+          'Settings Discard now reverts unsaved edits cleanly and narrow responsive tables are fully localized.',
+          'Polish pass on fullscreen layout, in-page Kyara.games labels, and floating HUD sizing.'
+        ],
+        es: [
+          'Las actualizaciones se gestionan solo desde Chrome Web Store, sin avisos repetidos ni ventanas duplicadas.',
+          'El botón Descartar de Ajustes revierte los cambios sin guardar y las tablas estrechas se muestran traducidas.',
+          'Acabado completo de la vista a pantalla completa, textos en Kyara.games y tamaño del HUD flotante.'
+        ]
+      }
+    },
     {
       version: '2.8.27',
       changes: {

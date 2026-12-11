@@ -97,7 +97,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   useEffect(() => {
     if (!autoScannedRef.current && deals.length === 0 && onScanDeals) {
       autoScannedRef.current = true;
-      void onScanDeals();
+      setScanning(true);
+      Promise.resolve(onScanDeals()).finally(() => setScanning(false));
     }
   }, [deals.length, onScanDeals]);
 

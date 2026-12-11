@@ -55,6 +55,8 @@ import com.kyaramanager.mobile.ui.components.ExpressiveSwitch
 import com.kyaramanager.mobile.ui.components.SettingsSectionCard
 import com.kyaramanager.mobile.ui.components.TransferAndBackupCard
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
+import com.kyaramanager.mobile.ui.theme.semanticEmerald
+import com.kyaramanager.mobile.ui.theme.semanticWarning
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -224,14 +226,14 @@ fun SettingsScreen(
                         onClick = onRequestBatteryExemption,
                         border = BorderStroke(
                             1.dp,
-                            if (state.ignoringBatteryOptimizations) ObsidianColors.Emerald else ObsidianColors.Warning
+                            if (state.ignoringBatteryOptimizations) semanticEmerald() else semanticWarning()
                         ),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
                             text = if (state.ignoringBatteryOptimizations) stringResource(R.string.shell_battery_ok) else stringResource(R.string.shell_disable_eco),
-                            color = if (state.ignoringBatteryOptimizations) ObsidianColors.Emerald else ObsidianColors.Warning,
+                            color = if (state.ignoringBatteryOptimizations) semanticEmerald() else semanticWarning(),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -354,7 +356,7 @@ fun SettingsScreen(
                 discordFeedback?.let { (ok, msg) ->
                     Text(
                         text = msg,
-                        color = if (ok) ObsidianColors.Emerald else cs.error,
+                        color = if (ok) semanticEmerald() else cs.error,
                         fontSize = 12.sp
                     )
                 }
@@ -390,7 +392,7 @@ private fun DiagnosticChip(label: String, ok: Boolean, onClick: () -> Unit) {
             Text(
                 text = label,
                 fontSize = 11.sp,
-                color = if (ok) ObsidianColors.Emerald else ObsidianColors.Warning
+                color = if (ok) semanticEmerald() else semanticWarning()
             )
         },
         colors = AssistChipDefaults.assistChipColors(containerColor = cs.surfaceContainerHighest)

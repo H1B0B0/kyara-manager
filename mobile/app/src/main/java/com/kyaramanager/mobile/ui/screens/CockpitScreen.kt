@@ -3,6 +3,7 @@ package com.kyaramanager.mobile.ui.screens
 import com.kyaramanager.mobile.R
 import androidx.compose.ui.res.stringResource
 import android.webkit.WebView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,6 +73,10 @@ fun CockpitScreen(
     var showLegacyWebCockpit by remember { mutableStateOf(false) }
     var busyAction by remember { mutableStateOf<String?>(null) }
     var actionFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    BackHandler(enabled = showLegacyWebCockpit) {
+        showLegacyWebCockpit = false
+    }
 
     val currentSettings = remember(selectedId, state.settingsRevision) {
         readSettings(selectedId)

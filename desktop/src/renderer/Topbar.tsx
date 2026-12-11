@@ -47,6 +47,7 @@ interface TopbarProps {
   onOpenGuide: () => void;
   onOpenPreferences: () => void;
   onClickUpdater: () => void;
+  onReleaseNotesOpenChange?: (open: boolean) => void;
 }
 
 const TAB_ORDER: SilentTab[] = ['accounts', 'collections', 'activity', 'economy'];
@@ -73,7 +74,8 @@ export const Topbar: React.FC<TopbarProps> = ({
   onOpenCommandPalette,
   onOpenGuide,
   onOpenPreferences,
-  onClickUpdater
+  onClickUpdater,
+  onReleaseNotesOpenChange
 }) => {
   const { t } = useDesktopLocale();
   const isMulti = accountsCount >= 2;
@@ -121,7 +123,7 @@ export const Topbar: React.FC<TopbarProps> = ({
       <div className="topbar__brand">
         <img className="brand-badge" src={brandIcon} alt="" />
         <span className="topbar__title">Kyara Desktop</span>
-        <DesktopReleaseNotes installedVersion={appVersion} />
+        <DesktopReleaseNotes installedVersion={appVersion} onOpenChange={onReleaseNotesOpenChange} />
       </div>
 
       {showTabs && (

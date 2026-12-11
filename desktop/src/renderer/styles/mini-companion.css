@@ -14,7 +14,7 @@
 .mini-topbar {
   height: 40px;
   padding: 0 11px;
-  background: rgba(9, 9, 13, 0.94);
+  background: var(--d-glass);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;

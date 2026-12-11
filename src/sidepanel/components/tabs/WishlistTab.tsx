@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { WishlistItem, WishlistSuggestion, DuplicateCard, MarketDeal } from '../../../types/kyara';
 import { RarityPill } from '../common/RarityPill';
 import { t, formatNumber } from '../../../lib/i18n';
@@ -33,6 +33,28 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [catalogList, setCatalogList] = useState<any[]>([]);
+  const searchAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showAuto) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (searchAnchorRef.current && !searchAnchorRef.current.contains(event.target as Node)) {
+        setShowAuto(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setShowAuto(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showAuto]);
 
   React.useEffect(() => {
     chrome.storage?.local?.get('kmCatalogCache').then((stored: any) => {
@@ -158,14 +180,32 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
         </div>
 
         <div className="wishlist-add-bar">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setSelectedChar(null); setShowAuto(true); }}
-            onFocus={() => setShowAuto(true)}
-            placeholder={t('wishlistSearchPlaceholder')}
-            className="input"
-          />
+          <div className="wishlist-search-anchor" ref={searchAnchorRef}>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setSelectedChar(null); setShowAuto(true); }}
+              onFocus={() => setShowAuto(true)}
+              placeholder={t('wishlistSearchPlaceholder')}
+              className="input"
+            />
+            {showAuto && autocompleteList.length > 0 && (
+              <div className="wishlist-autocomplete">
+                {autocompleteList.map((item) => (
+                  <button
+                    type="button"
+                    key={item.characterId}
+                    className="wishlist-autocomplete__item"
+                    onClick={() => handleSelectAutocomplete(item)}
+                  >
+                    <RarityPill rarity={item.rarity} />
+                    <strong>{item.name}</strong>
+                    <span style={{ color: 'var(--mut)', fontSize: '11px' }}>({item.series || '—'}) · ~{item.refMedian} ◆</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <input
             type="number"
             value={budget}
@@ -183,23 +223,6 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
           <input type="checkbox" checked={autoBuy} onChange={(e) => setAutoBuy(e.target.checked)} />
           <span>{t('panelWishlistAllowAutoBuyingWithinTheBudgetWhen')}</span>
         </label>
-
-        {showAuto && autocompleteList.length > 0 && (
-          <div className="wishlist-autocomplete">
-            {autocompleteList.map((item) => (
-              <button
-                type="button"
-                key={item.characterId}
-                className="wishlist-autocomplete__item"
-                onClick={() => handleSelectAutocomplete(item)}
-              >
-                <RarityPill rarity={item.rarity} />
-                <strong>{item.name}</strong>
-                <span style={{ color: 'var(--mut)', fontSize: '11px' }}>({item.series || '—'}) · ~{item.refMedian} ◆</span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {wishlist.length === 0 ? (
@@ -398,15 +421,21 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    onAddWish({
+                  onClick={async () => {
+                    const res = await onAddWish({
                       characterId: s.characterId,
                       name: s.name,
                       series: s.series,
                       rarity: s.rarity,
                       budgetChakra: s.refMedian || 50
-                    })
-                  }
+                    });
+                    if (res?.ok) {
+                      onToast(t('panelWishlistAddedToYourWishlist', { p1: s.name }));
+                      onRefresh();
+                    } else {
+                      onToast(res?.error || t('panelWishlistCouldNotAddTheCard'));
+                    }
+                  }}
                   className="btn btn--ghost btn--xs"
                   style={{ marginTop: '6px', width: '100%' }}
                 >

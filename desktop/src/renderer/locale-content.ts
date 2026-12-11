@@ -84,7 +84,7 @@ export const contentTranslations: Record<'fr' | 'en' | 'es', Record<string, stri
     "content.activity.bestPulls": "Meilleurs Drops",
     "content.activity.card": "Carte",
     "content.activity.epic": "Épique",
-    "content.activity.important": "Ventes &amp; Drops",
+    "content.activity.important": "Ventes & Drops",
     "content.activity.legendary": "Légendaire",
     "content.activity.mythic": "Mythique",
     "content.activity.noPulls": "Aucun drop rare enregistré pour l'instant.",

@@ -120,7 +120,7 @@ describe('v2.3.0 ergonomics, presets, overlay & backup', () => {
       [{ characterId: 101, name: 'Gojo', series: 'JJK', rarity: 'L', budgetChakra: 80, lowestMarketPrice: null, bestListingId: null, addedAt: 1000 }],
       [101, 202]
     );
-    expect(backup.version).toBe('2.3.0');
+    expect(backup.version).toBe(chrome.runtime.getManifest().version);
     expect(backup.settings.renaissanceFocusEnabled).toBe(true);
 
     const parsed = parseSettingsBackup({

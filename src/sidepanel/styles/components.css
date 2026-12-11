@@ -164,8 +164,8 @@
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--acc2);
-  border-color: var(--acc2);
+  background: #b52b13;
+  border-color: #b52b13;
 }
 
 .btn--secondary {
@@ -478,7 +478,7 @@
 /* Toast Notification */
 .toast {
   position: fixed;
-  bottom: 76px;
+  bottom: 132px;
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 24px);

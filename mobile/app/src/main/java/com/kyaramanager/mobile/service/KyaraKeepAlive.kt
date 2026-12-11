@@ -120,7 +120,9 @@ class KyaraBootReceiver : BroadcastReceiver() {
         val app = context.applicationContext as? KyaraApp ?: return
         if (!app.runtime.shouldRunBackgroundService()) return
         KyaraKeepAliveScheduler.ensureWatchdog(context)
-        runCatching { KyaraForegroundService.start(context.applicationContext) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            runCatching { KyaraForegroundService.start(context.applicationContext) }
+        }
     }
 }
 
@@ -135,13 +137,23 @@ class KyaraWatchdogWorker(
             KyaraKeepAliveScheduler.cancelAll(applicationContext)
             return Result.success()
         }
-        if (!runtime.uiState.value.serviceRunning) {
-            runCatching { KyaraForegroundService.start(applicationContext) }
+        val startedOrRunning = if (!runtime.uiState.value.serviceRunning) {
+            runCatching { KyaraForegroundService.start(applicationContext) }.getOrDefault(false)
         } else {
+            true
+        }
+        if (startedOrRunning) {
             runCatching {
                 val intent = Intent(applicationContext, KyaraForegroundService::class.java)
                     .setAction(KyaraKeepAliveScheduler.ACTION_ALARM_TICK)
                 applicationContext.startService(intent)
+            }
+        } else {
+            runCatching {
+                runtime.bridge.tickSchedulerWithHandle()?.get(30L, TimeUnit.SECONDS)
+            }
+            runCatching {
+                runtime.maybeRunBackgroundMaintenance()
             }
         }
         return Result.success()

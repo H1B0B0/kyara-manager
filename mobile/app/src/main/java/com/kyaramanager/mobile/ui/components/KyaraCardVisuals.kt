@@ -26,7 +26,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,6 +120,7 @@ fun KyaraFullBleedCard(
     }
 
     val clickableMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    var imageFailed by remember(pull.image) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -132,12 +135,13 @@ fun KyaraFullBleedCard(
             .background(Color(0xFF12111A))
             .then(clickableMod)
     ) {
-        if (!pull.image.isNullOrBlank()) {
+        if (!pull.image.isNullOrBlank() && !imageFailed) {
             AsyncImage(
                 model = pull.image,
                 contentDescription = pull.name,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
+                onError = { imageFailed = true },
                 modifier = Modifier.fillMaxSize()
             )
         } else {

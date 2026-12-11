@@ -39,8 +39,10 @@ data class MobileUiState(
     val updateInfo: UpdateInfo? = null,
     val dismissedUpdateVersion: String? = null,
     val downloadProgress: Int? = null,
+    val updateError: String? = null,
     val statusBanner: String? = null,
-    val settingsRevision: Int = 0
+    val settingsRevision: Int = 0,
+    val isHydrated: Boolean = false
 )
 
 class KyaraApp : Application() {

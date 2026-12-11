@@ -39,9 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
+import com.kyaramanager.mobile.ui.theme.semanticGold
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -246,7 +248,7 @@ fun CockpitRecycleCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                     }
                     Text(
                         text = if (curVal > 0) "$curVal ◆" else stringResource(R.string.screen_mode_auto),
-                        color = ObsidianColors.Gold,
+                        color = semanticGold(),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -286,7 +288,13 @@ fun CockpitSellCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                         onClick = { onPatch(JSONObject().put("autoSellMode", key)) },
                         shape = SegmentedButtonDefaults.itemShape(index = idx, count = 4)
                     ) {
-                        Text(lbl, fontSize = 11.5.sp)
+                        Text(
+                            text = lbl,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
         }

@@ -6,11 +6,14 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.kyaramanager.mobile.R
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 
 class ApkSelfUpdater(
     private val context: Context,
@@ -27,11 +30,25 @@ class ApkSelfUpdater(
         data class Failed(val reason: String) : InstallOutcome()
     }
 
+    private fun localized(): Context = AppLanguage.localizedContext(context)
+
+    fun findCachedApk(expectedBytes: Long?): File? {
+        val file = File(File(context.cacheDir, "updates"), "kyara-update.apk")
+        if (!file.exists() || !isZipApk(file)) return null
+        if (expectedBytes != null && expectedBytes > 0L && file.length() != expectedBytes) return null
+        return file
+    }
+
     fun downloadApk(
         url: String,
         expectedBytes: Long? = null,
+        isCancelled: () -> Boolean = { false },
         onProgress: (Int) -> Unit
     ): Result<File> = runCatching {
+        val strings = localized()
+        if (!url.startsWith("https://", ignoreCase = true) || !url.substringBefore('?').endsWith(".apk", ignoreCase = true)) {
+            throw IllegalStateException(strings.getString(R.string.shell_update_invalid_package))
+        }
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val tmpFile = File(updatesDir, "kyara-update.apk.tmp")
         val targetFile = File(updatesDir, "kyara-update.apk")
@@ -44,9 +61,13 @@ class ApkSelfUpdater(
 
         client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) {
-                throw IllegalStateException("Téléchargement APK échoué (HTTP ${resp.code}).")
+                throw IllegalStateException(strings.getString(R.string.shell_update_http_failed, resp.code))
             }
-            val body = resp.body ?: throw IllegalStateException("Réponse vide lors du téléchargement APK.")
+            val contentType = resp.header("Content-Type")?.lowercase().orEmpty()
+            if (contentType.startsWith("text/html")) {
+                throw IllegalStateException(strings.getString(R.string.shell_update_invalid_package))
+            }
+            val body = resp.body ?: throw IllegalStateException(strings.getString(R.string.shell_update_empty_body))
             val total = body.contentLength().takeIf { it > 0L } ?: expectedBytes ?: -1L
 
             body.byteStream().use { input ->
@@ -55,6 +76,7 @@ class ApkSelfUpdater(
                     var downloaded = 0L
                     var lastPct = -1
                     while (true) {
+                        if (isCancelled()) throw CancellationException("Cancelled")
                         val read = input.read(buffer)
                         if (read <= 0) break
                         output.write(buffer, 0, read)
@@ -72,6 +94,11 @@ class ApkSelfUpdater(
             }
         }
 
+        if (!isZipApk(tmpFile)) {
+            tmpFile.delete()
+            throw IllegalStateException(strings.getString(R.string.shell_update_invalid_package))
+        }
+
         if (targetFile.exists()) targetFile.delete()
         if (!tmpFile.renameTo(targetFile)) {
             tmpFile.copyTo(targetFile, overwrite = true)
@@ -82,8 +109,9 @@ class ApkSelfUpdater(
     }
 
     fun triggerInstall(apkFile: File): InstallOutcome {
-        if (!apkFile.exists() || apkFile.length() == 0L) {
-            return InstallOutcome.Failed("Fichier APK introuvable.")
+        val strings = localized()
+        if (!apkFile.exists() || apkFile.length() == 0L || !isZipApk(apkFile)) {
+            return InstallOutcome.Failed(strings.getString(R.string.shell_update_apk_missing))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             val permIntent = Intent(
@@ -108,7 +136,15 @@ class ApkSelfUpdater(
             context.startActivity(installIntent)
             InstallOutcome.LaunchedInstaller
         }.getOrElse { err ->
-            InstallOutcome.Failed(err.message ?: "Impossible d'ouvrir l'installeur Android.")
+            InstallOutcome.Failed(err.message ?: strings.getString(R.string.shell_update_installer_failed))
         }
     }
+
+    private fun isZipApk(file: File): Boolean = runCatching {
+        if (file.length() < 4L) return@runCatching false
+        FileInputStream(file).use { input ->
+            val hdr = ByteArray(2)
+            input.read(hdr) == 2 && hdr[0] == 'P'.code.toByte() && hdr[1] == 'K'.code.toByte()
+        }
+    }.getOrDefault(false)
 }

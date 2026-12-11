@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.kyaramanager.mobile.core.PullEntry
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.ui.theme.rarityAccentColor
@@ -92,6 +94,13 @@ fun FloatingCardPreviewOverlay(
     val accent = rarityAccentColor(pull.rarity)
     val upper = pull.rarity.uppercase()
 
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -270,5 +279,6 @@ fun FloatingCardPreviewOverlay(
         ) {
             Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.screen_close), tint = ObsidianColors.TextPrimary)
         }
+    }
     }
 }

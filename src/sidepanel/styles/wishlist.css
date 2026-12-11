@@ -9,8 +9,14 @@
   position: relative;
 }
 
-.wishlist-add-bar input[type="search"] {
+.wishlist-search-anchor {
   flex: 1 1 150px;
+  min-width: 0;
+  position: relative;
+}
+
+.wishlist-search-anchor input[type="search"] {
+  width: 100%;
   min-width: 0;
 }
 

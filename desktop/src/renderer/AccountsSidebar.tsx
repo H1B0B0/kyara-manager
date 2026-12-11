@@ -79,7 +79,7 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
                     className="rail-avatar rail-avatar--sm"
                     style={av ? undefined : { background: pickAvatarGradient(snap.account.name) }}
                   >
-                    {av ? <img src={av} alt="" className="rail-avatar__img" /> : init}
+                    {av ? <img src={av} alt="" className="rail-avatar__img" onError={(e) => { e.currentTarget.hidden = true; }} /> : init}
                   </span>
                 );
               })}
@@ -121,7 +121,7 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
                   className="rail-avatar"
                   style={avatarUrl ? undefined : { background: pickAvatarGradient(account.name) }}
                 >
-                  {avatarUrl ? <img src={avatarUrl} alt="" className="rail-avatar__img" /> : initial}
+                  {avatarUrl ? <img src={avatarUrl} alt="" className="rail-avatar__img" onError={(e) => { e.currentTarget.hidden = true; }} /> : initial}
                   <span
                     className={`rail-avatar__dot ${snap.needsLogin ? 'login' : settings.masterEnabled ? 'on' : ''}`}
                     aria-hidden="true"

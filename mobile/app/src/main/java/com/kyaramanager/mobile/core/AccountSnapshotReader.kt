@@ -16,9 +16,11 @@ object AccountSnapshotReader {
         val auth = dash?.optBoolean("authenticated", false) ?: false
         val pseudo = me?.optString("pseudo")?.takeIf { it.isNotBlank() }
             ?: me?.optString("username")?.takeIf { it.isNotBlank() }
-        val avatarUrl = normalizeAssetUrl(me?.optString("avatar"))
-            ?: normalizeAssetUrl(me?.optString("avatarUrl"))
-            ?: normalizeAssetUrl(me?.optJSONObject("discord")?.optString("avatar"))
+        val discordId = me?.optString("discordId")?.takeIf { it.isNotBlank() }
+            ?: me?.optJSONObject("discord")?.optString("id")?.takeIf { it.isNotBlank() }
+        val avatarUrl = normalizeAvatarUrl(me?.optString("avatar"), discordId)
+            ?: normalizeAvatarUrl(me?.optString("avatarUrl"), discordId)
+            ?: normalizeAvatarUrl(me?.optJSONObject("discord")?.optString("avatar"), discordId)
         val freePacks = me?.optInt("freePacks", me.optInt("freeBoosters", 0)) ?: 0
         val freeMax = maxOf(1, me?.optInt("freePacksMax", 10) ?: 10)
         val bonusPacks = maxOf(0, me?.optInt("bonusPacks", 0) ?: 0)
@@ -92,6 +94,17 @@ object AccountSnapshotReader {
             )
         }
         return list
+    }
+
+    private fun normalizeAvatarUrl(raw: String?, discordId: String?): String? {
+        val direct = normalizeAssetUrl(raw)
+        if (direct != null) return direct
+        val hash = raw?.trim().orEmpty()
+        if (hash.isNotEmpty() && !discordId.isNullOrBlank() && Regex("^[A-Za-z0-9_.-]{16,}$").matches(hash)) {
+            val ext = if (hash.startsWith("a_")) "gif" else "png"
+            return "https://cdn.discordapp.com/avatars/$discordId/$hash.$ext?size=128"
+        }
+        return null
     }
 
     private fun normalizeAssetUrl(raw: String?): String? {

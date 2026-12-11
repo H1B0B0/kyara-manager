@@ -1,5 +1,7 @@
 import type { AccountStore } from './accounts';
 import type { DiscordConfig } from '../shared/types';
+import type { SupportedLanguage } from '../../../src/lib/i18n/language';
+import { mainText, type MainI18nKey } from './main-i18n';
 
 export const DEFAULT_DISCORD_TEMPLATE =
   '✨ Coucou ! **{pseudo}** vient de drop une **{rarity}** : **{card}** ({series}) dans *{pack}* !';
@@ -98,11 +100,14 @@ export function normalizeDiscordConfig(raw?: Partial<DiscordConfig>): DiscordCon
   };
 }
 
-export function validateDiscordEndpoint(cfg: DiscordConfig): { ok: true; url: string } | { ok: false; reason: string } {
+export function validateDiscordEndpoint(
+  cfg: DiscordConfig,
+  lang: SupportedLanguage = 'fr'
+): { ok: true; url: string } | { ok: false; reason: string } {
   if (cfg.mode === 'relay') {
     const u = cfg.relayUrl.trim();
     if (!/^https:\/\/[^\s]+$/i.test(u)) {
-      return { ok: false, reason: 'URL du relais communautaire #drop invalide (https://… requis).' };
+      return { ok: false, reason: mainText(lang, 'discord.invalidRelay') };
     }
     return { ok: true, url: u };
   }
@@ -110,7 +115,7 @@ export function validateDiscordEndpoint(cfg: DiscordConfig): { ok: true; url: st
   if (!VALID_DISCORD_WEBHOOK_RE.test(wh)) {
     return {
       ok: false,
-      reason: 'URL de Webhook Discord invalide (attendu : https://discord.com/api/webhooks/…).'
+      reason: mainText(lang, 'discord.invalidWebhook')
     };
   }
   return { ok: true, url: wh };
@@ -119,65 +124,76 @@ export function validateDiscordEndpoint(cfg: DiscordConfig): { ok: true; url: st
 export function renderDiscordTemplate(
   template: string,
   cfg: Pick<DiscordConfig, 'displayName' | 'mentionUserId'>,
-  drop: DiscordDropContext
+  drop: DiscordDropContext,
+  lang: SupportedLanguage = 'fr'
 ): string {
   const code = String(drop.rarity || 'M').toUpperCase();
-  const meta = RARITY_META[code] || RARITY_META.M;
-  const pseudo = cfg.displayName?.trim() || drop.kyaraPseudo?.trim() || drop.accountName || 'Joueur Kyara';
+  const rarityKey = (`discord.rarity.${code}` in RARITY_META ? `discord.rarity.${code}` : 'discord.rarity.M') as MainI18nKey;
+  const rarityLabel = mainText(lang, rarityKey);
+  const pseudo = cfg.displayName?.trim() || drop.kyaraPseudo?.trim() || drop.accountName || mainText(lang, 'discord.playerFallback');
   const mention = cfg.mentionUserId ? `<@${cfg.mentionUserId}>` : pseudo;
   const priceText = drop.medianPrice && drop.medianPrice > 0 ? `${Math.round(drop.medianPrice)} ◆` : 'N/A';
   const pityText = Number.isFinite(Number(drop.pity)) ? `${Number(drop.pity)}/250` : '—';
-  const newBadge = drop.isNew ? '🆕 NOUVELLE !' : 'Doublon';
+  const newBadge = drop.isNew ? mainText(lang, 'discord.newBadge') : mainText(lang, 'discord.dupeBadge');
 
   const tokens: Record<string, string> = {
     '{pseudo}': pseudo,
-    '{account}': drop.accountName || 'Compte',
-    '{card}': drop.name || `Carte #${drop.characterId}`,
-    '{rarity}': meta.label,
+    '{account}': drop.accountName || mainText(lang, 'discord.accountFallback'),
+    '{card}': drop.name || mainText(lang, 'discord.cardFallback', { id: drop.characterId }),
+    '{rarity}': rarityLabel,
     '{rarityCode}': code,
     '{series}': drop.series || 'Kyara',
     '{price}': priceText,
-    '{pack}': drop.packName || 'Booster',
+    '{pack}': drop.packName || mainText(lang, 'discord.boosterFallback'),
     '{pity}': pityText,
     '{newBadge}': newBadge,
     '{mention}': mention
   };
 
-  let out = String(template || DEFAULT_DISCORD_TEMPLATE);
+  const defaultTpl = mainText(lang, 'discord.defaultTemplate');
+  const resolvedTpl = !template || template === DEFAULT_DISCORD_TEMPLATE ? defaultTpl : String(template);
+  let out = resolvedTpl;
   for (const [k, v] of Object.entries(tokens)) {
     out = out.split(k).join(v);
   }
   return out.slice(0, 1900);
 }
 
-export function buildDiscordWebhookPayload(cfg: DiscordConfig, drop: DiscordDropContext): Record<string, any> {
+export function buildDiscordWebhookPayload(
+  cfg: DiscordConfig,
+  drop: DiscordDropContext,
+  lang: SupportedLanguage = 'fr'
+): Record<string, any> {
   const code = String(drop.rarity || 'M').toUpperCase();
   const meta = RARITY_META[code] || RARITY_META.M;
-  const pseudo = cfg.displayName?.trim() || drop.kyaraPseudo?.trim() || drop.accountName || 'Joueur Kyara';
-  const content = renderDiscordTemplate(cfg.template, cfg, drop);
-  const priceText = drop.medianPrice && drop.medianPrice > 0 ? `${Math.round(drop.medianPrice).toLocaleString('fr-FR')} ◆` : 'N/A';
+  const rarityKey = (`discord.rarity.${code}` in RARITY_META ? `discord.rarity.${code}` : 'discord.rarity.M') as MainI18nKey;
+  const rarityLabel = mainText(lang, rarityKey);
+  const numberLocale = lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'fr-FR';
+  const pseudo = cfg.displayName?.trim() || drop.kyaraPseudo?.trim() || drop.accountName || mainText(lang, 'discord.playerFallback');
+  const content = renderDiscordTemplate(cfg.template, cfg, drop, lang);
+  const priceText = drop.medianPrice && drop.medianPrice > 0 ? `${Math.round(drop.medianPrice).toLocaleString(numberLocale)} ◆` : 'N/A';
   const pityText = Number.isFinite(Number(drop.pity)) ? `${Number(drop.pity)} / 250` : '—';
   const imageUrl = isUsableCardImageUrl(drop.image) ? drop.image : undefined;
 
   const embed: Record<string, any> = {
-    title: `${meta.emoji} DROP ${meta.label.toUpperCase()} — ${drop.name}`,
+    title: `${meta.emoji} ${mainText(lang, 'discord.dropTitle')} ${rarityLabel.toUpperCase()} — ${drop.name}`,
     ...(drop.characterId > 0 ? { url: `https://kyara.games/wiki/${drop.characterId}` } : {}),
     color: meta.color,
     author: {
       name: `${pseudo} · Kyara.games`
     },
     description: drop.isNew
-      ? '✨ **Nouvelle carte débloquée dans la collection !**'
-      : '📦 **Nouveau tirage enregistré par Kyara Manager**',
+      ? mainText(lang, 'discord.descNew')
+      : mainText(lang, 'discord.descPull'),
     fields: [
-      { name: 'Rareté', value: `\`[${code}]\` ${meta.label}`, inline: true },
-      { name: 'Valeur estimée', value: `**${priceText}**`, inline: true },
-      { name: 'Pitié Mythique', value: `\`${pityText}\``, inline: true },
-      { name: 'Série', value: drop.series || 'Autre', inline: true },
-      { name: 'Booster', value: drop.packName || 'Booster', inline: true },
-      { name: 'Compte', value: drop.accountName || 'Principal', inline: true }
+      { name: mainText(lang, 'discord.fieldRarity'), value: `\`[${code}]\` ${rarityLabel}`, inline: true },
+      { name: mainText(lang, 'discord.fieldValue'), value: `**${priceText}**`, inline: true },
+      { name: mainText(lang, 'discord.fieldPity'), value: `\`${pityText}\``, inline: true },
+      { name: mainText(lang, 'discord.fieldSeries'), value: drop.series || mainText(lang, 'discord.otherSeries'), inline: true },
+      { name: mainText(lang, 'discord.fieldBooster'), value: drop.packName || mainText(lang, 'discord.boosterFallback'), inline: true },
+      { name: mainText(lang, 'discord.fieldAccount'), value: drop.accountName || mainText(lang, 'discord.mainFallback'), inline: true }
     ],
-    footer: { text: 'Kyara Manager Desktop • Partage auto #drop' },
+    footer: { text: mainText(lang, 'discord.footer') },
     timestamp: new Date(drop.pulledAt || Date.now()).toISOString()
   };
 
@@ -374,7 +390,8 @@ export class DiscordDropNotifier {
     }
 
     if (!cfg.enabled || unseen.length === 0) return 0;
-    const endpoint = validateDiscordEndpoint(cfg);
+    const lang: SupportedLanguage = this.store.getConfig().uiLanguage || 'fr';
+    const endpoint = validateDiscordEndpoint(cfg, lang);
     if (endpoint.ok === false) return 0;
 
     // Filter and reserve semantic drop records synchronously before async image/webhook I/O.
@@ -405,10 +422,10 @@ export class DiscordDropNotifier {
       const image = await resolveCardImageUrl(cid, p.image, this.store, this.fetchImpl, this.imageCache);
       const drop: DiscordDropContext = {
         characterId: cid,
-        name: String(p.name || `Carte #${p.characterId}`),
+        name: String(p.name || mainText(lang, 'discord.cardFallback', { id: p.characterId })),
         rarity,
-        series: String(p.series || 'Autre'),
-        packName: String(p.packName || 'Booster'),
+        series: String(p.series || mainText(lang, 'discord.otherSeries')),
+        packName: String(p.packName || mainText(lang, 'discord.boosterFallback')),
         medianPrice: Number(p.medianPrice || 0),
         isNew: Boolean(p.isNew),
         image,
@@ -417,15 +434,16 @@ export class DiscordDropNotifier {
         kyaraPseudo,
         pity
       };
-      const res = await this.dispatchPayload(cfg, endpoint.url, drop);
+      const res = await this.dispatchPayload(cfg, endpoint.url, drop, lang);
       if (res.ok) sent += 1;
     }
     return sent;
   }
 
   async sendTestDrop(override?: Partial<DiscordConfig>): Promise<{ ok: boolean; message: string }> {
+    const lang: SupportedLanguage = this.store.getConfig().uiLanguage || 'fr';
     const cfg = normalizeDiscordConfig({ ...this.store.getConfig().discord, ...(override || {}) });
-    const endpoint = validateDiscordEndpoint(cfg);
+    const endpoint = validateDiscordEndpoint(cfg, lang);
     if (endpoint.ok === false) {
       return { ok: false, message: endpoint.reason };
     }
@@ -443,24 +461,25 @@ export class DiscordDropNotifier {
       name: realPull?.name || 'Satoru Gojou',
       rarity: realPull?.rarity || 'M',
       series: realPull?.series || 'JUJUTSU KAISEN',
-      packName: realPull?.packName || 'Pack Éveil (Test)',
+      packName: realPull?.packName || mainText(lang, 'discord.testPack'),
       medianPrice: Number(realPull?.medianPrice || 950),
       isNew: realPull ? Boolean(realPull.isNew) : true,
       image: realPull?.image || DEFAULT_TEST_IMAGE_URL,
       pulledAt: Date.now(),
-      accountName: firstAcc?.name || 'Compte 1',
+      accountName: firstAcc?.name || mainText(lang, 'discord.accountFallback') + ' 1',
       kyaraPseudo: dash?.me?.pseudo || null,
       pity: dash?.me?.pity ?? 241
     };
-    return this.dispatchPayload(cfg, endpoint.url, sampleDrop);
+    return this.dispatchPayload(cfg, endpoint.url, sampleDrop, lang);
   }
 
   private async dispatchPayload(
     cfg: DiscordConfig,
     url: string,
-    drop: DiscordDropContext
+    drop: DiscordDropContext,
+    lang: SupportedLanguage = 'fr'
   ): Promise<{ ok: boolean; message: string }> {
-    const payload = buildDiscordWebhookPayload(cfg, drop);
+    const payload = buildDiscordWebhookPayload(cfg, drop, lang);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (cfg.mode === 'relay' && cfg.relayMemberKey) {
       headers.Authorization = `Bearer ${cfg.relayMemberKey}`;
@@ -475,12 +494,12 @@ export class DiscordDropNotifier {
         const body = await resp.text().catch(() => '');
         return {
           ok: false,
-          message: `Discord a renvoyé HTTP ${resp.status}${body ? ` : ${body.slice(0, 120)}` : ''}`
+          message: mainText(lang, 'discord.httpError', { status: resp.status, extra: body ? ` : ${body.slice(0, 120)}` : '' })
         };
       }
-      return { ok: true, message: 'Message de test envoyé sur Discord avec succès !' };
+      return { ok: true, message: mainText(lang, 'discord.testSent') };
     } catch (err: any) {
-      return { ok: false, message: err?.message || 'Impossible de joindre Discord.' };
+      return { ok: false, message: err?.message || mainText(lang, 'discord.unreachable') };
     }
   }
 }
