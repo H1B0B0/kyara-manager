@@ -44,39 +44,36 @@
 .inventory-card, .deal-card, .wishlist-card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
+  border-radius: 18px;
+  padding: 12px 13px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   position: relative;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s ease, transform 0.18s ease;
 }
 .inventory-card:hover, .deal-card:hover, .wishlist-card:hover {
   border-color: var(--line2);
   background: var(--panel2);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
 @container card-list (min-width: 390px) {
-  .inventory-card, .deal-card, .wishlist-card { padding: 12px 14px; gap: 10px; }
+  .inventory-card, .deal-card, .wishlist-card { padding: 13px 15px; gap: 10px; }
   .inventory-card__name, .deal-card__name, .wishlist-card__name { font-size: 13.5px; }
   .inventory-card__metrics, .deal-card__metrics, .wishlist-card__metrics { padding: 8px 10px; gap: 8px; }
   .metric-cell__val { font-size: 12px; }
 }
 
-/* Rarity Accents & Border Glow (synced with tokens.css) */
-.rarity-m { border-left: 3px solid var(--rarity-M); }
-.rarity-m:hover { box-shadow: 0 6px 20px rgba(255, 77, 46, 0.22); }
-.rarity-l { border-left: 3px solid var(--rarity-L); }
-.rarity-l:hover { box-shadow: 0 6px 20px rgba(245, 197, 24, 0.22); }
-.rarity-e { border-left: 3px solid var(--rarity-E); }
-.rarity-e:hover { box-shadow: 0 6px 20px rgba(176, 114, 255, 0.22); }
-.rarity-r { border-left: 3px solid var(--rarity-R); }
-.rarity-u { border-left: 3px solid var(--rarity-U); }
-.rarity-c { border-left: 3px solid var(--rarity-C); }
+/* Rarity Accents (Subtle Hairline Border Tints matching 10/10 Kyara Nocturne) */
+.rarity-m { border-color: rgba(255, 77, 46, 0.34); }
+.rarity-m:hover { border-color: rgba(255, 77, 46, 0.55); box-shadow: 0 6px 20px rgba(255, 77, 46, 0.16); }
+.rarity-l { border-color: rgba(245, 197, 24, 0.32); }
+.rarity-l:hover { border-color: rgba(245, 197, 24, 0.52); box-shadow: 0 6px 20px rgba(245, 197, 24, 0.15); }
+.rarity-e { border-color: rgba(176, 114, 255, 0.30); }
+.rarity-e:hover { border-color: rgba(176, 114, 255, 0.48); box-shadow: 0 6px 20px rgba(176, 114, 255, 0.15); }
+.rarity-r { border-color: rgba(77, 155, 255, 0.25); }
+.rarity-u { border-color: rgba(63, 191, 127, 0.22); }
+.rarity-c { border-color: var(--line); }
 
 .inventory-card.is-pinned {
   border-color: rgba(245, 197, 24, 0.4);

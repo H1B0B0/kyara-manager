@@ -8,6 +8,7 @@ import {
   MYTHIC_PITY_CAP,
   normalizeKyaraAssetUrl
 } from './dashboard-metrics';
+import { useProgressPulse } from './useGameFeel';
 
 interface MultiAccountSummaryProps {
   accounts: AccountSnapshot[];
@@ -56,6 +57,9 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
   const boosterPct = totals.totalFreeMax > 0
     ? Math.min(100, Math.max(0, Math.round((totals.totalFreePacks / totals.totalFreeMax) * 100)))
     : 0;
+  const isBusy = scopedAccounts.some((a) => Boolean(a.busy));
+  const boosterPulsing = useProgressPulse(totals.totalFreePacks, isBusy);
+  const pityPulsing = useProgressPulse(totals.maxPity);
 
   const pityPct = Math.min(100, Math.max(0, Math.round((totals.maxPity / MYTHIC_PITY_CAP) * 100)));
   const pityOffset = (PITY_RING_CIRCUMFERENCE * (1 - pityPct / 100)).toFixed(2);
@@ -169,7 +173,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
               </span>
             </div>
             <div
-              className="bento-progress-track"
+              className={`bento-progress-track${boosterPulsing ? ' is-progressing' : ''}`}
               role="progressbar"
               aria-label={t('content.summary.packsReadyLabel')}
               aria-valuenow={totals.totalFreePacks}
@@ -210,7 +214,7 @@ export const MultiAccountSummary: React.FC<MultiAccountSummaryProps> = ({
             </div>
           </div>
 
-          <div className="bento-ring-wrap" aria-label={t('content.summary.pityA11y', { pct: pityPct })}>
+          <div className={`bento-ring-wrap${pityPulsing ? ' is-progressing' : ''}`} aria-label={t('content.summary.pityA11y', { pct: pityPct })}>
             <svg width="74" height="74" viewBox="0 0 74 74" className="bento-ring-svg" aria-hidden="true">
               <circle cx="37" cy="37" r="30" className="bento-ring-track" />
               <circle

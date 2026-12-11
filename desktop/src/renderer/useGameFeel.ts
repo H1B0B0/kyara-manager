@@ -184,3 +184,40 @@ export function useLiveCountdown(nextFreeAt: number | null, readyLabel = 'Prêt'
 
   return label;
 }
+
+/**
+ * Triggers a brief Material 3 Expressive wave pulse (~1200ms) whenever a numeric
+ * metric changes by >= 1 after initial mount, or while `active` is true.
+ */
+export function useProgressPulse(value: number, active = false, durationMs = 1200): boolean {
+  const reduced = useReducedMotion();
+  const [pulsing, setPulsing] = useState(false);
+  const prevRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (prevRef.current === null) {
+      prevRef.current = value;
+      return;
+    }
+    if (!reduced && Math.abs(value - prevRef.current) >= 1) {
+      prevRef.current = value;
+      setPulsing(true);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        setPulsing(false);
+        timerRef.current = null;
+      }, durationMs);
+    } else {
+      prevRef.current = value;
+    }
+  }, [value, durationMs, reduced]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  return !reduced && Boolean(active || pulsing);
+}

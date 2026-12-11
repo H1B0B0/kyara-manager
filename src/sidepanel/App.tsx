@@ -30,6 +30,7 @@ function resolveInitialTab(): TabId {
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>(resolveInitialTab);
+  const [tabDir, setTabDir] = useState<'forward' | 'backward' | 'none'>('none');
   const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set([resolveInitialTab()]));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const drawer = new URLSearchParams(window.location.search).get('mode') === 'overlay';
@@ -74,6 +75,9 @@ export const App: React.FC = () => {
   }, []);
 
   const handleTabChange = (tab: TabId) => {
+    const prevIdx = VALID_TABS.indexOf(activeTab);
+    const nextIdx = VALID_TABS.indexOf(tab);
+    setTabDir(nextIdx > prevIdx ? 'forward' : nextIdx < prevIdx ? 'backward' : 'none');
     setVisitedTabs((visited) => new Set([...visited, tab]));
     setActiveTab(tab);
   };
@@ -124,7 +128,6 @@ export const App: React.FC = () => {
           unreadReleaseNotesVersion={releaseNotes.unreadVersion}
           releaseNotesLanguage={language}
         />
-        {!drawer && <DesktopPromoBanner />}
         {(error || dashboard?.error) && <div className="connection-notice" role="alert">
           <p>{error || dashboard?.error}</p>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -143,6 +146,7 @@ export const App: React.FC = () => {
             role="tabpanel"
             id="km-panel-autopilot"
             aria-labelledby="km-tab-autopilot"
+            data-tab-dir={activeTab === 'autopilot' ? tabDir : undefined}
             className={`tab-panel ${activeTab === 'autopilot' ? 'is-active' : 'is-inactive'}`}
             aria-hidden={activeTab !== 'autopilot'}
             inert={activeTab !== 'autopilot' ? true : undefined}
@@ -173,6 +177,7 @@ export const App: React.FC = () => {
             role="tabpanel"
             id="km-panel-duplicates"
             aria-labelledby="km-tab-duplicates"
+            data-tab-dir={activeTab === 'duplicates' ? tabDir : undefined}
             className={`tab-panel ${activeTab === 'duplicates' ? 'is-active' : 'is-inactive'}`}
             aria-hidden={activeTab !== 'duplicates'}
             inert={activeTab !== 'duplicates' ? true : undefined}
@@ -197,6 +202,7 @@ export const App: React.FC = () => {
             role="tabpanel"
             id="km-panel-market"
             aria-labelledby="km-tab-market"
+            data-tab-dir={activeTab === 'market' ? tabDir : undefined}
             className={`tab-panel ${activeTab === 'market' ? 'is-active' : 'is-inactive'}`}
             aria-hidden={activeTab !== 'market'}
             inert={activeTab !== 'market' ? true : undefined}
@@ -220,6 +226,7 @@ export const App: React.FC = () => {
             role="tabpanel"
             id="km-panel-wishlist"
             aria-labelledby="km-tab-wishlist"
+            data-tab-dir={activeTab === 'wishlist' ? tabDir : undefined}
             className={`tab-panel ${activeTab === 'wishlist' ? 'is-active' : 'is-inactive'}`}
             aria-hidden={activeTab !== 'wishlist'}
             inert={activeTab !== 'wishlist' ? true : undefined}
@@ -246,6 +253,7 @@ export const App: React.FC = () => {
             role="tabpanel"
             id="km-panel-boosters"
             aria-labelledby="km-tab-boosters"
+            data-tab-dir={activeTab === 'boosters' ? tabDir : undefined}
             className={`tab-panel ${activeTab === 'boosters' ? 'is-active' : 'is-inactive'}`}
             aria-hidden={activeTab !== 'boosters'}
             inert={activeTab !== 'boosters' ? true : undefined}
@@ -266,6 +274,7 @@ export const App: React.FC = () => {
             role="tabpanel"
             id="km-panel-settings"
             aria-labelledby="km-tab-settings"
+            data-tab-dir={activeTab === 'settings' ? tabDir : undefined}
             className={`tab-panel ${activeTab === 'settings' ? 'is-active' : 'is-inactive'}`}
             aria-hidden={activeTab !== 'settings'}
             inert={activeTab !== 'settings' ? true : undefined}
@@ -278,7 +287,7 @@ export const App: React.FC = () => {
             />
           </div>
         )}
-        {drawer && <DesktopPromoBanner />}
+        <DesktopPromoBanner />
       </main>
 
       {releaseNotes.installedVersion && (

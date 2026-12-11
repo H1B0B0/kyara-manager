@@ -2,8 +2,9 @@
    Autopilot Best Pulls / Hall of Fame Showcase
    ========================================================================== */
 .card--best-pulls {
-  border-color: rgba(245, 197, 24, 0.28);
-  background: linear-gradient(135deg, rgba(245, 197, 24, 0.05), rgba(20, 18, 27, 0.96));
+  border-color: var(--line);
+  border-radius: 20px;
+  background: var(--panel);
 }
 
 .best-pulls-title-wrap {

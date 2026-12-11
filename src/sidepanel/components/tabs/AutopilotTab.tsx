@@ -178,7 +178,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
 
   return (
     <section className="tab-panel is-active">
-      {drawer && <div className="drawer-overview">
+      <div className="drawer-overview">
         <section className="drawer-card drawer-card--pilot" aria-label={t('panelAutopilotAutopilot')}>
           <div className="drawer-card__row">
             <label htmlFor="sw-master">
@@ -216,12 +216,16 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
           <button type="button" aria-expanded={showDrawerDetails} aria-controls="drawer-pilot-details" className="btn btn--ghost btn--xs"
             onClick={() => setShowDrawerDetails((isOpen) => !isOpen)}>{showDrawerDetails ? t('panelAutopilotHideDetails') : t('panelAutopilotAutopilotSettingsAndLog')}</button>
         </div>
-      </div>}
-      <div id={drawer ? 'drawer-pilot-details' : undefined} hidden={drawer && !showDrawerDetails} className="autopilot-cockpit-grid">
+      </div>
+      <div id="drawer-pilot-details" hidden={!showDrawerDetails} className="autopilot-cockpit-grid">
         <div className="cockpit-col cockpit-col--main">
           {isPityNear && (
             <div className="pity-banner">
-              <span className="kanji-box kanji-box--acc" aria-hidden="true">神</span>
+              <span className="kanji-box kanji-box--acc" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+                  <path d="M12 2.75 19.25 12 12 21.25 4.75 12 12 2.75Z" />
+                </svg>
+              </span>
               <div className="pity-banner__content">
                 <strong className="pity-banner__title">{t('panelAutopilotMythicPityImminent')}{pity}/250) !</strong>
                 <p className="pity-banner__desc">{t('panelAutopilotPriorityTarget')} <strong style={{ color: 'var(--gold)' }}>{pityTargetPack}</strong></p>
@@ -240,14 +244,18 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
           <div className="card card--hero">
             <div className="hero-top">
               <div className="hero-identity">
-                <span className="kanji-box kanji-box--acc" aria-hidden="true">操</span>
+                <span className="kanji-box kanji-box--acc" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+                    <path d="M12 2.75 19.25 12 12 21.25 4.75 12 12 2.75Z" />
+                  </svg>
+                </span>
                 <div className="hero-status">
                   <span className={`status-beacon ${settings.masterEnabled ? 'is-active' : ''}`} aria-hidden="true" />
                   <span className="hero-status-text">{settings.masterEnabled ? t('statusActive') : t('statusIdle')}</span>
                 </div>
               </div>
               <input
-                type="checkbox" role="switch" id={drawer ? 'sw-master-details' : 'sw-master'} className="switch switch--lg"
+                type="checkbox" role="switch" id="sw-master-details" className="switch switch--lg"
                 aria-label={t('panelAutopilotEnableGlobalAutopilot')} checked={settings.masterEnabled}
                 onChange={(e) => onUpdateSettings({ masterEnabled: e.target.checked })}
               />

@@ -19,10 +19,10 @@
 .app-main > .tab-panel { min-width: 0; }
 [hidden] { display: none !important; }
 .update-notice, .connection-notice {
-  margin: 0 0 12px;
+  margin: 0 0 10px;
   padding: 10px 12px;
-  border: 1px solid var(--line2);
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
   background: var(--panel);
   color: var(--fg2);
   font-size: 12px;
@@ -34,14 +34,13 @@
 /* Kyara-Native Active Update Banner */
 .km-update-banner {
   margin: 0 0 10px;
-  padding: 12px;
+  padding: 12px 13px;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 77, 46, 0.48);
-  background: linear-gradient(155deg, rgba(255, 77, 46, 0.14), rgba(20, 19, 26, 0.96));
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  border-radius: 18px;
+  border: 1px solid rgba(255, 77, 46, 0.36);
+  background: var(--panel);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -58,8 +57,10 @@
 .km-update-banner--idle,
 .km-update-banner--no_update,
 .km-update-banner--throttled {
-  border-color: var(--line2);
+  border-color: var(--line);
   background: var(--panel);
+  padding: 8px 12px;
+  gap: 6px;
   box-shadow: none;
 }
 .km-update-banner--updated {

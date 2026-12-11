@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import type { AccountMode, AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogPayload, CockpitDrawerBounds, SharedHubStats } from '../shared/types';
 import { AccountCard } from './AccountCard';
 import { ConnectionGuide } from './ConnectionGuide';
@@ -12,6 +12,7 @@ import { NextRewardRadar } from './NextRewardRadar';
 import type { InspectableCard } from './CardFoilModal';
 
 export type SilentTab = 'accounts' | 'collections' | 'activity' | 'economy';
+const TAB_ORDER: SilentTab[] = ['accounts', 'collections', 'activity', 'economy'];
 
 interface Props {
   accounts: AccountSnapshot[];
@@ -75,6 +76,17 @@ export const SilentDashboard: React.FC<Props> = ({
   const isMulti = accounts.length >= 2;
   const isFullHeightTab = activeTab === 'collections' || activeTab === 'activity' || activeTab === 'economy';
 
+  const prevTabRef = useRef<SilentTab>(activeTab);
+  const tabDir = (() => {
+    const prevIdx = TAB_ORDER.indexOf(prevTabRef.current);
+    const nextIdx = TAB_ORDER.indexOf(activeTab);
+    if (prevIdx === nextIdx || prevIdx < 0 || nextIdx < 0) return 'none';
+    return nextIdx > prevIdx ? 'forward' : 'backward';
+  })();
+  if (prevTabRef.current !== activeTab) {
+    prevTabRef.current = activeTab;
+  }
+
   return (
     <div className="silent-layout">
       <div className={`silent-scroll ${isFullHeightTab ? 'silent-scroll--fullheight' : ''}`}>
@@ -83,6 +95,7 @@ export const SilentDashboard: React.FC<Props> = ({
           role="tabpanel"
           id={`panel-${activeTab}`}
           aria-labelledby={`tab-${activeTab}`}
+          data-tab-dir={tabDir}
           className="km-panel-enter"
           style={
             isFullHeightTab

@@ -241,21 +241,14 @@
 .kpi-card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--line2);
-  border-radius: 9px;
-  padding: 7px 9px;
+  border-radius: 16px;
+  padding: 9px 11px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-
-.kpi-card--chakra { border-left-color: var(--gold); }
-.kpi-card--packs { border-left-color: var(--ok); }
-.kpi-card--listings { border-left-color: var(--cyan); }
-.kpi-card--pity { border-left-color: var(--purple); }
 
 .kpi-card:hover {
   border-color: var(--line2);

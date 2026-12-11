@@ -13,10 +13,10 @@
 }
 
 .switch {
-  --switch-width: 36px;
-  --switch-height: 20px;
-  --thumb-size: 14px;
-  --thumb-offset: 2px;
+  --switch-width: 42px;
+  --switch-height: 24px;
+  --thumb-size: 17px;
+  --thumb-offset: 3px;
 
   appearance: none;
   margin: 0;
@@ -27,19 +27,21 @@
   position: relative;
   cursor: pointer;
   flex-shrink: 0;
-  border: 1px solid var(--line3);
+  border: 1px solid var(--line2);
 }
 
 .switch--sm {
-  --switch-width: 30px;
-  --switch-height: 17px;
-  --thumb-size: 11px;
+  --switch-width: 34px;
+  --switch-height: 20px;
+  --thumb-size: 13px;
+  --thumb-offset: 2.5px;
 }
 
 .switch--lg {
-  --switch-width: 42px;
-  --switch-height: 23px;
-  --thumb-size: 17px;
+  --switch-width: 44px;
+  --switch-height: 26px;
+  --thumb-size: 18px;
+  --thumb-offset: 3px;
 }
 
 .switch::before {
@@ -55,17 +57,17 @@
 }
 
 .switch:checked {
-  background-color: rgba(63, 191, 127, 0.22);
-  border-color: var(--ok);
+  background-color: var(--acc-solid);
+  border-color: var(--acc-solid);
 }
 
 .switch--lg:checked {
-  background-color: var(--acc-soft);
-  border-color: var(--acc);
+  background-color: var(--acc-solid);
+  border-color: var(--acc-solid);
 }
 
 .switch:checked::before {
-  background-color: var(--ok);
+  background-color: #ffffff;
   transform: translate(
     calc(var(--switch-width) - var(--thumb-size) - (var(--thumb-offset) * 2) - 2px),
     -50%
@@ -73,7 +75,7 @@
 }
 
 .switch--lg:checked::before {
-  background-color: var(--acc);
+  background-color: #ffffff;
 }
 
 .switch:focus-visible {
@@ -83,10 +85,13 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .switch {
-    transition: background-color 0.18s ease, border-color 0.18s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
   }
   .switch::before {
-    transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.18s ease;
+    transition: transform 0.28s var(--m3-spring-spatial, cubic-bezier(0.34, 1.45, 0.64, 1)), width 0.15s ease, background-color 0.18s ease;
+  }
+  .switch:active::before {
+    width: calc(var(--thumb-size) + 4px);
   }
 }
 
@@ -152,9 +157,9 @@
 }
 
 .btn--primary {
-  background: var(--acc);
-  border-color: var(--acc2);
-  color: #0e0d12;
+  background: var(--acc-solid);
+  border-color: var(--acc-solid);
+  color: #ffffff;
   font-weight: 700;
 }
 

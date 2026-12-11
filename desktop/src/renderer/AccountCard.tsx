@@ -17,7 +17,7 @@ import {
 import type { AccountSnapshot } from '../shared/types';
 import { extractAccountMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
 import { detectAccountPreset, getPresetPatch, type SelectablePresetId } from './account-presets';
-import { useAnimatedNumber, useLiveCountdown } from './useGameFeel';
+import { useAnimatedNumber, useLiveCountdown, useProgressPulse } from './useGameFeel';
 
 const AVATAR_GRADIENTS = [
   'linear-gradient(135deg, #ff5c39, #fbbf24)',
@@ -108,6 +108,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   const isMasterOn = Boolean(settings.masterEnabled);
   const isDryRun = Boolean(settings.dryRun);
   const chakraAnim = useAnimatedNumber(m.chakra);
+  const pityPulsing = useProgressPulse(m.synced ? m.pity : 0, Boolean(snap.busy));
   const liveCountdown = useLiveCountdown(m.nextFreeAt, t('content.radar.ready'));
   const nextPackDisplay = liveCountdown;
   const syncLabel = m.updatedAt
@@ -269,7 +270,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                 </span>
               </div>
               <div
-                className="pity-bar"
+                className={`pity-bar${pityPulsing ? ' is-progressing' : ''}`}
                 role="progressbar"
                 aria-label={t('content.account.pityAccount', { name: account.name })}
                 aria-valuenow={m.synced ? m.pity : 0}

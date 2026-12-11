@@ -1,14 +1,15 @@
 import React from 'react';
 import type { DashboardState } from '../../types/kyara';
 import { formatNumber, t } from '../../lib/i18n';
+import { useProgressPulse } from '../hooks/useProgressPulse';
 
 export interface KpiGridProps {
   dashboard: DashboardState | null;
   maxListings: number;
-  drawer: boolean;
+  drawer?: boolean;
 }
 
-export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer }) => {
+export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings }) => {
   const me = dashboard?.me as any;
   const chakra = me?.chakra ?? 0;
   const chakraFmt = me?.chakra !== undefined ? formatNumber(me.chakra) : '0';
@@ -29,6 +30,11 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
 
   const chakraPct = (chakra + chakraHeld) > 0 ? Math.min(100, Math.max(15, Math.round((chakra / (chakra + chakraHeld)) * 100))) : 100;
 
+  const chakraPulsing = useProgressPulse(chakra);
+  const packsPulsing = useProgressPulse(freePacks);
+  const marketPulsing = useProgressPulse(listingsCount);
+  const pityPulsing = useProgressPulse(pity);
+
   const indicators = (
     <section className="kpi-bar" aria-label={t('shellKpiLabel')}>
       <div className="kpi-card kpi-card--chakra">
@@ -40,7 +46,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
         <span className="kpi-card__sub">
           {chakraHeld > 0 ? t('shellKpiHeld', { amount: formatNumber(chakraHeld) }) : t('shellKpiBalance')}
         </span>
-        <div className="kpi-progress" aria-hidden="true">
+        <div className={`kpi-progress${chakraPulsing ? ' is-progressing' : ''}`} aria-hidden="true">
           <div className="kpi-progress__bar kpi-progress__bar--chakra" style={{ width: `${chakraPct}%` }} />
         </div>
       </div>
@@ -48,7 +54,6 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
       <div className="kpi-card kpi-card--packs">
         <div className="kpi-card__head">
           <span className="kpi-card__label">{t('kpiBoosters')}</span>
-          <span className="kpi-card__icon" aria-hidden="true">札</span>
         </div>
         <strong className="kpi-card__value">{freePacks} / {freeMax}{bonus}</strong>
         <span className={`kpi-card__sub ${me?.goldenIn !== null && me?.goldenIn !== undefined && me.goldenIn <= 1 ? 'kpi-card__sub--gold' : ''}`}>
@@ -56,7 +61,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
             ? (me.goldenIn <= 1 ? t('shellKpiGolden') : t('shellKpiGoldenIn', { count: me.goldenIn }))
             : (freePacks >= freeMax ? t('shellKpiFull') : t('shellKpiAutoReady'))}
         </span>
-        <div className="kpi-progress" aria-hidden="true">
+        <div className={`kpi-progress${packsPulsing ? ' is-progressing' : ''}`} aria-hidden="true">
           <div className="kpi-progress__bar kpi-progress__bar--packs" style={{ width: `${boosterPct}%` }} />
         </div>
       </div>
@@ -64,13 +69,12 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
       <div className="kpi-card kpi-card--listings">
         <div className="kpi-card__head">
           <span className="kpi-card__label">{t('kpiMarket')}</span>
-          <span className="kpi-card__icon" aria-hidden="true">市</span>
         </div>
         <strong className="kpi-card__value">{listingsCount} / {listingsMax}</strong>
         <span className="kpi-card__sub">
           {t(freeSlots === 1 ? 'shellKpiFreeSlot' : 'shellKpiFreeSlots', { count: freeSlots })}
         </span>
-        <div className="kpi-progress" aria-hidden="true">
+        <div className={`kpi-progress${marketPulsing ? ' is-progressing' : ''}`} aria-hidden="true">
           <div className="kpi-progress__bar kpi-progress__bar--listings" style={{ width: `${marketPct}%` }} />
         </div>
       </div>
@@ -78,20 +82,17 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, drawer
       <div className="kpi-card kpi-card--pity">
         <div className="kpi-card__head">
           <span className="kpi-card__label">{t('kpiPity')}</span>
-          <span className="kpi-card__icon" aria-hidden="true">神</span>
         </div>
         <strong className="kpi-card__value">{pity} / 250</strong>
         <span className="kpi-card__sub">
           {pity >= 240 ? t('shellKpiPitySoon') : t('shellKpiPityGuaranteed')}
         </span>
-        <div className="kpi-progress" aria-hidden="true">
+        <div className={`kpi-progress${pityPulsing ? ' is-progressing' : ''}`} aria-hidden="true">
           <div className="kpi-progress__bar kpi-progress__bar--pity" style={{ width: `${pityPct}%` }} />
         </div>
       </div>
     </section>
   );
-
-  if (!drawer) return indicators;
 
   return (
     <details className="ext-kpi-details">

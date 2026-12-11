@@ -373,6 +373,14 @@
     align-items: start;
   }
 
+  html.km-mode-full:not(.km-mode-overlay) #drawer-pilot-details[hidden] {
+    display: grid !important;
+  }
+
+  html.km-mode-full:not(.km-mode-overlay) .drawer-utilities {
+    display: none;
+  }
+
   :is(html.km-mode-full, html.km-mode-overlay) :is(.deal-card-list, .inventory-card-list, .wishlist-card-list) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

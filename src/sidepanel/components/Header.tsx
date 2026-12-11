@@ -53,10 +53,10 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
         </div>
 
         <div className="header-actions">
-          {drawer && <span className={`status-live-pill${autopilotEnabled && dashboard?.authenticated ? '' : ' is-paused'}`}>
+          <span className={`status-live-pill${autopilotEnabled && dashboard?.authenticated ? '' : ' is-paused'}`}>
             <span className="status-live-pill__dot" aria-hidden="true" />
             {dashboard?.authenticated ? (autopilotEnabled ? t('shellStatusActive') : t('shellStatusPaused')) : t('shellStatusOffline')}
-          </span>}
+          </span>
           {drawer ? (
             <button
               type="button"
