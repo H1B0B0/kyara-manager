@@ -369,11 +369,17 @@ export async function executeAutoOpenBoosters(
   let newCardsCount = 0;
   if (!boosters) return { openedCount, newCardsCount };
 
+  const canAutoOpenDaily = () =>
+    state.currentSettings.autoOpenDailyPack !== false && state.currentSettings.autoOpenUseBonusPacks === true;
+
   const openBoosterStep = async (
     packId: string,
     packName: string,
     count: number
   ): Promise<{ openedCount: number; newCardsCount: number; deferredForGame?: boolean }> => {
+    // Recheck the current preference before either navigation or an API request.
+    // Manual openings use pilotLiveBoosterOpening/fallbackApiOpenBooster directly.
+    if (packId === 'daily' && !canAutoOpenDaily()) return { openedCount: 0, newCardsCount: 0 };
     if (Boolean(options?.backgroundOnly) || isBackgroundBoosterContext() || state.isGamesRunning || isMiniGameRoute()) {
       try {
         return await fallbackApiOpenBooster(packId, packName, count);
@@ -389,7 +395,7 @@ export async function executeAutoOpenBoosters(
   };
 
   let deferredForGame = false;
-  if (state.currentSettings.autoOpenDailyPack !== false) {
+  if (canAutoOpenDaily()) {
     const dailyPack = (boosters.all || []).find((p: any) => p.packId === 'daily');
     if (dailyPack?.canOpenNow) {
       const dailyRes = await openBoosterStep('daily', dailyPack.name || 'Pack du Jour', 1);
@@ -418,12 +424,12 @@ export async function executeAutoOpenBoosters(
   if (state.currentSettings.autoOpenMode === 'custom' && state.currentSettings.autoOpenCustomPackId) {
     targetPack = boosters.all.find((p: any) => p.packId === state.currentSettings.autoOpenCustomPackId);
   }
-  if (!targetPack?.canOpenNow || (targetPack.packId === 'daily' && openedCount > 0)) {
+  if (!targetPack?.canOpenNow || (targetPack.packId === 'daily' && (openedCount > 0 || !canAutoOpenDaily()))) {
     return { openedCount, newCardsCount, ...(deferredForGame ? { deferredForGame: true } : {}) };
   }
 
   const useBonusPacks = state.currentSettings.autoOpenUseBonusPacks === true;
-  if (!useBonusPacks && targetPack.packId !== 'daily' && (targetPack.grantOnly || !targetPack.usesFreePacks)) {
+  if (!useBonusPacks && (targetPack.grantOnly || !targetPack.usesFreePacks)) {
     return { openedCount, newCardsCount, targetPack, ...(deferredForGame ? { deferredForGame: true } : {}) };
   }
 
@@ -433,9 +439,7 @@ export async function executeAutoOpenBoosters(
     : 0;
   const baseAvailable = useBonusPacks
     ? Math.max(0, Number(targetPack.openableFreeCount) || 0)
-    : targetPack.packId === 'daily'
-      ? Math.max(0, Number(targetPack.openableFreeCount) || 0)
-      : Math.min(regularFree, Number(targetPack.autoOpenableFreeCount ?? regularFree));
+    : Math.min(regularFree, Number(targetPack.autoOpenableFreeCount ?? regularFree));
   const freeAvailable = Math.max(0, baseAvailable - reserve);
   const minBatch = Math.max(1, Math.min(10, Number(state.currentSettings.autoOpenMinBatch) || 1));
   const isGaugeFull = Number(dashboard?.me?.freePacks) >= Number(dashboard?.me?.freePacksMax ?? 10);

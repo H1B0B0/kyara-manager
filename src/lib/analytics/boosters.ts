@@ -193,11 +193,12 @@ export function evaluateBoosterPack(
   }
 
   let autoOpenableFreeCount = 0;
-  if (!inSchedule || (dailyLeft !== null && dailyLeft <= 0)) {
+  if (!inSchedule || (dailyLeft !== null && dailyLeft <= 0) || (packId === 'daily' && settings?.autoOpenDailyPack === false)) {
     autoOpenableFreeCount = 0;
-  } else if (packId === 'daily' || isFreeDailyLimited || settings?.autoOpenUseBonusPacks === true) {
+  } else if (settings?.autoOpenUseBonusPacks === true) {
     autoOpenableFreeCount = openableFreeCount;
-  } else if (pack?.grantOnly) {
+  } else if (packId === 'daily' || isFreeDailyLimited || pack?.grantOnly) {
+    // The daily pack is part of the protected reserve, even though it costs no Chakra.
     autoOpenableFreeCount = 0;
   } else if (isSimpleTest && me === null) {
     autoOpenableFreeCount = openableFreeCount;
@@ -275,9 +276,7 @@ export function rankBoostersForCollection(
   }
 
   const canAutoOpen = (p: BoosterPack) =>
-    settings?.autoOpenUseBonusPacks === true
-      ? p.canOpenNow
-      : p.canOpenNow && (p.autoOpenableFreeCount ?? p.openableFreeCount) > 0;
+    p.canOpenNow && (p.autoOpenableFreeCount ?? p.openableFreeCount) > 0;
 
   const isPityNear = userPity >= 240;
   let recommendedPity: BoosterPack | null = null;

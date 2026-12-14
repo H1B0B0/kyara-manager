@@ -38,6 +38,7 @@ describe('free booster safeguards', () => {
     const g = globalThis as any;
     const liveOpeningDuringApi: boolean[] = [];
     const { state } = await import('../src/content/state');
+    state.currentSettings.autoOpenUseBonusPacks = true;
     g.__kmAndroidShimReady = true;
     g.__kmMobileLiveVisible = false;
     try {
@@ -156,7 +157,7 @@ describe('evaluateBoosterPack rateUp probability', () => {
     );
     expect(openable.chakraPrice).toBe(0);
     expect(openable.openableFreeCount).toBe(1);
-    expect(openable.autoOpenableFreeCount).toBe(1);
+    expect(openable.autoOpenableFreeCount).toBe(0);
     expect(openable.canOpenNow).toBe(true);
 
     const used = evaluateBoosterPack(

@@ -4,9 +4,63 @@ import com.kyaramanager.mobile.service.NativeKyaraPlanner
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NativeKyaraPlannerTest {
+    @Test
+    fun preservesDailyPackUnlessReserveUseAndDailyOpeningAreAllowed() {
+        val bootstrap = JSONObject()
+            .put("me", JSONObject().put("freePacks", 0).put("grants", JSONObject().put("daily", 1)))
+            .put("packs", JSONObject().put("limits", JSONObject().put("daily", JSONObject().put("left", 1))))
+        val cachedDashboard = JSONObject().put("boosters", JSONObject()
+            .put("all", JSONArray().put(JSONObject()
+                .put("packId", "daily").put("canOpenNow", true).put("autoOpenableFreeCount", 1))))
+
+        for (settings in listOf(
+            JSONObject(),
+            JSONObject().put("autoOpenUseBonusPacks", false).put("autoOpenDailyPack", true),
+            JSONObject().put("autoOpenUseBonusPacks", true).put("autoOpenDailyPack", false)
+        )) {
+            assertNull(NativeKyaraPlanner.selectNativeBoosterPlan(bootstrap, cachedDashboard, settings, dailyOnly = true))
+        }
+
+        val allowed = JSONObject().put("autoOpenUseBonusPacks", true).put("autoOpenDailyPack", true)
+        val plan = NativeKyaraPlanner.selectNativeBoosterPlan(bootstrap, cachedDashboard, allowed, dailyOnly = true)
+        assertEquals("daily", plan?.packId)
+        assertEquals(1, plan?.count)
+    }
+
+    @Test
+    fun staleCustomDailyTargetCannotBypassReserveProtection() {
+        val bootstrap = JSONObject().put("me", JSONObject().put("freePacks", 10))
+        val daily = JSONObject().put("packId", "daily").put("canOpenNow", true).put("openableFreeCount", 1)
+        val cachedDashboard = JSONObject().put("boosters", JSONObject().put("all", JSONArray().put(daily)))
+        val settings = JSONObject().put("autoOpenUseBonusPacks", false)
+            .put("autoOpenMode", "custom").put("autoOpenCustomPackId", "daily")
+
+        assertNull(NativeKyaraPlanner.selectNativeBoosterPlan(bootstrap, cachedDashboard, settings, dailyOnly = false))
+    }
+
+    @Test
+    fun keepsOpeningRegularFreePacksWhenAnOlderCacheRanksDailyFirst() {
+        val bootstrap = JSONObject().put("me", JSONObject()
+            .put("freePacks", 5).put("bonusPacks", 7).put("grants", JSONObject().put("daily", 1)))
+        val daily = JSONObject().put("packId", "daily").put("canOpenNow", true)
+        val standard = JSONObject().put("packId", "standard").put("usesFreePacks", true)
+        val cachedDashboard = JSONObject().put("boosters", JSONObject()
+            .put("all", JSONArray().put(daily).put(standard))
+            .put("recommendedNew", daily).put("recommendedEv", daily).put("recommendedRenaissance", daily))
+        val settings = JSONObject().put("autoOpenUseBonusPacks", false).put("autoBoosterReserveFree", 2)
+
+        for (mode in listOf("recommended_new", "recommended_ev", "renaissance")) {
+            settings.put("autoOpenMode", mode).put("renaissanceFocusEnabled", mode == "renaissance")
+            val plan = NativeKyaraPlanner.selectNativeBoosterPlan(bootstrap, cachedDashboard, settings, dailyOnly = false)
+            assertEquals("standard", plan?.packId)
+            assertEquals(3, plan?.count)
+        }
+    }
+
     @Test
     fun rejectsOldRecycleVerdictsAboveCurrentNetProceedsCap() {
         val collection = JSONArray()

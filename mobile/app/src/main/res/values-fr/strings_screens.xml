@@ -61,7 +61,7 @@
     <string name="screen_cross_account_synergy">Synergie Inter-Comptes</string>
     <string name="screen_cycle_interval">Intervalle entre cycles</string>
     <string name="screen_daily_pack">Pack du Jour</string>
-    <string name="screen_daily_pack_hint">Récupère en priorité le booster quotidien gratuit.</string>
+    <string name="screen_daily_pack_hint">Ouvre en priorité le Pack du jour si l’utilisation des réserves est aussi activée.</string>
     <string name="screen_dashboard_native_activity">Natif · %1$d/%2$d</string>
     <string name="screen_dashboard_pilots_activity">Pilotes · %1$d/%2$d</string>
     <string name="screen_dedicated_mini_games">Vue dédiée Mini-Jeux</string>
@@ -201,8 +201,8 @@
     <string name="screen_uncommon_short">Peu comm. (U)</string>
     <string name="screen_upcoming_rare_drops">Les prochaines cartes Mythiques &amp; Légendaires apparaîtront ici.</string>
     <string name="screen_update_available">Mise à jour v%1$s disponible</string>
-    <string name="screen_use_bonus_boosters">Utiliser les boosters bonus</string>
-    <string name="screen_use_bonus_boosters_hint">Consomme aussi les grants/boosters bonus stockés.</string>
+    <string name="screen_use_bonus_boosters">Utiliser le Pack du jour et les réserves</string>
+    <string name="screen_use_bonus_boosters_hint">Désactivé : conserve le Pack du jour, les boosters bonus et les tickets pour une ouverture manuelle.</string>
     <string name="screen_value">Valeur</string>
     <string name="screen_view_all">Voir tout</string>
     <string name="screen_web_tools">Outils Web</string>

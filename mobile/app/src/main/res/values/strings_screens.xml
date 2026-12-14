@@ -61,7 +61,7 @@
     <string name="screen_cross_account_synergy">Cross-account synergy</string>
     <string name="screen_cycle_interval">Time between cycles</string>
     <string name="screen_daily_pack">Daily pack</string>
-    <string name="screen_daily_pack_hint">Claims the free daily pack first.</string>
+    <string name="screen_daily_pack_hint">Opens the daily pack first if reserve use is also enabled.</string>
     <string name="screen_dashboard_native_activity">Native · %1$d/%2$d</string>
     <string name="screen_dashboard_pilots_activity">Autopilots · %1$d/%2$d</string>
     <string name="screen_dedicated_mini_games">Dedicated mini-games view</string>
@@ -201,8 +201,8 @@
     <string name="screen_uncommon_short">Uncommon (U)</string>
     <string name="screen_upcoming_rare_drops">Your next Mythic and Legendary cards will appear here.</string>
     <string name="screen_update_available">Update v%1$s available</string>
-    <string name="screen_use_bonus_boosters">Use bonus packs</string>
-    <string name="screen_use_bonus_boosters_hint">Also uses saved bonus packs.</string>
+    <string name="screen_use_bonus_boosters">Use the daily pack and reserves</string>
+    <string name="screen_use_bonus_boosters_hint">When off, keeps the daily pack, bonus packs and tickets for manual opening.</string>
     <string name="screen_value">Value</string>
     <string name="screen_view_all">View all</string>
     <string name="screen_web_tools">Web tools</string>
