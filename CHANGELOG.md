@@ -4,6 +4,16 @@ Toutes les modifications notables de **Kyara Manager** sont documentées dans ce
 
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Extension 2.8.29, Desktop 1.3.11 et Android 1.3.1
+
+### Corrigé
+
+- Le bouton plein écran est de nouveau accessible depuis le cockpit intégré de l’extension Chrome (#16).
+- Desktop permet d’agrandir le cockpit du mode hybride à toute la zone de travail et d’élargir le panneau de réglages (#16).
+- Le Pack du jour et les packs en réserve ne sont plus ouverts automatiquement lorsque l’option d’utilisation des bonus et tickets est désactivée, y compris dans le moteur natif Android (#17).
+- L’autorisation d’ouverture automatique est revérifiée au moment de lancer un pack ; les ouvertures manuelles restent disponibles (#17).
+- Les notes de publication Android conservent les numéros de version entre backticks sans les interpréter comme des commandes shell.
+
 ## Android 1.2.3
 
 - Nouveau K corail sur l’icône Android et nouvel écran de démarrage.

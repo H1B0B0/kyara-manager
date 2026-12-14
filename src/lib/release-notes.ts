@@ -36,6 +36,26 @@ const marketChanges = {
 const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]> = {
   desktop: [
     {
+      version: '1.3.11',
+      changes: {
+        fr: [
+          'Le cockpit du mode hybride peut occuper toute la zone de travail, puis revenir à côté du jeu.',
+          'Le panneau de réglages peut être agrandi pour lire confortablement les tableaux et le journal.',
+          'Le Pack du jour reste en réserve lorsque l’utilisation automatique des boosters bonus et tickets est désactivée.'
+        ],
+        en: [
+          'The hybrid cockpit can fill the workspace and then return alongside the game.',
+          'The settings panel can be expanded to make tables and the activity log easier to read.',
+          'The daily pack stays in reserve when automatic use of bonus boosters and tickets is disabled.'
+        ],
+        es: [
+          'El panel del modo híbrido puede ocupar toda el área de trabajo y volver a mostrarse junto al juego.',
+          'El panel de ajustes se puede ampliar para leer cómodamente las tablas y el registro de actividad.',
+          'El sobre del día se conserva cuando está desactivado el uso automático de sobres de bonificación y tickets.'
+        ]
+      }
+    },
+    {
       version: '1.3.10',
       changes: {
         fr: [
@@ -140,6 +160,26 @@ const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]
     }
   ],
   extension: [
+    {
+      version: '2.8.29',
+      changes: {
+        fr: [
+          'Le bouton plein écran est de nouveau accessible depuis le cockpit affiché dans Kyara.games.',
+          'Le Pack du jour reste en réserve lorsque l’utilisation automatique des boosters bonus et tickets est désactivée.',
+          'La protection des packs en réserve est revérifiée juste avant chaque ouverture automatique.'
+        ],
+        en: [
+          'The fullscreen button is available again in the cockpit displayed inside Kyara.games.',
+          'The daily pack stays in reserve when automatic use of bonus boosters and tickets is disabled.',
+          'Reserve protection is checked again immediately before each automatic pack opening.'
+        ],
+        es: [
+          'El botón de pantalla completa vuelve a estar disponible en el panel de Kyara.games.',
+          'El sobre del día se conserva cuando está desactivado el uso automático de sobres de bonificación y tickets.',
+          'La protección de los sobres en reserva se comprueba de nuevo antes de cada apertura automática.'
+        ]
+      }
+    },
     {
       version: '2.8.28',
       changes: {
