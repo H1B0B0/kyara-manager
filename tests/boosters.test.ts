@@ -12,6 +12,7 @@ describe('free booster safeguards', () => {
   beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); mockChrome(); });
   it('does not navigate or open even the daily pack in simulation', async () => {
     const { state } = await import('../src/content/state'); state.currentSettings.dryRun = true;
+    state.currentSettings.autoOpenUseBonusPacks = true;
     const { executeAutoOpenBoosters, fallbackApiOpenBooster } = await import('../src/content/automation/live-opening');
     await executeAutoOpenBoosters({ boosters: { all: [{ packId: 'daily', canOpenNow: true }], recommendedNew: null } });
     await fallbackApiOpenBooster('daily', 'Daily', 1);

@@ -166,17 +166,17 @@ const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]
         fr: [
           'Le bouton plein écran est de nouveau accessible depuis le cockpit affiché dans Kyara.games.',
           'Le Pack du jour reste en réserve lorsque l’utilisation automatique des boosters bonus et tickets est désactivée.',
-          'La protection des packs en réserve est revérifiée juste avant chaque ouverture automatique.'
+          'L’autorisation d’ouverture automatique du Pack du jour est revérifiée avant la requête ou le clic d’ouverture.'
         ],
         en: [
           'The fullscreen button is available again in the cockpit displayed inside Kyara.games.',
           'The daily pack stays in reserve when automatic use of bonus boosters and tickets is disabled.',
-          'Reserve protection is checked again immediately before each automatic pack opening.'
+          'Permission to automatically open the daily pack is checked again before the opening request or click.'
         ],
         es: [
           'El botón de pantalla completa vuelve a estar disponible en el panel de Kyara.games.',
           'El sobre del día se conserva cuando está desactivado el uso automático de sobres de bonificación y tickets.',
-          'La protección de los sobres en reserva se comprueba de nuevo antes de cada apertura automática.'
+          'El permiso para abrir automáticamente el sobre del día se comprueba de nuevo antes de la solicitud o del clic de apertura.'
         ]
       }
     },

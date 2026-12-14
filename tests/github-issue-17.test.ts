@@ -3,7 +3,7 @@ import { mockChrome } from './chrome';
 import { evaluateBoosterPack, rankBoostersForCollection } from '../src/lib/analytics/boosters';
 import { DEFAULT_SETTINGS } from '../src/types/settings';
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), navigate: vi.fn(), refresh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), navigate: vi.fn(), refresh: vi.fn(), wait: vi.fn() }));
 vi.mock('../src/content/api', () => ({ kyaraApi: mocks.api }));
 vi.mock('../src/content/journal', () => ({
   appendJournal: vi.fn(), recordCumulativeMetric: vi.fn(), recordBestPulls: vi.fn()
@@ -16,7 +16,7 @@ vi.mock('../src/content/operations', () => ({
   runSpaPilotTask: (_owner: string, task: () => Promise<unknown>) => task()
 }));
 vi.mock('../src/content/automation/spa-navigator', () => ({
-  navigateSpaTo: mocks.navigate, waitForElement: vi.fn()
+  navigateSpaTo: mocks.navigate, waitForElement: mocks.wait
 }));
 
 const dailyDefinition = {
@@ -41,6 +41,7 @@ describe('GitHub issue #17 — preserve the daily pack when reserve use is off',
     mockChrome();
     mocks.api.mockResolvedValue({ cards: [{ id: 1, rarity: 'C', isNew: true }] });
     mocks.navigate.mockResolvedValue(false);
+    mocks.wait.mockResolvedValue(null);
     mocks.refresh.mockResolvedValue({ me: { freePacks: 0 }, boosters: { all: [], recommendedNew: null } });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -121,6 +122,49 @@ describe('GitHub issue #17 — preserve the daily pack when reserve use is off',
 
     expect((await pilotLiveBoosterOpening('daily', 'Pack du jour', 1)).openedCount).toBe(1);
     expect(mocks.api).toHaveBeenCalledWith('/packs/daily/open', expect.objectContaining({ body: { maxChakra: 0 } }));
+  });
+
+  it('cancels the API fallback when reserve use is disabled during live navigation', async () => {
+    const { state } = await import('../src/content/state');
+    state.currentSettings = { ...DEFAULT_SETTINGS, autoOpenUseBonusPacks: true };
+    mocks.navigate.mockImplementation(async () => {
+      state.currentSettings.autoOpenUseBonusPacks = false;
+      return false;
+    });
+    const { executeAutoOpenBoosters } = await import('../src/content/automation/live-opening');
+
+    expect((await executeAutoOpenBoosters(dailyDashboard())).openedCount).toBe(0);
+    expect(mocks.navigate).toHaveBeenCalledWith('/ouvrir/daily', expect.anything());
+    expect(mocks.api).not.toHaveBeenCalled();
+    expect(state.isLiveOpening).toBe(false);
+  });
+
+  it('does not click the live opening button when reserve use is disabled while waiting for it', async () => {
+    const { state } = await import('../src/content/state');
+    state.currentSettings = { ...DEFAULT_SETTINGS, autoOpenUseBonusPacks: true };
+    const openButton = {
+      innerText: 'Ouvrir gratuit', innerHTML: 'Gratuit', disabled: false,
+      offsetWidth: 100, offsetHeight: 40, classList: { contains: () => false }, click: vi.fn()
+    };
+    vi.stubGlobal('KeyboardEvent', class {});
+    vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => selector.startsWith('button.btn.btn-open') ? [openButton] : []
+    });
+    mocks.navigate.mockResolvedValue(true);
+    mocks.wait.mockImplementationOnce(async () => {
+      state.currentSettings.autoOpenUseBonusPacks = false;
+      return openButton;
+    });
+    const { executeAutoOpenBoosters } = await import('../src/content/automation/live-opening');
+
+    expect((await executeAutoOpenBoosters(dailyDashboard())).openedCount).toBe(0);
+    expect(mocks.wait).toHaveBeenCalledWith('.multi, button.btn.btn-open, button.btn-open, button.btn', expect.anything());
+    expect(openButton.click).not.toHaveBeenCalled();
+    expect(mocks.api).not.toHaveBeenCalled();
+    expect(state.isLiveOpening).toBe(false);
   });
 
   it('continues opening regular free packs while preserving the daily pack, bonus packs and the free-pack reserve', async () => {

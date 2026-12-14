@@ -11,7 +11,7 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 - Le bouton plein écran est de nouveau accessible depuis le cockpit intégré de l’extension Chrome (#16).
 - Desktop permet d’agrandir le cockpit du mode hybride à toute la zone de travail et d’élargir le panneau de réglages (#16).
 - Le Pack du jour et les packs en réserve ne sont plus ouverts automatiquement lorsque l’option d’utilisation des bonus et tickets est désactivée, y compris dans le moteur natif Android (#17).
-- L’autorisation d’ouverture automatique est revérifiée au moment de lancer un pack ; les ouvertures manuelles restent disponibles (#17).
+- L’autorisation d’ouverture automatique du Pack du jour est revérifiée avant la requête ou le clic d’ouverture ; les ouvertures manuelles restent disponibles (#17).
 - Les notes de publication Android conservent les numéros de version entre backticks sans les interpréter comme des commandes shell.
 
 ## Android 1.2.3
