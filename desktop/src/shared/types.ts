@@ -134,6 +134,7 @@ export interface ViewportBounds {
   y: number;
   width: number;
   height: number;
+  cockpitExpanded?: boolean;
 }
 
 export interface CockpitDrawerBounds {

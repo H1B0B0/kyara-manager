@@ -8,10 +8,11 @@ export interface HeaderProps {
   loading: boolean;
   autopilotEnabled: boolean;
   drawer: boolean;
+  activeTab?: string;
   onRefresh: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEnabled, drawer, onRefresh }) => {
+export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEnabled, drawer, activeTab, onRefresh }) => {
   const me = dashboard?.me;
   const stats = dashboard?.collectionStats;
 
@@ -25,12 +26,17 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
         })
       : t('accountStatusDefault');
 
-  const isFullMode = typeof document !== 'undefined' && document.documentElement.classList.contains('km-mode-full');
+  // Overlay mode also carries the full-layout CSS class, but still needs a way
+  // out of its narrow frame. Read the actual page mode before the first render.
+  const isFullMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'full';
+  const canOpenFullscreen = !isFullMode && chrome.runtime?.id !== 'kyara-manager-desktop';
 
   const openFullscreen = () => {
     const manifest = chrome.runtime?.getManifest?.();
     const defaultPath = manifest?.side_panel?.default_path || 'sidepanel/index.html';
-    chrome.tabs.create({ url: chrome.runtime.getURL(`${defaultPath}?mode=full`) });
+    const params = new URLSearchParams({ mode: 'full' });
+    if (activeTab) params.set('tab', activeTab);
+    void chrome.tabs.create({ url: chrome.runtime.getURL(`${defaultPath}?${params}`) });
   };
 
   const closeOverlay = () => {
@@ -59,7 +65,7 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
             <span className="status-live-pill__dot" aria-hidden="true" />
             {dashboard?.authenticated ? (autopilotEnabled ? t('shellStatusActive') : t('shellStatusPaused')) : t('shellStatusOffline')}
           </span>
-          {drawer ? (
+          {drawer && (
             <button
               type="button"
               onClick={closeOverlay}
@@ -73,7 +79,8 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
               </svg>
               <span className="icon-btn__text">{t('shellCloseCockpit')}</span>
             </button>
-          ) : !isFullMode ? (
+          )}
+          {canOpenFullscreen && (
             <button
               type="button"
               onClick={openFullscreen}
@@ -85,7 +92,7 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
                 <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
               </svg>
             </button>
-          ) : null}
+          )}
 
           <button
             type="button"

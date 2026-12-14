@@ -1,6 +1,6 @@
 import { useDesktopLocale } from './locale';
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, LogIn, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, LogIn, Maximize2, Minimize2, RefreshCw } from 'lucide-react';
 import type { AccountMode, AccountSnapshot, ViewportBounds } from '../shared/types';
 import { extractAccountMetrics } from './dashboard-metrics';
 
@@ -27,10 +27,16 @@ export const HybridViewport: React.FC<Props> = ({
   const { t } = useDesktopLocale();
   const hostRef = useRef<HTMLDivElement>(null);
   const { account, settings } = snapshot;
+  const [cockpitExpanded, setCockpitExpanded] = useState(false);
+  const showExpandedCockpit = cockpitExpanded && account.mode === 'hybrid' && !snapshot.needsLogin;
   const [loginBannerAccountId, setLoginBannerAccountId] = useState<string | null>(
     snapshot.needsLogin ? account.id : null
   );
   const metrics = extractAccountMetrics(snapshot);
+
+  useEffect(() => {
+    setCockpitExpanded(false);
+  }, [account.id, account.mode, snapshot.needsLogin]);
 
   useEffect(() => {
     if (snapshot.needsLogin) setLoginBannerAccountId(account.id);
@@ -48,7 +54,7 @@ export const HybridViewport: React.FC<Props> = ({
         onBounds(null);
         return;
       }
-      onBounds({ x: r.left, y: r.top, width: r.width, height: r.height });
+      onBounds({ x: r.left, y: r.top, width: r.width, height: r.height, cockpitExpanded: showExpandedCockpit });
     };
     pushBounds();
     const obs = new ResizeObserver(pushBounds);
@@ -59,12 +65,12 @@ export const HybridViewport: React.FC<Props> = ({
       window.removeEventListener('resize', pushBounds);
       onBounds(null);
     };
-  }, [account.id, account.mode, modalOpen, onBounds]);
+  }, [account.id, account.mode, modalOpen, onBounds, showExpandedCockpit]);
 
   return (
     <>
       <div className="hybrid-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn--sm" onClick={() => onChangeMode(account.id, 'silent')}>
             <ArrowLeft size={12} aria-hidden="true" /> {t('content.hybrid.back')}
           </button>
@@ -85,7 +91,20 @@ export const HybridViewport: React.FC<Props> = ({
             <span className="tag" style={{ color: '#ffd699' }}>{t('content.hybrid.manualPacks')}</span>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {account.mode === 'hybrid' && (
+            <button
+              type="button"
+              className={`btn btn--sm ${showExpandedCockpit ? 'btn--primary' : ''}`}
+              aria-pressed={showExpandedCockpit}
+              disabled={snapshot.needsLogin}
+              onClick={() => setCockpitExpanded((expanded) => !expanded)}
+              title={t(showExpandedCockpit ? 'content.cockpit.collapse' : 'content.cockpit.expand')}
+            >
+              {showExpandedCockpit ? <Minimize2 size={12} aria-hidden="true" /> : <Maximize2 size={12} aria-hidden="true" />}
+              {t(showExpandedCockpit ? 'content.cockpit.collapse' : 'content.cockpit.expand')}
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={account.mode === 'hybrid'}
