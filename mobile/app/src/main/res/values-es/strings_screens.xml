@@ -61,7 +61,7 @@
     <string name="screen_cross_account_synergy">Sinergia entre cuentas</string>
     <string name="screen_cycle_interval">Tiempo entre ciclos</string>
     <string name="screen_daily_pack">Sobre diario</string>
-    <string name="screen_daily_pack_hint">Recoge primero el sobre diario gratuito.</string>
+    <string name="screen_daily_pack_hint">Abre primero el sobre diario si también está activado el uso de reservas.</string>
     <string name="screen_dashboard_native_activity">Nativo · %1$d/%2$d</string>
     <string name="screen_dashboard_pilots_activity">Pilotos · %1$d/%2$d</string>
     <string name="screen_dedicated_mini_games">Vista exclusiva para minijuegos</string>
@@ -201,8 +201,8 @@
     <string name="screen_uncommon_short">Poco común (U)</string>
     <string name="screen_upcoming_rare_drops">Tus próximas cartas míticas y legendarias aparecerán aquí.</string>
     <string name="screen_update_available">Actualización v%1$s disponible</string>
-    <string name="screen_use_bonus_boosters">Usar sobres de bonificación</string>
-    <string name="screen_use_bonus_boosters_hint">También utiliza sobres de bonificación guardados.</string>
+    <string name="screen_use_bonus_boosters">Usar el sobre diario y las reservas</string>
+    <string name="screen_use_bonus_boosters_hint">Si lo desactivas, conserva el sobre diario, los sobres de bonificación y los vales para abrirlos manualmente.</string>
     <string name="screen_value">Valor</string>
     <string name="screen_view_all">Ver todo</string>
     <string name="screen_web_tools">Herramientas web</string>

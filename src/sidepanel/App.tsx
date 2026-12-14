@@ -104,6 +104,7 @@ export const App: React.FC = () => {
           loading={loading}
           autopilotEnabled={settings.masterEnabled}
           drawer={drawer}
+          activeTab={activeTab}
           onRefresh={() => refresh(true)}
         />
 

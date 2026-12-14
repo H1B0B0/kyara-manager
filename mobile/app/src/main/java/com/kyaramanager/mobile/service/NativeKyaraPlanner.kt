@@ -37,6 +37,8 @@ object NativeKyaraPlanner {
         val cachedAll = cachedDashboard?.optJSONObject("boosters")?.optJSONArray("all") ?: JSONArray()
 
         if (dailyOnly) {
+            // Match the WebView/extension guard, including when a cached dashboard still marks it ready.
+            if (!settings.optBoolean("autoOpenUseBonusPacks", false) || !settings.optBoolean("autoOpenDailyPack", true)) return null
             val dailyLimitLeft = packsState?.optJSONObject("limits")?.optJSONObject("daily")?.optInt("left", -1) ?: -1
             val dailyReady = dailyLimitLeft > 0 ||
                 grants.optInt("daily", 0) > 0 ||
@@ -51,23 +53,29 @@ object NativeKyaraPlanner {
         val goldenIn = if (me.has("goldenIn") && !me.isNull("goldenIn")) me.optInt("goldenIn", -1) else -1
         val pity = me.optInt("pity", 0)
         val boostersObj = cachedDashboard?.optJSONObject("boosters")
+        // The daily pack has its own guarded pass. An older cache may still rank it first.
+        fun regularTarget(pack: JSONObject?): JSONObject? = pack?.takeUnless {
+            it.optString("packId", it.optString("id")) == "daily"
+        }
+        val firstRegularPack = (0 until cachedAll.length()).asSequence()
+            .mapNotNull { regularTarget(cachedAll.optJSONObject(it)) }.firstOrNull()
 
         val baseTarget = when {
             settings.optBoolean("renaissanceFocusEnabled", false) && settings.optString("autoOpenMode") != "custom" ->
-                boostersObj?.optJSONObject("recommendedRenaissance") ?: cachedAll.optJSONObject(0)
+                regularTarget(boostersObj?.optJSONObject("recommendedRenaissance")) ?: firstRegularPack
             settings.optString("autoBoosterStrategy") == "ev" || settings.optString("autoOpenMode") == "recommended_ev" ->
-                boostersObj?.optJSONObject("recommendedEv") ?: cachedAll.optJSONObject(0)
-            else -> cachedAll.optJSONObject(0) ?: boostersObj?.optJSONObject("recommendedNew")
+                regularTarget(boostersObj?.optJSONObject("recommendedEv")) ?: firstRegularPack
+            else -> firstRegularPack ?: regularTarget(boostersObj?.optJSONObject("recommendedNew"))
         }
 
         var target = baseTarget
         val isGoldenNext = goldenIn == 1 || boostersObj?.optBoolean("isGoldenNext", false) == true
         val isPityNear = pity >= 249 || boostersObj?.optBoolean("isPityNear", false) == true
         if (isGoldenNext && settings.optBoolean("autoOpenGoldenSniper", true) && !isPityNear && settings.optString("autoOpenMode") != "custom") {
-            boostersObj?.optJSONObject("recommendedGolden")?.let { target = it }
+            regularTarget(boostersObj?.optJSONObject("recommendedGolden"))?.let { target = it }
         }
         if (isPityNear && settings.optBoolean("autoOpenPitySniper", true) && settings.optString("autoOpenMode") != "custom") {
-            boostersObj?.optJSONObject("recommendedPity")?.let { target = it }
+            regularTarget(boostersObj?.optJSONObject("recommendedPity"))?.let { target = it }
         }
         if (settings.optString("autoOpenMode") == "custom") {
             val customId = settings.optString("autoOpenCustomPackId")

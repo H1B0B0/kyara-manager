@@ -67,7 +67,13 @@ function isFreeOpenButton(btn: HTMLButtonElement): boolean {
   return isFree && !hasChakra;
 }
 
-export async function fallbackApiOpenBooster(packId: string, packName: string, countToOpen = 1): Promise<{ openedCount: number; newCardsCount: number }> {
+export async function fallbackApiOpenBooster(
+  packId: string,
+  packName: string,
+  countToOpen = 1,
+  canOpen?: () => boolean
+): Promise<{ openedCount: number; newCardsCount: number }> {
+  if (canOpen?.() === false) return { openedCount: 0, newCardsCount: 0 };
   if (state.currentSettings.dryRun) {
     await appendJournal('open', `[SIMULATION] Ouvrirait ${countToOpen}× « ${packName} »`);
     return { openedCount: 0, newCardsCount: 0 };
@@ -100,8 +106,10 @@ export async function fallbackApiOpenBooster(packId: string, packName: string, c
 export async function pilotLiveBoosterOpening(
   packId: string,
   packName: string,
-  requestedCount = 1
+  requestedCount = 1,
+  canOpen?: () => boolean
 ): Promise<{ openedCount: number; newCardsCount: number; busy?: boolean; blockedForChakra?: boolean; deferredForGame?: boolean }> {
+  if (canOpen?.() === false) return { openedCount: 0, newCardsCount: 0 };
   if (state.currentSettings.dryRun) {
     await appendJournal('open', `[SIMULATION] Ouvrirait ${requestedCount}× « ${packName} »`);
     return { openedCount: 0, newCardsCount: 0 };
@@ -113,7 +121,7 @@ export async function pilotLiveBoosterOpening(
     return { openedCount: 0, newCardsCount: 0, deferredForGame: true };
   }
   if (isBackgroundBoosterContext()) {
-    return fallbackApiOpenBooster(packId, packName, requestedCount);
+    return fallbackApiOpenBooster(packId, packName, requestedCount, canOpen);
   }
   if (state.isLiveOpening || isManualOpeningActive()) {
     return { openedCount: 0, newCardsCount: 0, busy: true };
@@ -129,15 +137,17 @@ export async function pilotLiveBoosterOpening(
     if (state.isLiveOpening || isManualOpeningActive()) {
       return { openedCount: 0, newCardsCount: 0, busy: true };
     }
-    return runLiveBoosterOpeningFlow(packId, packName, requestedCount);
+    return runLiveBoosterOpeningFlow(packId, packName, requestedCount, canOpen);
   });
 }
 
 async function runLiveBoosterOpeningFlow(
   packId: string,
   packName: string,
-  requestedCount = 1
+  requestedCount = 1,
+  canOpen?: () => boolean
 ): Promise<{ openedCount: number; newCardsCount: number; busy?: boolean; blockedForChakra?: boolean }> {
+  if (canOpen?.() === false || state.currentSettings.dryRun) return { openedCount: 0, newCardsCount: 0 };
   if (isManualOpeningActive()) {
     return { openedCount: 0, newCardsCount: 0, busy: true };
   }
@@ -147,7 +157,7 @@ async function runLiveBoosterOpeningFlow(
   try {
     const targetPath = `/ouvrir/${encodeURIComponent(packId)}`;
     if (!await navigateSpaTo(targetPath, { owner: 'boosters' })) {
-      return await fallbackApiOpenBooster(packId, packName, requestedCount);
+      return await fallbackApiOpenBooster(packId, packName, requestedCount, canOpen);
     }
 
     const openModalCloseBtn = document.querySelector(
@@ -162,7 +172,7 @@ async function runLiveBoosterOpeningFlow(
     const summaryAgainBtn = document.querySelector('.summary button, button.again, button.btn-again') as HTMLElement | null;
     if (summaryAgainBtn && !(summaryAgainBtn as any).disabled) {
       // "Again" can initiate another opening immediately. Use the capped API instead.
-      return await fallbackApiOpenBooster(packId, packName, requestedCount);
+      return await fallbackApiOpenBooster(packId, packName, requestedCount, canOpen);
     }
 
     await waitForElement('.multi, button.btn.btn-open, button.btn-open, button.btn', {
@@ -184,7 +194,7 @@ async function runLiveBoosterOpeningFlow(
           return txt === '×1' || txt === 'x1';
         });
 
-      if (!matchBtn) return await fallbackApiOpenBooster(packId, packName, requestedCount);
+      if (!matchBtn) return await fallbackApiOpenBooster(packId, packName, requestedCount, canOpen);
 
       if (matchBtn && !matchBtn.classList.contains('on') && !matchBtn.classList.contains('active')) {
         matchBtn.click();
@@ -210,7 +220,7 @@ async function runLiveBoosterOpeningFlow(
     }
 
     if (!openBtn) {
-      return await fallbackApiOpenBooster(packId, packName, requestedCount);
+      return await fallbackApiOpenBooster(packId, packName, requestedCount, canOpen);
     }
 
     const openDialog = document.querySelector('dialog[open], .modal, .card-zoom') as any;
@@ -246,7 +256,7 @@ async function runLiveBoosterOpeningFlow(
 
     if (!isExplicitlyFree || containsChakraPrice) {
       try {
-        const apiRes = await fallbackApiOpenBooster(packId, packName, requestedCount);
+        const apiRes = await fallbackApiOpenBooster(packId, packName, requestedCount, canOpen);
         if (apiRes && apiRes.openedCount > 0) {
           return apiRes;
         }
@@ -271,6 +281,8 @@ async function runLiveBoosterOpeningFlow(
       return { openedCount: 0, newCardsCount: 0, blockedForChakra: true };
     }
 
+    // Settings can change while navigation, selectors or animations are awaited.
+    if (canOpen?.() === false || state.currentSettings.dryRun) return { openedCount: 0, newCardsCount: 0 };
     const pullTimestampBefore = Date.now();
     openBtn.click();
 
@@ -278,7 +290,7 @@ async function runLiveBoosterOpeningFlow(
     if (!stageReached) {
       const capturedPull = state.lastPullEvents.some((e) => !e.consumed && e.at >= pullTimestampBefore);
       if (!capturedPull) {
-        return await fallbackApiOpenBooster(packId, packName, requestedCount);
+        return await fallbackApiOpenBooster(packId, packName, requestedCount, canOpen);
       }
     }
 
@@ -369,14 +381,21 @@ export async function executeAutoOpenBoosters(
   let newCardsCount = 0;
   if (!boosters) return { openedCount, newCardsCount };
 
+  const canAutoOpenDaily = () =>
+    state.currentSettings.autoOpenDailyPack !== false && state.currentSettings.autoOpenUseBonusPacks === true;
+
   const openBoosterStep = async (
     packId: string,
     packName: string,
     count: number
   ): Promise<{ openedCount: number; newCardsCount: number; deferredForGame?: boolean }> => {
+    // Carry the current preference through async navigation and every API fallback.
+    // Manual openings omit this guard and remain explicitly authorized.
+    const canOpen = () => packId !== 'daily' || canAutoOpenDaily();
+    if (!canOpen()) return { openedCount: 0, newCardsCount: 0 };
     if (Boolean(options?.backgroundOnly) || isBackgroundBoosterContext() || state.isGamesRunning || isMiniGameRoute()) {
       try {
-        return await fallbackApiOpenBooster(packId, packName, count);
+        return await fallbackApiOpenBooster(packId, packName, count, canOpen);
       } catch (err: any) {
         await appendJournal('warn', `Ouverture API « ${packName} » interrompue : ${err?.message || err}`);
         return { openedCount: 0, newCardsCount: 0 };
@@ -385,11 +404,11 @@ export async function executeAutoOpenBoosters(
     if (isManualOpeningActive()) {
       return { openedCount: 0, newCardsCount: 0 };
     }
-    return pilotLiveBoosterOpening(packId, packName, count);
+    return pilotLiveBoosterOpening(packId, packName, count, canOpen);
   };
 
   let deferredForGame = false;
-  if (state.currentSettings.autoOpenDailyPack !== false) {
+  if (canAutoOpenDaily()) {
     const dailyPack = (boosters.all || []).find((p: any) => p.packId === 'daily');
     if (dailyPack?.canOpenNow) {
       const dailyRes = await openBoosterStep('daily', dailyPack.name || 'Pack du Jour', 1);
@@ -418,12 +437,12 @@ export async function executeAutoOpenBoosters(
   if (state.currentSettings.autoOpenMode === 'custom' && state.currentSettings.autoOpenCustomPackId) {
     targetPack = boosters.all.find((p: any) => p.packId === state.currentSettings.autoOpenCustomPackId);
   }
-  if (!targetPack?.canOpenNow || (targetPack.packId === 'daily' && openedCount > 0)) {
+  if (!targetPack?.canOpenNow || (targetPack.packId === 'daily' && (openedCount > 0 || !canAutoOpenDaily()))) {
     return { openedCount, newCardsCount, ...(deferredForGame ? { deferredForGame: true } : {}) };
   }
 
   const useBonusPacks = state.currentSettings.autoOpenUseBonusPacks === true;
-  if (!useBonusPacks && targetPack.packId !== 'daily' && (targetPack.grantOnly || !targetPack.usesFreePacks)) {
+  if (!useBonusPacks && (targetPack.grantOnly || !targetPack.usesFreePacks)) {
     return { openedCount, newCardsCount, targetPack, ...(deferredForGame ? { deferredForGame: true } : {}) };
   }
 
@@ -433,9 +452,7 @@ export async function executeAutoOpenBoosters(
     : 0;
   const baseAvailable = useBonusPacks
     ? Math.max(0, Number(targetPack.openableFreeCount) || 0)
-    : targetPack.packId === 'daily'
-      ? Math.max(0, Number(targetPack.openableFreeCount) || 0)
-      : Math.min(regularFree, Number(targetPack.autoOpenableFreeCount ?? regularFree));
+    : Math.min(regularFree, Number(targetPack.autoOpenableFreeCount ?? regularFree));
   const freeAvailable = Math.max(0, baseAvailable - reserve);
   const minBatch = Math.max(1, Math.min(10, Number(state.currentSettings.autoOpenMinBatch) || 1));
   const isGaugeFull = Number(dashboard?.me?.freePacks) >= Number(dashboard?.me?.freePacksMax ?? 10);

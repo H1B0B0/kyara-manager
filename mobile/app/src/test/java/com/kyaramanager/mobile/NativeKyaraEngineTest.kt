@@ -54,6 +54,7 @@ class NativeKyaraEngineTest {
                 .put("recommendedPity", JSONObject().put("packId", "prestige").put("name", "Prestige").put("usesFreePacks", true))
         )
         val settings = JSONObject()
+            .put("autoOpenUseBonusPacks", true)
             .put("autoBoosterReserveFree", 1)
             .put("autoOpenMinBatch", 5)
 

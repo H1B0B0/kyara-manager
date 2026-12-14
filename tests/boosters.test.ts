@@ -12,6 +12,7 @@ describe('free booster safeguards', () => {
   beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); mockChrome(); });
   it('does not navigate or open even the daily pack in simulation', async () => {
     const { state } = await import('../src/content/state'); state.currentSettings.dryRun = true;
+    state.currentSettings.autoOpenUseBonusPacks = true;
     const { executeAutoOpenBoosters, fallbackApiOpenBooster } = await import('../src/content/automation/live-opening');
     await executeAutoOpenBoosters({ boosters: { all: [{ packId: 'daily', canOpenNow: true }], recommendedNew: null } });
     await fallbackApiOpenBooster('daily', 'Daily', 1);
@@ -38,6 +39,7 @@ describe('free booster safeguards', () => {
     const g = globalThis as any;
     const liveOpeningDuringApi: boolean[] = [];
     const { state } = await import('../src/content/state');
+    state.currentSettings.autoOpenUseBonusPacks = true;
     g.__kmAndroidShimReady = true;
     g.__kmMobileLiveVisible = false;
     try {
@@ -156,7 +158,7 @@ describe('evaluateBoosterPack rateUp probability', () => {
     );
     expect(openable.chakraPrice).toBe(0);
     expect(openable.openableFreeCount).toBe(1);
-    expect(openable.autoOpenableFreeCount).toBe(1);
+    expect(openable.autoOpenableFreeCount).toBe(0);
     expect(openable.canOpenNow).toBe(true);
 
     const used = evaluateBoosterPack(

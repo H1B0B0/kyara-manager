@@ -1,6 +1,6 @@
 import { useDesktopLocale } from './locale';
 import React, { useEffect, useRef, useState } from 'react';
-import { ExternalLink, SlidersHorizontal, X } from 'lucide-react';
+import { ExternalLink, Maximize2, Minimize2, SlidersHorizontal, X } from 'lucide-react';
 import type { AccountSnapshot, CockpitDrawerBounds } from '../shared/types';
 
 interface CockpitDrawerProps {
@@ -25,6 +25,7 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
 }) => {
   const { t } = useDesktopLocale();
   const hostRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const [drawerReady, setDrawerReady] = useState(
     () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   );
@@ -70,11 +71,11 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
       window.removeEventListener('resize', pushBounds);
       onDrawerBounds(null);
     };
-  }, [account.account.id, drawerReady, modalOpen, onDrawerBounds]);
+  }, [account.account.id, drawerReady, expanded, modalOpen, onDrawerBounds]);
 
   return (
     <aside
-      className="cockpit-drawer"
+      className={`cockpit-drawer${expanded ? ' cockpit-drawer--expanded' : ''}`}
       aria-label={t('content.drawer.accountSettings')}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget) setDrawerReady(true);
@@ -99,6 +100,16 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
               ))}
             </select>
           )}
+          <button
+            type="button"
+            className="btn btn--sm"
+            aria-pressed={expanded}
+            onClick={() => setExpanded((value) => !value)}
+            title={t(expanded ? 'content.cockpit.collapse' : 'content.cockpit.expand')}
+          >
+            {expanded ? <Minimize2 size={12} aria-hidden="true" /> : <Maximize2 size={12} aria-hidden="true" />}
+            {t(expanded ? 'content.cockpit.collapse' : 'content.cockpit.expand')}
+          </button>
           <button
             type="button"
             className="btn btn--sm"

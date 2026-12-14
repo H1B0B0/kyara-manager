@@ -397,6 +397,7 @@
 }
 
 .silent-layout {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -834,11 +835,12 @@
 
 /* Hybrid Viewport & Login Helper */
 .hybrid-bar {
-  height: 46px;
-  padding: 0 16px;
+  min-height: 46px;
+  padding: 8px 16px;
   background: var(--d-glass);
   border-bottom: 1px solid var(--line);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;

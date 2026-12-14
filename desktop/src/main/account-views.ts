@@ -275,7 +275,7 @@ export class AccountViewsManager {
   }
 
   private buildCockpitUrl(accountId: string, tab?: string): string {
-    return `km-ext://bundle/sidepanel/index.html?acc=${encodeURIComponent(accountId)}&uiLang=${this.uiLanguage}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
+    return `km-ext://bundle/sidepanel/index.html?mode=full&acc=${encodeURIComponent(accountId)}&uiLang=${this.uiLanguage}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
   }
 
   private ensureCockpitView(accountId: string, tab?: string): WebContentsView {
@@ -344,8 +344,9 @@ export class AccountViewsManager {
     drawer?: CockpitDrawerBounds | null
   ): void {
     const showLive = Boolean(bounds && bounds.width > 120 && bounds.height > 120 && selectedAccountId && mode !== 'silent');
+    const cockpitExpanded = showLive && mode === 'hybrid' && bounds?.cockpitExpanded === true;
     for (const [accId, bundle] of this.bundles.entries()) {
-      const isSelected = showLive && accId === selectedAccountId;
+      const isSelected = showLive && !cockpitExpanded && accId === selectedAccountId;
       bundle.mainVisible = isSelected;
       if (!isSelected) {
         bundle.mainView.setVisible(false);
@@ -363,9 +364,9 @@ export class AccountViewsManager {
     }
     this.syncFreezeStates();
 
-    if (showLive && mode === 'hybrid' && selectedAccountId && bounds!.width >= 820) {
+    if (showLive && mode === 'hybrid' && selectedAccountId && (cockpitExpanded || bounds!.width >= 820)) {
       const cv = this.ensureCockpitView(selectedAccountId);
-      const kyaraW = Math.max(300, Math.round(bounds!.width - COCKPIT_WIDTH));
+      const kyaraW = cockpitExpanded ? 0 : Math.max(300, Math.round(bounds!.width - COCKPIT_WIDTH));
       cv.setBounds({
         x: Math.round(bounds!.x + kyaraW),
         y: Math.round(bounds!.y),
