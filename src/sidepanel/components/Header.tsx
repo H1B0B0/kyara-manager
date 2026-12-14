@@ -29,7 +29,8 @@ export const Header: React.FC<HeaderProps> = ({ dashboard, loading, autopilotEna
   // Overlay mode also carries the full-layout CSS class, but still needs a way
   // out of its narrow frame. Read the actual page mode before the first render.
   const isFullMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'full';
-  const canOpenFullscreen = !isFullMode && chrome.runtime?.id !== 'kyara-manager-desktop';
+  const isNativeApp = ['kyara-manager-desktop', 'kyara-manager-mobile'].includes(chrome.runtime?.id);
+  const canOpenFullscreen = !isFullMode && !isNativeApp;
 
   const openFullscreen = () => {
     const manifest = chrome.runtime?.getManifest?.();

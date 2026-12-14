@@ -64,11 +64,14 @@ describe('GitHub issue #16 — fullscreen cockpit access', () => {
     expect(findButton(header(), t('shellFullscreen'))).toBeUndefined();
   });
 
-  it('leaves native desktop expansion to the shell instead of opening a km-ext URL as a browser tab', () => {
+  it.each(['kyara-manager-desktop', 'kyara-manager-mobile'])('keeps embedded cockpit URLs inside the native app (%s)', (runtimeId) => {
     const { chrome: shim } = mockChrome();
-    shim.runtime.id = 'kyara-manager-desktop';
-    window.location.search = '?acc=main';
+    shim.runtime.id = runtimeId;
+    window.location.search = '?uiLang=fr';
     expect(findButton(header(), t('shellFullscreen'))).toBeUndefined();
+
+    window.location.search = '?mode=overlay';
+    expect(findButton(header({ drawer: true }), t('shellFullscreen'))).toBeUndefined();
     expect(shim.tabs.create).not.toHaveBeenCalled();
   });
 });
