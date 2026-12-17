@@ -5,6 +5,12 @@ import com.kyaramanager.mobile.service.NativeKyaraEngine
 import com.kyaramanager.mobile.service.NativeKyaraPlanner
 import com.kyaramanager.mobile.webview.BridgeWebViewHooks
 import com.kyaramanager.mobile.webview.ChromeBridge
+import com.kyaramanager.mobile.webview.MobileSharedHub
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -77,6 +83,96 @@ class NativeKyaraEngineTest {
         val highReserveSettings = JSONObject().put("autoBoosterReserveFree", 5).put("autoOpenMinBatch", 1)
         bootstrap.getJSONObject("me").put("pity", 10).put("goldenIn", 5)
         assertNull(NativeKyaraEngine.selectNativeBoosterPlan(bootstrap, cachedDash, highReserveSettings, dailyOnly = false))
+    }
+
+    @Test
+    fun reservesGuaranteedMythicAndNotifiesOncePerAccountUntilFreshCounterResets() {
+        val dir = tempFolder.newFolder("mythic-reserve")
+        var store = AccountStore(dir)
+        fun seed(account: String, dryRun: Boolean = false) {
+            val daily = JSONObject().put("packId", "daily").put("canOpenNow", true)
+            val standard = JSONObject().put("packId", "standard").put("usesFreePacks", true)
+            store.storageSet(account, "local", JSONObject()
+                .put("kmNativeAuth", JSONObject().put("token", "synthetic-only"))
+                .put("settings", JSONObject()
+                    .put("masterEnabled", true)
+                    .put("autoOpenUseBonusPacks", false)
+                    .put("autoClaimMissionsEnabled", false)
+                    .put("autoClaimAdventEnabled", false)
+                    .put("autoRecycleEnabled", false)
+                    .put("dryRun", dryRun))
+                .put("kmDashboard", JSONObject().put("boosters", JSONObject()
+                    .put("all", JSONArray().put(daily).put(standard))
+                    .put("recommendedPity", daily)
+                    .put("isPityNear", true))))
+        }
+        seed("a")
+        seed("b")
+        seed("preview", dryRun = true)
+
+        var pity: Int? = 249
+        var simulateOpenFailure = false
+        val paths = mutableListOf<String>()
+        val offered = mutableListOf<String>()
+        var canNotify = false
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val path = request.url.encodedPath
+            paths.add(path)
+            var statusCode = 200
+            val json = when (path) {
+                "/api/me/bootstrap" -> JSONObject().put("me", JSONObject()
+                    .put("freePacks", 3).put("freePacksMax", 10).apply { pity?.let { put("pity", it) } })
+                "/api/packs/standard/open" -> {
+                    assertEquals(248, pity)
+                    if (simulateOpenFailure) {
+                        statusCode = 500
+                        JSONObject()
+                    } else {
+                        pity = 249
+                        JSONObject().put("cards", JSONArray())
+                    }
+                }
+                else -> error("Unexpected request: $path")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(statusCode).message("Test response")
+                .body(json.toString().toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        fun cycle(account: String, expectSuccess: Boolean = true) {
+            // Recreate the engine each time to ensure deduplication survives engine restarts.
+            val result = NativeKyaraEngine(store, MobileSharedHub(), httpClient = client, onMythicWaiting = {
+                offered.add(it)
+                canNotify
+            }).runCycle(account)
+            assertEquals(result.toString(), expectSuccess, result.optBoolean("ok"))
+        }
+
+        cycle("a") // Permission disabled: don't consume the notification.
+        canNotify = true
+        cycle("a")
+        store = AccountStore(dir)
+        cycle("a")
+        cycle("b")
+        cycle("preview")
+        assertEquals(listOf("a", "a", "b"), offered)
+        assertTrue(paths.all { it == "/api/me/bootstrap" })
+
+        pity = null // A missing counter cannot send an alert or clear the dedupe marker.
+        cycle("a")
+        pity = 249
+        cycle("a")
+        assertEquals(listOf("a", "a", "b"), offered)
+
+        pity = 248 // One safe approach draw; never the three-pack fallback.
+        simulateOpenFailure = true
+        cycle("a", expectSuccess = false)
+        assertEquals(listOf("a", "a", "b"), offered)
+        simulateOpenFailure = false
+        cycle("a")
+        assertEquals(2, paths.count { it == "/api/packs/standard/open" })
+        assertEquals(listOf("a", "a", "b", "a"), offered)
+        cycle("a")
+        assertEquals(listOf("a", "a", "b", "a"), offered)
     }
 
     @Test

@@ -62,6 +62,49 @@ class NativeKyaraPlannerTest {
     }
 
     @Test
+    fun neverLetsFallbackSpendProtectedMythicAndKeepsExplicitEligibleChoice() {
+        fun pack(id: String) = JSONObject().put("packId", id).put("usesFreePacks", id != "daily")
+        val daily = pack("daily")
+        val standard = pack("standard")
+        val alt = pack("alt")
+        val boosters = JSONObject().put("all", JSONArray().put(daily).put(standard).put(alt))
+            .put("recommendedPity", daily).put("isPityNear", true)
+        val dash = JSONObject().put("boosters", boosters)
+        val me = JSONObject().put("freePacks", 3)
+        val bootstrap = JSONObject().put("me", me)
+        val settings = JSONObject().put("autoOpenUseBonusPacks", false)
+        fun select() = NativeKyaraPlanner.selectNativeBoosterPlan(bootstrap, dash, settings, dailyOnly = false)
+
+        for ((pity, count) in listOf(239 to 3, 247 to 2, 248 to 1, 249 to null, 250 to null)) {
+            me.put("pity", pity)
+            assertEquals("pity $pity", count, select()?.count)
+            if (count != null) assertEquals("standard", select()?.packId)
+        }
+        me.remove("pity")
+        assertNull(select())
+        me.put("pity", 249)
+        settings.put("autoOpenMode", "custom").put("autoOpenCustomPackId", "alt")
+        assertEquals("alt", select()?.packId)
+        assertEquals(1, select()?.count)
+        settings.put("autoOpenCustomPackId", "daily")
+        assertNull(select())
+
+        settings.remove("autoOpenMode")
+        boosters.remove("recommendedPity")
+        assertNull(select())
+        me.put("pity", 248)
+        assertEquals(1, select()?.count)
+        boosters.put("recommendedPity", JSONObject().put("packId", "  "))
+        me.put("pity", 249)
+        assertNull(select())
+        assertEquals(false, NativeKyaraPlanner.shouldReserveMythic(dash, settings))
+
+        boosters.put("recommendedPity", alt)
+        assertEquals("alt", select()?.packId)
+        assertEquals(1, select()?.count)
+    }
+
+    @Test
     fun rejectsOldRecycleVerdictsAboveCurrentNetProceedsCap() {
         val collection = JSONArray()
         for (id in 1..4) {

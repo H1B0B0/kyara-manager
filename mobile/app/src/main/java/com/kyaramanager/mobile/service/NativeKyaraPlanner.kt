@@ -25,6 +25,25 @@ data class NativeRecycleCandidate(
  * Pure planning helpers & AccountStore snapshot persistence shared by NativeKyaraEngine.
  */
 object NativeKyaraPlanner {
+    const val GUARANTEED_MYTHIC_PITY = 249
+
+    // Only the fresh bootstrap counter can establish that a guaranteed draw is ready.
+    fun currentPity(bootstrap: JSONObject): Int? =
+        (bootstrap.optJSONObject("me") ?: bootstrap).optInt("pity", -1).takeIf { it >= 0 }
+
+    private fun usesProtectedDailySettings(settings: JSONObject): Boolean =
+        settings.optString("autoOpenMode") != "custom" &&
+            settings.optBoolean("autoOpenPitySniper", true) &&
+            (!settings.optBoolean("autoOpenUseBonusPacks", false) || !settings.optBoolean("autoOpenDailyPack", true))
+
+    private fun recommendedMythicPackId(cachedDashboard: JSONObject?): String? =
+        cachedDashboard?.optJSONObject("boosters")?.optJSONObject("recommendedPity")?.let {
+            it.optString("packId").ifBlank { it.optString("id") }.trim().takeIf(String::isNotEmpty)
+        }
+
+    fun shouldReserveMythic(cachedDashboard: JSONObject?, settings: JSONObject): Boolean =
+        usesProtectedDailySettings(settings) && recommendedMythicPackId(cachedDashboard) == "daily"
+
     fun selectNativeBoosterPlan(
         bootstrap: JSONObject,
         cachedDashboard: JSONObject?,
@@ -107,6 +126,16 @@ object NativeKyaraPlanner {
             val goldenPackId = boostersObj?.optJSONObject("recommendedGolden")?.optString("packId").orEmpty()
             if (goldenPackId.isNotBlank() && goldenPackId != targetId) {
                 count = max(1, min(count, goldenIn - 1))
+            }
+        }
+        if (usesProtectedDailySettings(settings)) {
+            val recommendation = recommendedMythicPackId(cachedDashboard)
+            val current = currentPity(bootstrap)
+            if (recommendation == "daily" && current == null) return null
+            if (current != null && (recommendation == "daily" || recommendation == null)) {
+                // An absent recommendation must not silently route a guaranteed draw to the base pack.
+                count = min(count, GUARANTEED_MYTHIC_PITY - current)
+                if (count <= 0) return null
             }
         }
         val packName = target.optString("name").ifBlank { targetId }
