@@ -118,6 +118,8 @@
     <string name="shell_notification_stop">Stop</string>
     <string name="shell_notification_new">"NEW · "</string>
     <string name="shell_notification_price">" · %1$d ◆"</string>
+    <string name="shell_notification_mythic_waiting_title">A guaranteed Mythic is waiting</string>
+    <string name="shell_notification_mythic_waiting_text">Kyara Manager saved the draw for you. Open Kyara to choose your booster.</string>
     <string name="shell_notification_drop_title">%1$s pull · %2$s</string>
     <string name="shell_notification_drop_text">%1$s%2$s (%3$s)%4$s</string>
     <string name="shell_notification_update_action">Tap to download and install Kyara Manager%1$s.</string>

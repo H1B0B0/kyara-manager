@@ -155,6 +155,33 @@ object KyaraNotificationHelper {
         nm.notify(notifId, notification)
     }
 
+    fun notifyMythicWaiting(context: Context, accountId: String): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        ensureChannels(context)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        if (!nm.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            nm.getNotificationChannel(CHANNEL_DROPS_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) return false
+        val localized = AppLanguage.localizedContext(context)
+        val openIntent = PendingIntent.getActivity(
+            context,
+            21,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_DROPS_ID)
+            .setSmallIcon(R.drawable.ic_stat_kyara)
+            .setContentTitle(localized.getString(R.string.shell_notification_mythic_waiting_title))
+            .setContentText(localized.getString(R.string.shell_notification_mythic_waiting_text))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        nm.notify("mythic_waiting:$accountId", 1, notification)
+        return true
+    }
+
     fun notifyUpdateAvailable(context: Context, info: UpdateInfo) {
         if (!hasNotificationPermission(context)) return
         ensureChannels(context)

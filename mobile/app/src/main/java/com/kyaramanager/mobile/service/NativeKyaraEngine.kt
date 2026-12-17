@@ -30,7 +30,8 @@ class NativeKyaraEngine(
     private val store: AccountStore,
     private val sharedHub: MobileSharedHub,
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
-    private val httpClient: OkHttpClient = defaultClient()
+    private val httpClient: OkHttpClient = defaultClient(),
+    private val onMythicWaiting: (String) -> Boolean = { false }
 ) {
     fun runCycle(accountId: String): JSONObject {
         val now = nowProvider()
@@ -38,7 +39,7 @@ class NativeKyaraEngine(
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "cooldown").put("native", true)
         }
 
-        val stored = store.storageGet(accountId, "local", listOf("kmNativeAuth", "settings", "kmDashboard", "kmPinnedCards", "kmSisterNeededIds"))
+        val stored = store.storageGet(accountId, "local", listOf("kmNativeAuth", "settings", "kmDashboard", "kmPinnedCards", "kmSisterNeededIds", MYTHIC_WAIT_NOTIFIED))
         val settings = stored.optJSONObject("settings") ?: JSONObject()
         if (!settings.optBoolean("masterEnabled", false)) {
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "master_off").put("native", true)
@@ -64,6 +65,15 @@ class NativeKyaraEngine(
             NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, bootstrap, nowProvider())
             cachedDash = store.storageGet(accountId, "local", "kmDashboard").optJSONObject("kmDashboard") ?: cachedDash
 
+            var mythicWaitNotified = stored.optBoolean(MYTHIC_WAIT_NOTIFIED, false)
+            if (mythicWaitNotified && NativeKyaraPlanner.currentPity(bootstrap)?.let {
+                    it < NativeKyaraPlanner.GUARANTEED_MYTHIC_PITY
+                } == true
+            ) {
+                store.storageRemove(accountId, "local", MYTHIC_WAIT_NOTIFIED)
+                mythicWaitNotified = false
+            }
+
             // Stage 1: Free Daily & Recommended/Custom Boosters (API maxChakra = 0 guard)
             if (settings.optBoolean("autoBoosterEnabled", settings.optBoolean("autoOpenEnabled", true))) {
                 val dailyPlan = if (settings.optBoolean("autoOpenDailyPack", true)) {
@@ -87,6 +97,15 @@ class NativeKyaraEngine(
                         bootstrap = apiJson(auth, "/me/bootstrap", "GET", null) ?: bootstrap
                         NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, bootstrap, nowProvider())
                     }
+                }
+                if (!dryRun && !mythicWaitNotified &&
+                    NativeKyaraPlanner.shouldReserveMythic(cachedDash, settings) &&
+                    NativeKyaraPlanner.currentPity(bootstrap)?.let {
+                        it >= NativeKyaraPlanner.GUARANTEED_MYTHIC_PITY
+                    } == true &&
+                    runCatching { onMythicWaiting(accountId) }.getOrDefault(false)
+                ) {
+                    store.storageSet(accountId, "local", JSONObject().put(MYTHIC_WAIT_NOTIFIED, true))
                 }
             }
 
@@ -372,6 +391,7 @@ class NativeKyaraEngine(
     }
 
     companion object {
+        private const val MYTHIC_WAIT_NOTIFIED = "kmNativeMythicWaitNotified"
         private const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()

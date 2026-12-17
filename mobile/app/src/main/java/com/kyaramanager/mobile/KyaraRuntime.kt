@@ -59,7 +59,9 @@ class KyaraRuntime(private val appContext: Context) {
     val store = AccountStore(appContext.filesDir, asyncLocalPersist = true)
     val autoTradeStore = AutoTradeStore(store.rootDir)
     val bridge = ChromeBridge(store)
-    val nativeEngine = NativeKyaraEngine(store, bridge.sharedHub)
+    val nativeEngine = NativeKyaraEngine(store, bridge.sharedHub, onMythicWaiting = { accountId ->
+        KyaraNotificationHelper.notifyMythicWaiting(appContext, accountId)
+    })
     val autoTrader = NativeAutoTrader(
         store = store,
         autoTradeStore = autoTradeStore,
