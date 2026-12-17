@@ -422,6 +422,7 @@ class AccountStore(
     }
 
     companion object {
+        const val ANDROID_SESSION_PAUSED_AT = "kmAndroidSessionPausedAt"
         fun cloneJsonValue(v: Any?): Any? = when (v) {
             null, JSONObject.NULL -> null
             is JSONObject -> JSONObject(v.toString())

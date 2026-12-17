@@ -177,6 +177,14 @@ class KyaraRuntime(private val appContext: Context) {
                 }
             }
 
+            override fun onSessionReconnectRequired(accountId: String) {
+                KyaraNotificationHelper.notifySessionReconnect(appContext, accountId)
+            }
+
+            override fun onSessionReconnectResolved(accountId: String) {
+                KyaraNotificationHelper.cancelSessionReconnect(appContext, accountId)
+            }
+
             override fun onStateDirty() {
                 refreshState()
             }

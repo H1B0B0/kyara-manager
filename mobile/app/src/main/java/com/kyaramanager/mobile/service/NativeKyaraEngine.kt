@@ -21,6 +21,7 @@ private data class NativeAuthCreds(
 )
 
 private class RateLimitPauseException(val retryAfterMs: Long) : RuntimeException("HTTP 429/503")
+private class NativeSessionExpiredException : RuntimeException("session_sign_in_required")
 
 /**
  * Pure Kotlin OkHttp headless cycle engine used when MainActivity is swiped from Recents
@@ -39,7 +40,10 @@ class NativeKyaraEngine(
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "cooldown").put("native", true)
         }
 
-        val stored = store.storageGet(accountId, "local", listOf("kmNativeAuth", "settings", "kmDashboard", "kmPinnedCards", "kmSisterNeededIds", MYTHIC_WAIT_NOTIFIED))
+        val stored = store.storageGet(accountId, "local", listOf("kmNativeAuth", "settings", "kmDashboard", "kmPinnedCards", "kmSisterNeededIds", MYTHIC_WAIT_NOTIFIED, AccountStore.ANDROID_SESSION_PAUSED_AT))
+        if (stored.optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0) > 0) {
+            return JSONObject().put("ok", true).put("skipped", true).put("reason", "session_sign_in_required").put("native", true)
+        }
         val settings = stored.optJSONObject("settings") ?: JSONObject()
         if (!settings.optBoolean("masterEnabled", false)) {
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "master_off").put("native", true)
@@ -59,7 +63,13 @@ class NativeKyaraEngine(
                 ?: return JSONObject().put("ok", false).put("error", "bootstrap_failed").put("native", true)
             val me = bootstrap.optJSONObject("me") ?: bootstrap
             if (isGuestUser(me)) {
-                return JSONObject().put("ok", false).put("error", "guest_session").put("native", true)
+                val error = if (me.optBoolean("isGuest") || me.optBoolean("guest") || me.optBoolean("anonymous"))
+                    "session_sign_in_required" else "guest_session"
+                return JSONObject().put("ok", false).put("error", error).put("native", true)
+            }
+
+            if (me.optString("id").isBlank()) {
+                return JSONObject().put("ok", false).put("error", "bootstrap_failed").put("native", true)
             }
 
             NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, bootstrap, nowProvider())
@@ -147,6 +157,8 @@ class NativeKyaraEngine(
                         .put("recycledCopies", recycledTotal)
                         .put("claimed", claimedMissions || claimedAdvent)
                 )
+        } catch (_: NativeSessionExpiredException) {
+            return JSONObject().put("ok", false).put("error", "session_sign_in_required").put("native", true)
         } catch (_: RateLimitPauseException) {
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "rate_limited").put("native", true)
         } catch (err: Exception) {
@@ -382,6 +394,9 @@ class NativeKyaraEngine(
                 val backoffMs = parseRetryAfterMs(resp.header("Retry-After")) ?: 20_000L
                 sharedHub.reportCooldown(nowProvider() + min(60_000L, backoffMs))
                 throw RateLimitPauseException(backoffMs)
+            }
+            if (resp.code == 401 && method == "GET" && path == "/me/bootstrap") {
+                throw NativeSessionExpiredException()
             }
             if (!resp.isSuccessful) {
                 throw IllegalStateException("HTTP ${resp.code}")

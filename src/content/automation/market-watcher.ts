@@ -66,7 +66,14 @@ export async function runMarketWatchTick({ manual = false } = {}): Promise<{
       }
       state.isMarketWatchRunning = true;
       try {
-        const { kmDashboard } = (await chrome.storage.local.get('kmDashboard')) as { kmDashboard?: any };
+        const mobile = Boolean((globalThis as any).__kmAndroidShimReady);
+        const snapshot = await chrome.storage.local.get(mobile
+          ? ['kmDashboard', 'kmAndroidSessionPausedAt']
+          : 'kmDashboard');
+        if (mobile && Number(snapshot.kmAndroidSessionPausedAt) > 0) {
+          return { ok: true, boughtCount: 0, dealsFound: 0, skipped: true };
+        }
+        const { kmDashboard } = snapshot;
         const res = await executeAutoBuy(kmDashboard || null, { manual });
         return { ok: true, boughtCount: res.boughtCount, dealsFound: res.dealsFound ?? 0 };
       } finally {

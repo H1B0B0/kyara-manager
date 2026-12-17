@@ -143,7 +143,10 @@ class NativeAutoTrader(
         try {
             val cfg = autoTradeStore.getConfig()
             if (!manual && !cfg.enabled) return getStatus()
-            val accounts = store.getAccounts()
+            val accounts = store.getAccounts().filter {
+                store.storageGet(it.id, "local", AccountStore.ANDROID_SESSION_PAUSED_AT)
+                    .optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0) <= 0
+            }
             if (accounts.size < 2) {
                 if (manual) lastMessage = strings.needTwoAccounts
                 return getStatus()

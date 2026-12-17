@@ -122,7 +122,7 @@ class NativeKyaraEngineTest {
             var statusCode = 200
             val json = when (path) {
                 "/api/me/bootstrap" -> JSONObject().put("me", JSONObject()
-                    .put("freePacks", 3).put("freePacksMax", 10).apply { pity?.let { put("pity", it) } })
+                    .put("id", "synthetic-mythic-profile").put("freePacks", 3).put("freePacksMax", 10).apply { pity?.let { put("pity", it) } })
                 "/api/packs/standard/open" -> {
                     assertEquals(248, pity)
                     if (simulateOpenFailure) {
