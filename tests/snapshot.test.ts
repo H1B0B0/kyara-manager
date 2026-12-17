@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockChrome } from './chrome';
 const mocks = vi.hoisted(() => ({ api: vi.fn(), sale: vi.fn() }));
 vi.mock('../src/content/api', () => ({ kyaraApi: mocks.api }));
@@ -23,6 +23,37 @@ describe('snapshot integrity', () => {
       return [];
     });
   });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([401, 403, 429, 500, undefined])('distinguishes Android bootstrap auth from a transient failure: %s', async (status) => {
+    vi.stubGlobal('__kmAndroidShimReady', true);
+    const lastGood = { authenticated: true, me: { id: 'existing-test-profile' } };
+    const { data } = mockChrome({ kmDashboard: lastGood });
+    const normal = mocks.api.getMockImplementation()!;
+    mocks.api.mockImplementation(async (path) => {
+      if (path === '/me/bootstrap') throw Object.assign(new Error('synthetic failure'), { status });
+      return normal(path);
+    });
+    const { refreshDashboardSnapshot } = await import('../src/content/snapshot');
+    expect((await refreshDashboardSnapshot()).authenticated).toBe(false);
+    if (status === 401) {
+      expect(data.kmAndroidSessionCheck).toEqual({ result: 'sign_in_required', startedAt: expect.any(Number) });
+    } else {
+      expect(data.kmAndroidSessionCheck).toBeUndefined();
+      expect(data.kmDashboard).toEqual(lastGood);
+    }
+    expect(mocks.api.mock.calls.some(([path]) => path === '/me/collection?lean=1')).toBe(false);
+  });
+
+  it('reports authenticated Android recovery only after a successful full snapshot', async () => {
+    vi.stubGlobal('__kmAndroidShimReady', true);
+    const { data } = mockChrome();
+    const { refreshDashboardSnapshot } = await import('../src/content/snapshot');
+    await refreshDashboardSnapshot();
+    expect(data.kmDashboard).toMatchObject({ authenticated: true, me: { id: 1 } });
+    expect(data.kmAndroidSessionCheck).toEqual({ result: 'verified', startedAt: expect.any(Number) });
+  });
+
   it('coalesces simultaneous refreshes instead of racing snapshots', async () => {
     mockChrome();
     const { refreshDashboardSnapshot } = await import('../src/content/snapshot');

@@ -27,6 +27,8 @@ interface BridgeWebViewHooks {
     fun openExternalUrl(url: String)
     fun openCockpitTab(accountId: String)
     fun notifyUser(title: String, message: String, idPrefix: String = "km")
+    fun onSessionReconnectRequired(accountId: String) {}
+    fun onSessionReconnectResolved(accountId: String) {}
     fun onStateDirty()
 }
 
@@ -41,6 +43,7 @@ class ChromeBridge(
     private val lastGamesSentAt = ConcurrentHashMap<String, Long>()
     private val gamesActiveCounts = ConcurrentHashMap<String, Int>()
     private val activeCycleAccount = AtomicReference<String?>(null)
+    private val sessionTransitionLock = Any()
     @Volatile
     private var lastAnyCycleEndedAt = 0L
 
@@ -92,7 +95,67 @@ class ChromeBridge(
         store.storageGet(accountId, area, keysSpec)
 
     fun handleStorageSet(accountId: String, area: String, items: JSONObject) {
-        store.storageSet(accountId, area, items)
+        if (area != "local") {
+            store.storageSet(accountId, area, items)
+            return
+        }
+        // Ephemeral signal from the WebView's already existing bootstrap/snapshot check.
+        val checkedSession = items.remove("kmAndroidSessionCheck") as? JSONObject
+        items.remove(AccountStore.ANDROID_SESSION_PAUSED_AT)
+        val (newlyPaused, recovered) = synchronized(sessionTransitionLock) {
+            val dashboard = items.optJSONObject("kmDashboard")
+            val previous = store.storageGet(accountId, "local", listOf("kmDashboard", AccountStore.ANDROID_SESSION_PAUSED_AT))
+            val pausedAt = previous.optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0)
+            val requiresSignIn = checkedSession?.optString("result") == "sign_in_required" &&
+                dashboard?.optBoolean("authenticated", true) == false
+            val newlyPaused = requiresSignIn && pauseAccountForReconnectLocked(accountId, previous)
+            var recovered = false
+            if (dashboard != null && (pausedAt > 0 || requiresSignIn)) {
+                val expectedId = previous.optJSONObject("kmDashboard")?.optJSONObject("me")?.optString("id").orEmpty()
+                val checkedId = dashboard.optJSONObject("me")?.optString("id").orEmpty()
+                val verified = !requiresSignIn && checkedSession?.optString("result") == "verified" &&
+                    checkedSession.optLong("startedAt", 0) >= pausedAt &&
+                    dashboard.optBoolean("authenticated", false) && !dashboard.optBoolean("isGuest", false) &&
+                    checkedId.isNotBlank() && (expectedId.isBlank() || checkedId == expectedId)
+                if (verified) {
+                    items.put(AccountStore.ANDROID_SESSION_PAUSED_AT, 0)
+                    recovered = true
+                } else {
+                    // Keep the existing account identity, not a new identity or a stale success.
+                    items.remove("kmDashboard")
+                    items.remove("kmOwnedIds")
+                    items.remove("kmOwnedCounts")
+                }
+            }
+            store.storageSet(accountId, area, items)
+            newlyPaused to recovered
+        }
+        if (newlyPaused) notifyReconnectIfStillPaused(accountId)
+        if (recovered) hooks?.onSessionReconnectResolved(accountId)
+    }
+
+    private fun pauseAccountForReconnect(accountId: String) {
+        val newlyPaused = synchronized(sessionTransitionLock) {
+            val previous = store.storageGet(accountId, "local", listOf("kmDashboard", AccountStore.ANDROID_SESSION_PAUSED_AT))
+            pauseAccountForReconnectLocked(accountId, previous)
+        }
+        if (newlyPaused) notifyReconnectIfStillPaused(accountId)
+    }
+
+    private fun notifyReconnectIfStillPaused(accountId: String) = synchronized(sessionTransitionLock) {
+        if (store.storageGet(accountId, "local", AccountStore.ANDROID_SESSION_PAUSED_AT)
+                .optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0) > 0) {
+            hooks?.onSessionReconnectRequired(accountId)
+        }
+    }
+
+    private fun pauseAccountForReconnectLocked(accountId: String, previous: JSONObject): Boolean {
+        if (store.getAccount(accountId) == null || previous.optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0) > 0) return false
+        val dashboard = previous.optJSONObject("kmDashboard") ?: JSONObject()
+        dashboard.put("authenticated", false)
+        store.storageSet(accountId, "local", JSONObject().put("kmDashboard", dashboard)
+            .put(AccountStore.ANDROID_SESSION_PAUSED_AT, nowProvider().coerceAtLeast(1L)))
+        return true
     }
 
     fun handleStorageRemove(accountId: String, area: String, keysSpec: Any?) {
@@ -294,7 +357,9 @@ class ChromeBridge(
                         val parsed = runCatching {
                             if (!resStr.isNullOrBlank()) JSONObject(resStr) else null
                         }.getOrNull()
-                        if (parsed?.optBoolean("ok", false) == true && !parsed.optBoolean("skipped", false)) {
+                        if (parsed?.optBoolean("native", false) == true && parsed.optString("error") == "session_sign_in_required") {
+                            pauseAccountForReconnect(candidateAcc.id)
+                        } else if (parsed?.optBoolean("ok", false) == true && !parsed.optBoolean("skipped", false)) {
                             lastCompletedCycleAt = completedNow
                             lastCycleWasNative = parsed.optBoolean("native", false)
                             completedBackgroundCycles += 1

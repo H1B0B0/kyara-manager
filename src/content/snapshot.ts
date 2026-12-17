@@ -155,9 +155,22 @@ async function buildDashboardSnapshot({
   await loadSettings();
   const label = dashboardCopy(state.currentSettings.language);
 
-  const commitUnauth = async (error: string, opts?: { isGuest?: boolean; guestPseudo?: string | null }) => {
+  const isAndroidMobile = Boolean((globalThis as any).__kmAndroidShimReady);
+  const startedAt = Date.now();
+  const commitUnauth = async (
+    error: string,
+    opts?: { isGuest?: boolean; guestPseudo?: string | null },
+    androidSignInRequired = false
+  ) => {
     const unauth = buildUnauthenticatedSnapshot(error, opts);
-    await chrome.storage.local.set({ kmDashboard: unauth });
+    if (!isAndroidMobile) {
+      await chrome.storage.local.set({ kmDashboard: unauth });
+    } else if (androidSignInRequired) {
+      await chrome.storage.local.set({
+        kmDashboard: unauth,
+        kmAndroidSessionCheck: { result: 'sign_in_required', startedAt }
+      });
+    }
     updateFloatingHud(unauth);
     return unauth;
   };
@@ -173,7 +186,9 @@ async function buildDashboardSnapshot({
     return commitUnauth(
       err?.status === 401
         ? label('expired')
-        : label('connecting', err?.message || label('checkTab'))
+        : label('connecting', err?.message || label('checkTab')),
+      undefined,
+      err?.status === 401
     );
   }
 
@@ -184,7 +199,8 @@ async function buildDashboardSnapshot({
   if (isGuestKyaraAccount(me)) {
     return commitUnauth(
       label('guest'),
-      { isGuest: true, guestPseudo: me.pseudo || null }
+      { isGuest: true, guestPseudo: me.pseudo || null },
+      me.isGuest === true || me.guest === true || me.anonymous === true
     );
   }
 
@@ -476,7 +492,12 @@ async function buildDashboardSnapshot({
     ...(marketWatch ? { marketWatch } : {})
   };
 
-  await chrome.storage.local.set({ kmDashboard: dashboard, kmOwnedIds: Array.from(ownedSet), kmOwnedCounts: ownedCounts });
+  await chrome.storage.local.set({
+    kmDashboard: dashboard,
+    kmOwnedIds: Array.from(ownedSet),
+    kmOwnedCounts: ownedCounts,
+    ...(isAndroidMobile ? { kmAndroidSessionCheck: { result: 'verified', startedAt } } : {})
+  });
   updateFloatingHud(dashboard);
   return dashboard;
 }

@@ -28,6 +28,7 @@ object KyaraNotificationHelper {
     const val FG_NOTIFICATION_ID = 1001
     const val UPDATE_NOTIFICATION_ID = 1002
     const val EXTRA_OPEN_UPDATE_DIALOG = "open_update_dialog"
+    const val EXTRA_RECONNECT_PROFILE = "open_reconnect_profile"
 
     const val ACTION_SYNC_ALL = "com.kyaramanager.mobile.action.SYNC_ALL"
     const val ACTION_TOGGLE_PAUSE = "com.kyaramanager.mobile.action.TOGGLE_PAUSE"
@@ -180,6 +181,32 @@ object KyaraNotificationHelper {
             .build()
         nm.notify("mythic_waiting:$accountId", 1, notification)
         return true
+    }
+
+    fun notifySessionReconnect(context: Context, accountId: String) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannels(context)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val openIntent = PendingIntent.getActivity(
+            context, accountId.hashCode(),
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_RECONNECT_PROFILE, accountId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val localized = AppLanguage.localizedContext(context)
+        val notification = NotificationCompat.Builder(context, CHANNEL_FARMING_ID)
+            .setSmallIcon(R.drawable.ic_stat_kyara)
+            .setContentTitle(localized.getString(R.string.shell_notification_reconnect_title))
+            .setContentText(localized.getString(R.string.shell_notification_reconnect_text))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        nm.notify("reconnect:$accountId", 1, notification)
+    }
+
+    fun cancelSessionReconnect(context: Context, accountId: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel("reconnect:$accountId", 1)
     }
 
     fun notifyUpdateAvailable(context: Context, info: UpdateInfo) {

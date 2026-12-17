@@ -96,6 +96,12 @@ async function executeCycle(manual: boolean): Promise<any> {
     if (!dashboard.authenticated) {
       return { ok: false, error: dashboard.error };
     }
+    if ((globalThis as any).__kmAndroidShimReady) {
+      const { kmAndroidSessionPausedAt } = await chrome.storage.local.get('kmAndroidSessionPausedAt');
+      if (Number(kmAndroidSessionPausedAt) > 0) {
+        return { ok: true, skipped: true, reason: 'session_sign_in_required' };
+      }
+    }
 
     const summary: CycleSummary = { opened: 0, recycledCopies: 0, listed: 0, bought: 0, repriced: 0 };
     const canContinue = () => manual || state.currentSettings.masterEnabled;

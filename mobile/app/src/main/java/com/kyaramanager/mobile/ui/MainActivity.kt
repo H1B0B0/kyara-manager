@@ -207,6 +207,11 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(KyaraNotificationHelper.EXTRA_OPEN_UPDATE_DIALOG, false) == true) {
             runtime.reopenUpdatePopup()
         }
+        val accountId = intent?.getStringExtra(KyaraNotificationHelper.EXTRA_RECONNECT_PROFILE)
+        if (accountId != null && runtime.store.getAccount(accountId) != null) {
+            runtime.selectAccount(accountId)
+            runtime.setActiveTab(MobileTab.KYARA_LIVE)
+        }
     }
 
     override fun onStart() {

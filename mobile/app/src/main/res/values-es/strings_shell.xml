@@ -120,6 +120,8 @@
     <string name="shell_notification_price">" · %1$d ◆"</string>
     <string name="shell_notification_mythic_waiting_title">Te espera un mítico garantizado</string>
     <string name="shell_notification_mythic_waiting_text">Kyara Manager reservó la tirada. Abre Kyara para elegir tu sobre.</string>
+    <string name="shell_notification_reconnect_title">Vuelve a iniciar sesión en Kyara</string>
+    <string name="shell_notification_reconnect_text">El farmeo está en pausa para este perfil. Abre Kyara para iniciar sesión.</string>
     <string name="shell_notification_drop_title">Tirada %1$s · %2$s</string>
     <string name="shell_notification_drop_text">%1$s%2$s (%3$s)%4$s</string>
     <string name="shell_notification_update_action">Toca para descargar e instalar Kyara Manager%1$s.</string>
