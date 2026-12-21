@@ -134,7 +134,8 @@ export interface ViewportBounds {
   y: number;
   width: number;
   height: number;
-  cockpitExpanded?: boolean;
+  /** Only show the full cockpit for this selected account. */
+  cockpitAccountId?: string;
 }
 
 export interface CockpitDrawerBounds {

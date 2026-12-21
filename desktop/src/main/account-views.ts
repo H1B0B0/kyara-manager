@@ -282,13 +282,15 @@ export class AccountViewsManager {
     const resolvedTab = tab || null;
     const url = this.buildCockpitUrl(accountId, tab);
     if (this.cockpitView && !this.cockpitView.webContents.isDestroyed()) {
-      if (this.cockpitAccountId !== accountId || this.cockpitTab !== resolvedTab) {
-        this.cockpitAccountId = accountId;
-        this.cockpitTab = resolvedTab;
-        this.contextByWcId.set(this.cockpitView.webContents.id, { accountId, role: 'cockpit' });
-        void this.cockpitView.webContents.loadURL(url).catch(() => {});
+      if (this.cockpitAccountId === accountId) {
+        if (this.cockpitTab !== resolvedTab) {
+          this.cockpitTab = resolvedTab;
+          void this.cockpitView.webContents.loadURL(url).catch(() => {});
+        }
+        return this.cockpitView;
       }
-      return this.cockpitView;
+      // Never display the old account's rendered cockpit while the next account loads.
+      this.disposeCockpitView();
     }
     const cv = new WebContentsView({
       webPreferences: {
@@ -311,6 +313,22 @@ export class AccountViewsManager {
     this.ensureAttachedHidden(cv);
     void cv.webContents.loadURL(url).catch(() => {});
     return cv;
+  }
+
+  private disposeCockpitView(): void {
+    const view = this.cockpitView;
+    this.cockpitView = null;
+    this.cockpitAccountId = null;
+    this.cockpitTab = null;
+    if (!view) return;
+    if (this.win && !this.win.isDestroyed()) {
+      try { this.win.contentView.removeChildView(view); } catch {}
+    }
+    const wc = view.webContents;
+    if (!wc.isDestroyed()) {
+      this.contextByWcId.delete(wc.id);
+      try { wc.close(); } catch {}
+    }
   }
 
   setWindowVisible(visible: boolean): void {
@@ -343,10 +361,12 @@ export class AccountViewsManager {
     bounds: ViewportBounds | null,
     drawer?: CockpitDrawerBounds | null
   ): void {
-    const showLive = Boolean(bounds && bounds.width > 120 && bounds.height > 120 && selectedAccountId && mode !== 'silent');
-    const cockpitExpanded = showLive && mode === 'hybrid' && bounds?.cockpitExpanded === true;
+    const hasViewport = Boolean(bounds && bounds.width > 120 && bounds.height > 120 && selectedAccountId);
+    const cockpitTarget = bounds?.cockpitAccountId;
+    const showLive = hasViewport && !cockpitTarget && mode !== 'silent';
+    const cockpitExpanded = hasViewport && Boolean(cockpitTarget && cockpitTarget === selectedAccountId);
     for (const [accId, bundle] of this.bundles.entries()) {
-      const isSelected = showLive && !cockpitExpanded && accId === selectedAccountId;
+      const isSelected = showLive && accId === selectedAccountId;
       bundle.mainVisible = isSelected;
       if (!isSelected) {
         bundle.mainView.setVisible(false);
@@ -364,7 +384,7 @@ export class AccountViewsManager {
     }
     this.syncFreezeStates();
 
-    if (showLive && mode === 'hybrid' && selectedAccountId && (cockpitExpanded || bounds!.width >= 820)) {
+    if (selectedAccountId && (cockpitExpanded || (showLive && mode === 'hybrid' && bounds!.width >= 820))) {
       const cv = this.ensureCockpitView(selectedAccountId);
       const kyaraW = cockpitExpanded ? 0 : Math.max(300, Math.round(bounds!.width - COCKPIT_WIDTH));
       cv.setBounds({
@@ -375,7 +395,8 @@ export class AccountViewsManager {
       });
       cv.setVisible(true);
     } else if (
-      mode === 'silent' &&
+      !showLive &&
+      !cockpitTarget &&
       drawer &&
       drawer.bounds.width > 120 &&
       drawer.bounds.height > 120 &&
@@ -447,9 +468,6 @@ export class AccountViewsManager {
     for (const accId of Array.from(this.bundles.keys())) {
       this.removeAccountViews(accId);
     }
-    if (this.cockpitView) {
-      try { this.cockpitView.webContents.close(); } catch {}
-      this.cockpitView = null;
-    }
+    this.disposeCockpitView();
   }
 }
