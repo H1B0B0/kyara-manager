@@ -217,7 +217,7 @@ async function boot(): Promise<void> {
   const syncLayout = () => {
     const cfg = store.getConfig();
     const sel = cfg.selectedAccountId ? store.getAccount(cfg.selectedAccountId) : store.getAccounts()[0];
-    views.layoutViewport(sel?.id || null, miniMode ? 'silent' : sel?.mode || 'silent', currentBounds, miniMode ? null : currentCockpitDrawer);
+    views.layoutViewport(sel?.id || null, miniMode ? 'silent' : sel?.mode || 'silent', miniMode ? null : currentBounds, miniMode ? null : currentCockpitDrawer);
   };
 
   let applyMiniMode = (_enabled: boolean) => false;
