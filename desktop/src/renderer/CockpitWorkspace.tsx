@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { AccountSnapshot, ViewportBounds } from '../shared/types';
 import { useDesktopLocale } from './locale';
