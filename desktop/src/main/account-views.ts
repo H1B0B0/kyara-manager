@@ -363,7 +363,9 @@ export class AccountViewsManager {
   ): void {
     const hasViewport = Boolean(bounds && bounds.width > 120 && bounds.height > 120 && selectedAccountId);
     const cockpitTarget = bounds?.cockpitAccountId;
-    const showLive = hasViewport && !cockpitTarget && mode !== 'silent';
+    const gameTarget = bounds?.gameAccountId;
+    const showLive = hasViewport && !cockpitTarget &&
+      (gameTarget ? gameTarget === selectedAccountId : mode !== 'silent');
     const cockpitExpanded = hasViewport && Boolean(cockpitTarget && cockpitTarget === selectedAccountId);
     for (const [accId, bundle] of this.bundles.entries()) {
       const isSelected = showLive && accId === selectedAccountId;
@@ -397,6 +399,7 @@ export class AccountViewsManager {
     } else if (
       !showLive &&
       !cockpitTarget &&
+      !gameTarget &&
       drawer &&
       drawer.bounds.width > 120 &&
       drawer.bounds.height > 120 &&

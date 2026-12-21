@@ -7,6 +7,7 @@ import { extractAccountMetrics } from './dashboard-metrics';
 interface Props {
   snapshot: AccountSnapshot;
   modalOpen: boolean;
+  explicitGame?: boolean;
   onBack: () => void;
   onOpenCockpit: () => void;
   onChangeMode: (id: string, mode: AccountMode) => void;
@@ -20,6 +21,7 @@ interface Props {
 export const HybridViewport: React.FC<Props> = ({
   snapshot,
   modalOpen,
+  explicitGame = false,
   onBack,
   onOpenCockpit,
   onChangeMode,
@@ -52,7 +54,8 @@ export const HybridViewport: React.FC<Props> = ({
         onBounds(null);
         return;
       }
-      onBounds({ x: r.left, y: r.top, width: r.width, height: r.height });
+      onBounds({ x: r.left, y: r.top, width: r.width, height: r.height,
+        ...(explicitGame ? { gameAccountId: account.id } : {}) });
     };
     pushBounds();
     const obs = new ResizeObserver(pushBounds);
@@ -63,7 +66,7 @@ export const HybridViewport: React.FC<Props> = ({
       window.removeEventListener('resize', pushBounds);
       onBounds(null);
     };
-  }, [account.id, account.mode, modalOpen, onBounds]);
+  }, [account.id, account.mode, explicitGame, modalOpen, onBounds]);
 
   return (
     <>
@@ -83,7 +86,8 @@ export const HybridViewport: React.FC<Props> = ({
           </button>
           <b>{account.name}</b>
           <span className={`tag tag--${account.mode}`}>
-            {account.mode === 'hybrid' ? t('content.hybrid.toolMode') : t('content.hybrid.freeModePaused')}
+            {account.mode === 'hybrid' ? t('content.hybrid.toolMode') :
+              account.mode === 'manual' ? t('content.hybrid.freeModePaused') : t('content.hybrid.background')}
           </span>
           {account.mode === 'hybrid' && settings.autoBoosterEnabled === false && (
             <span className="tag" style={{ color: '#ffd699' }}>{t('content.hybrid.manualPacks')}</span>
@@ -117,6 +121,11 @@ export const HybridViewport: React.FC<Props> = ({
           >
             {t('content.hybrid.freeMode')}
           </button>
+          {account.mode !== 'silent' && (
+            <button type="button" className="btn btn--sm" onClick={() => onChangeMode(account.id, 'silent')}>
+              {t('content.hybrid.background')}
+            </button>
+          )}
         </div>
       </div>
 

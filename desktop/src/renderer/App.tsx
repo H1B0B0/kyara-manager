@@ -78,7 +78,7 @@ export const App: React.FC = () => {
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [settingsDrawerAccountId, setSettingsDrawerAccountId] = useState<string | null>(null);
-  const [surface, setSurface] = useState<'cockpit' | 'dashboard' | null>(null);
+  const [surface, setSurface] = useState<'cockpit' | 'dashboard' | 'game' | null>(null);
   const [activeTab, setActiveTab] = useState<SilentTab>('accounts');
   const [accountScope, setAccountScope] = useState<'all' | 'single'>('all');
   const [theme, setTheme] = useState<DesktopTheme>(() => {
@@ -199,6 +199,13 @@ export const App: React.FC = () => {
     void window.kyaraDesktop.updateAccount(id, { mode: 'hybrid' });
   }, []);
 
+  const openAccountGame = useCallback((id: string) => {
+    setSettingsDrawerAccountId(null);
+    setAccountScope('single');
+    setSurface('game');
+    void window.kyaraDesktop.selectAccount(id);
+  }, []);
+
   const commandItems = useMemo(() => {
     if (!data) return [];
     const active = data.accounts.filter((a) => a.settings?.masterEnabled && a.account.mode !== 'manual').length;
@@ -246,7 +253,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!data || !settingsDrawerAccountId) return;
     const exists = data.accounts.some((a) => a.account.id === settingsDrawerAccountId);
-    if (!exists || (surface === null && selected && selected.account.mode !== 'silent')) {
+    if (!exists || surface === 'game' || (surface === null && selected && selected.account.mode !== 'silent')) {
       setSettingsDrawerAccountId(null);
     }
   }, [data, selected, settingsDrawerAccountId, surface]);
@@ -321,7 +328,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const showLive = surface === null && selected && selected.account.mode !== 'silent';
+  const showLive = surface === 'game' || (surface === null && selected && selected.account.mode !== 'silent');
   const showSilentTabs = !isFirstTimeOnboarding && surface !== 'cockpit' && !showLive;
   const openCockpit = () => {
     setSettingsDrawerAccountId(null);
@@ -387,7 +394,7 @@ export const App: React.FC = () => {
               modalOpen={anyModalOpen}
               onBounds={setBounds}
               onBack={() => setSurface('dashboard')}
-              onShowGame={selected.account.mode !== 'silent' ? () => setSurface(null) : undefined}
+              onShowGame={() => openAccountGame(selected.account.id)}
               onSignIn={() => openAccountLogin(selected.account.id)}
             />
           ) : showLive && selected ? (
@@ -396,7 +403,11 @@ export const App: React.FC = () => {
               modalOpen={anyModalOpen}
               onBack={() => setSurface('dashboard')}
               onOpenCockpit={openCockpit}
-              onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
+              explicitGame={surface === 'game'}
+              onChangeMode={(id, mode) => {
+                if (mode === 'silent') setSurface('dashboard');
+                void window.kyaraDesktop.updateAccount(id, { mode });
+              }}
               onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
               onReload={(id) => void window.kyaraDesktop.reloadAccount(id)}
               onRefresh={(id) => void window.kyaraDesktop.sendAccountCommand(id, { type: 'km:cmd:refresh' })}
@@ -438,6 +449,7 @@ export const App: React.FC = () => {
                 onOpenSettings={(id) => setSettingsDrawerAccountId((cur) => (cur === id ? null : id))}
                 onCloseSettings={() => setSettingsDrawerAccountId(null)}
                 onConnectAccount={openAccountLogin}
+                onOpenAccountGame={openAccountGame}
                 onDrawerBounds={setDrawerBounds}
                 onLoadCatalog={() => window.kyaraDesktop.getCatalog()}
                 onUpdateAutoTrade={(patch) =>

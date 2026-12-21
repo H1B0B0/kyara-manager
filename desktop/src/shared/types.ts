@@ -136,6 +136,8 @@ export interface ViewportBounds {
   height: number;
   /** Only show the full cockpit for this selected account. */
   cockpitAccountId?: string;
+  /** Explicit game navigation may show a Background profile without changing its mode. */
+  gameAccountId?: string;
 }
 
 export interface CockpitDrawerBounds {

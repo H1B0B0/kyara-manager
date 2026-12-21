@@ -135,6 +135,26 @@ describe('GitHub issue #16 — native cockpit layout', () => {
     expect(electron.views.at(-1).setVisible).toHaveBeenLastCalledWith(false);
   });
 
+  it('shows the game on explicit navigation in Background or Manual without restoring the cockpit', () => {
+    const { views, main } = setup();
+    const second = views.ensureAccountView('second').mainView;
+    const bounds = { x: 180, y: 120, width: 900, height: 640 };
+    for (const mode of ['manual', 'silent'] as const) {
+      views.layoutViewport('main', mode, { ...bounds, cockpitAccountId: 'main' });
+      const cockpit = electron.views.at(-1);
+      expect(cockpit.setVisible).toHaveBeenLastCalledWith(true);
+      views.layoutViewport('main', mode, null);
+      expect(main.setVisible).toHaveBeenLastCalledWith(false);
+      views.layoutViewport('main', mode, { ...bounds, gameAccountId: 'main' });
+      expect(main.setVisible).toHaveBeenLastCalledWith(true);
+      expect(main.setBounds).toHaveBeenLastCalledWith(bounds);
+      expect(cockpit.setVisible).toHaveBeenLastCalledWith(false);
+      views.layoutViewport('second', mode, { ...bounds, gameAccountId: 'main' });
+      expect(main.setVisible).toHaveBeenLastCalledWith(false);
+      expect(second.setVisible).toHaveBeenLastCalledWith(false);
+    }
+  });
+
   it('honors an enlarged settings drawer and retains the responsive page when switching accounts', () => {
     const { views, main } = setup();
     const bounds = { x: 180, y: 160, width: 1440, height: 860 };
