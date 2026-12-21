@@ -101,11 +101,13 @@ describe('Desktop v1.3 UX helpers', () => {
     expect(detectNewRareDrops(withManual as any, seen)).toHaveLength(0);
   });
 
-  it('filterCommandItems searches across accents, categories, accounts, and rare cards', () => {
+  it('routes connected and disconnected account actions separately and searches across accents', () => {
+    const openAccountGame = vi.fn();
+    const connectAccount = vi.fn();
     const items = buildCommandItems({
       accounts: [
-        makeAcc('acc-1', 'Principal', []) as any,
-        makeAcc('acc-2', 'Smurf', []) as any
+        { ...makeAcc('acc-1', 'Principal', []), account: { id: 'acc-1', name: 'Principal', mode: 'manual', createdAt: 1 } } as any,
+        { ...makeAcc('acc-2', 'Smurf', []), needsLogin: true } as any
       ],
       rareGallery: [
         { name: 'Yuuta Okkotsu', rarity: 'M', medianPrice: 3650, packName: 'Shōnen Mix', series: 'Jujutsu Kaisen', accountName: 'Principal' },
@@ -122,11 +124,19 @@ describe('Desktop v1.3 UX helpers', () => {
       onAddAccount: vi.fn(),
       onCheckUpdates: vi.fn(),
       onToggleSound: vi.fn(),
-      onConnectAccount: vi.fn(),
+      onConnectAccount: connectAccount,
+      onOpenAccountGame: openAccountGame,
       onOpenAccountSettings: vi.fn(),
       onRefreshAccount: vi.fn(),
       onInspectCard: vi.fn()
     });
+
+    items.find((item) => item.id === 'acc-open-acc-1')!.run();
+    expect(openAccountGame).toHaveBeenCalledExactlyOnceWith('acc-1');
+    expect(connectAccount).not.toHaveBeenCalled();
+    items.find((item) => item.id === 'acc-open-acc-2')!.run();
+    expect(connectAccount).toHaveBeenCalledExactlyOnceWith('acc-2');
+    expect(openAccountGame).toHaveBeenCalledTimes(1);
 
     // Accent-insensitive search for "Économie"
     const eco = filterCommandItems(items, 'economie');

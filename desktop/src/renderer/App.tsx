@@ -233,6 +233,7 @@ export const App: React.FC = () => {
       },
       onToggleSound: toggleSound,
       onConnectAccount: openAccountLogin,
+      onOpenAccountGame: openAccountGame,
       onOpenAccountSettings: (id) => {
         setSurface('dashboard');
         setActiveTab('accounts');
@@ -243,12 +244,12 @@ export const App: React.FC = () => {
       onInspectCard: (card) => setInspectedCard(card),
       onOpenAdvent: selected
         ? () => {
-            openAccountLogin(selected.account.id);
+            (selected.needsLogin ? openAccountLogin : openAccountGame)(selected.account.id);
             void window.kyaraDesktop.navigateAccount(selected.account.id, 'https://kyara.games/avent');
           }
         : undefined
     }, t, locale);
-  }, [data, rareGallery, soundEnabled, selected, toggleSound, openAccountLogin, t, locale]);
+  }, [data, rareGallery, soundEnabled, selected, toggleSound, openAccountLogin, openAccountGame, t, locale]);
 
   useEffect(() => {
     if (!data || !settingsDrawerAccountId) return;

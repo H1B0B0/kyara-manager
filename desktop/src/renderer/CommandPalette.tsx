@@ -96,6 +96,7 @@ export interface BuildCommandItemsParams {
   onCheckUpdates: () => void;
   onToggleSound: () => void;
   onConnectAccount: (id: string) => void;
+  onOpenAccountGame: (id: string) => void;
   onOpenAccountSettings: (id: string) => void;
   onRefreshAccount: (id: string) => void;
   onInspectCard: (card: InspectableCard) => void;
@@ -243,7 +244,7 @@ export function buildCommandItems(
       subtitle: acc.dashboard?.me?.pseudo ? `@${acc.dashboard.me.pseudo}` : t('palette.hybrid'),
       icon: 'open',
       keywords: `${label} ${acc.dashboard?.me?.pseudo || ''} ${t('palette.hybrid')}`,
-      run: () => params.onConnectAccount(acc.account.id)
+      run: () => (acc.needsLogin ? params.onConnectAccount : params.onOpenAccountGame)(acc.account.id)
     });
     items.push({
       id: `acc-cfg-${acc.account.id}`,
