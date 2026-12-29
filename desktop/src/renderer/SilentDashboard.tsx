@@ -33,6 +33,7 @@ interface Props {
   onOpenSettings: (accountId: string) => void;
   onCloseSettings: () => void;
   onConnectAccount: (accountId: string) => void;
+  onOpenAccountGame: (accountId: string) => void;
   onDrawerBounds: (drawer: CockpitDrawerBounds | null) => void;
   onLoadCatalog: () => Promise<CatalogPayload>;
   onUpdateAutoTrade: (patch: Partial<AutoTradeConfig>) => void;
@@ -61,6 +62,7 @@ export const SilentDashboard: React.FC<Props> = ({
   onOpenSettings,
   onCloseSettings,
   onConnectAccount,
+  onOpenAccountGame,
   onDrawerBounds,
   onLoadCatalog,
   onUpdateAutoTrade,
@@ -139,7 +141,7 @@ export const SilentDashboard: React.FC<Props> = ({
                     onPatchSettings={onPatchSettings}
                     onSendCommand={onSendCommand}
                     onOpenSettings={onOpenSettings}
-                    onConnect={onConnectAccount}
+                    onConnect={snap.needsLogin ? onConnectAccount : onOpenAccountGame}
                   />
                 ))}
               </div>

@@ -12,6 +12,7 @@ import type {
 } from '../shared/types';
 import { SilentDashboard, type SilentTab } from './SilentDashboard';
 import { HybridViewport } from './HybridViewport';
+import { CockpitWorkspace } from './CockpitWorkspace';
 import { extractAccountMetrics, normalizeKyaraAssetUrl } from './dashboard-metrics';
 import { UpdateOverlay } from './UpdateOverlay';
 import { DiscordModal } from './DiscordModal';
@@ -77,6 +78,7 @@ export const App: React.FC = () => {
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [settingsDrawerAccountId, setSettingsDrawerAccountId] = useState<string | null>(null);
+  const [surface, setSurface] = useState<'cockpit' | 'dashboard' | 'game' | null>(null);
   const [activeTab, setActiveTab] = useState<SilentTab>('accounts');
   const [accountScope, setAccountScope] = useState<'all' | 'single'>('all');
   const [theme, setTheme] = useState<DesktopTheme>(() => {
@@ -191,9 +193,17 @@ export const App: React.FC = () => {
   }, [data]);
 
   const openAccountLogin = useCallback((id: string) => {
+    setSurface(null);
     setSettingsDrawerAccountId(null);
     void window.kyaraDesktop.selectAccount(id);
     void window.kyaraDesktop.updateAccount(id, { mode: 'hybrid' });
+  }, []);
+
+  const openAccountGame = useCallback((id: string) => {
+    setSettingsDrawerAccountId(null);
+    setAccountScope('single');
+    setSurface('game');
+    void window.kyaraDesktop.selectAccount(id);
   }, []);
 
   const commandItems = useMemo(() => {
@@ -205,9 +215,7 @@ export const App: React.FC = () => {
       activeCount: active,
       soundEnabled,
       onNavigateTab: (tab) => {
-        if (selected && selected.account.mode !== 'silent') {
-          void window.kyaraDesktop.updateAccount(selected.account.id, { mode: 'silent' });
-        }
+        setSurface('dashboard');
         setActiveTab(tab);
       },
       onToggleMiniMode: () => void window.kyaraDesktop.setMiniMode(!data.miniMode),
@@ -225,10 +233,9 @@ export const App: React.FC = () => {
       },
       onToggleSound: toggleSound,
       onConnectAccount: openAccountLogin,
+      onOpenAccountGame: openAccountGame,
       onOpenAccountSettings: (id) => {
-        if (selected && selected.account.mode !== 'silent') {
-          void window.kyaraDesktop.updateAccount(selected.account.id, { mode: 'silent' });
-        }
+        setSurface('dashboard');
         setActiveTab('accounts');
         void window.kyaraDesktop.selectAccount(id);
         setSettingsDrawerAccountId(id);
@@ -237,20 +244,20 @@ export const App: React.FC = () => {
       onInspectCard: (card) => setInspectedCard(card),
       onOpenAdvent: selected
         ? () => {
-            openAccountLogin(selected.account.id);
+            (selected.needsLogin ? openAccountLogin : openAccountGame)(selected.account.id);
             void window.kyaraDesktop.navigateAccount(selected.account.id, 'https://kyara.games/avent');
           }
         : undefined
     }, t, locale);
-  }, [data, rareGallery, soundEnabled, selected, toggleSound, openAccountLogin, t, locale]);
+  }, [data, rareGallery, soundEnabled, selected, toggleSound, openAccountLogin, openAccountGame, t, locale]);
 
   useEffect(() => {
     if (!data || !settingsDrawerAccountId) return;
     const exists = data.accounts.some((a) => a.account.id === settingsDrawerAccountId);
-    if (!exists || (selected && selected.account.mode !== 'silent')) {
+    if (!exists || surface === 'game' || (surface === null && selected && selected.account.mode !== 'silent')) {
       setSettingsDrawerAccountId(null);
     }
-  }, [data, selected, settingsDrawerAccountId]);
+  }, [data, selected, settingsDrawerAccountId, surface]);
 
   if (!data) {
     return <div className="desktop-shell" style={{ padding: 24 }}>{t('app.loading')}</div>;
@@ -322,8 +329,13 @@ export const App: React.FC = () => {
     }
   };
 
-  const showSilentTabs =
-    !isFirstTimeOnboarding && !(selected && selected.account.mode !== 'silent');
+  const showLive = surface === 'game' || (surface === null && selected && selected.account.mode !== 'silent');
+  const showSilentTabs = !isFirstTimeOnboarding && surface !== 'cockpit' && !showLive;
+  const openCockpit = () => {
+    setSettingsDrawerAccountId(null);
+    setAccountScope('single');
+    setSurface('cockpit');
+  };
 
   return (
     <div className="desktop-shell">
@@ -338,12 +350,7 @@ export const App: React.FC = () => {
         discordEnabled={Boolean(data.config.discord?.enabled)}
         soundEnabled={soundEnabled}
         updater={updater}
-        onTabChange={(tab) => {
-          if (selected && selected.account.mode !== 'silent') {
-            void window.kyaraDesktop.updateAccount(selected.account.id, { mode: 'silent' });
-          }
-          setActiveTab(tab);
-        }}
+        onTabChange={setActiveTab}
         onToggleTheme={toggleTheme}
         onAddAccount={() => setShowAddModal(true)}
         onResumeAll={() => void window.kyaraDesktop.resumeAllAccounts()}
@@ -365,11 +372,15 @@ export const App: React.FC = () => {
             accountScope={accountScope}
             activeCount={activeCount}
             onAddAccount={() => setShowAddModal(true)}
-            onSelectAllAccounts={() => setAccountScope('all')}
+            onSelectAllAccounts={() => {
+              setAccountScope('all');
+              if (surface === 'cockpit') setSurface('dashboard');
+            }}
             onSelectAccount={(id) => {
               setAccountScope('single');
               void window.kyaraDesktop.selectAccount(id);
             }}
+            selectDisconnected={surface === 'cockpit'}
             onConnectAccount={openAccountLogin}
             onRenameAccount={setRenamingAcc}
             onRequestDeleteAccount={setDeletingAcc}
@@ -378,11 +389,26 @@ export const App: React.FC = () => {
         )}
 
         <main className="main-area">
-          {selected && selected.account.mode !== 'silent' ? (
+          {surface === 'cockpit' && selected ? (
+            <CockpitWorkspace
+              snapshot={selected}
+              modalOpen={anyModalOpen}
+              onBounds={setBounds}
+              onBack={() => setSurface('dashboard')}
+              onShowGame={() => openAccountGame(selected.account.id)}
+              onSignIn={() => openAccountLogin(selected.account.id)}
+            />
+          ) : showLive && selected ? (
             <HybridViewport
               snapshot={selected}
               modalOpen={anyModalOpen}
-              onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
+              onBack={() => setSurface('dashboard')}
+              onOpenCockpit={openCockpit}
+              explicitGame={surface === 'game'}
+              onChangeMode={(id, mode) => {
+                if (mode === 'silent') setSurface('dashboard');
+                void window.kyaraDesktop.updateAccount(id, { mode });
+              }}
               onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
               onReload={(id) => void window.kyaraDesktop.reloadAccount(id)}
               onRefresh={(id) => void window.kyaraDesktop.sendAccountCommand(id, { type: 'km:cmd:refresh' })}
@@ -391,39 +417,52 @@ export const App: React.FC = () => {
           ) : isFirstTimeOnboarding ? (
             <OnboardingHero onConnectFirstAccount={() => void handleConnectFirstAccount()} />
           ) : (
-            <SilentDashboard
-              accounts={data.accounts}
-              activeTab={activeTab}
-              selectedAccountId={selected?.account.id || null}
-              accountScope={accountScope}
-              settingsDrawerAccountId={settingsDrawerAccountId}
-              modalOpen={anyModalOpen}
-              sharedHub={data.sharedHub}
-              autoTradeConfig={data.config.autoTrade}
-              autoTradeStatus={data.autoTradeStatus}
-              onTabChange={setActiveTab}
-              onInspectCard={setInspectedCard}
-              onSelectAccount={(id) => {
-                setAccountScope('single');
-                void window.kyaraDesktop.selectAccount(id);
-              }}
-              onChangeMode={(id, mode) => void window.kyaraDesktop.updateAccount(id, { mode })}
-              onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
-              onSendCommand={(id, cmd) => void window.kyaraDesktop.sendAccountCommand(id, cmd)}
-              onOpenSettings={(id) => setSettingsDrawerAccountId((cur) => (cur === id ? null : id))}
-              onCloseSettings={() => setSettingsDrawerAccountId(null)}
-              onConnectAccount={openAccountLogin}
-              onDrawerBounds={setDrawerBounds}
-              onLoadCatalog={() => window.kyaraDesktop.getCatalog()}
-              onUpdateAutoTrade={(patch) =>
-                void window.kyaraDesktop.updateConfig({
-                  autoTrade: { ...(data.config.autoTrade || {}), ...patch }
-                })
-              }
-              onRunAutoTrades={() => void window.kyaraDesktop.runAutoTrades()}
-              onOpenReadyBoosters={handleHeroOpenBoosters}
-              onSyncScope={handleHeroSync}
-            />
+            <>
+              {selected && (
+                <div className="hybrid-bar">
+                  <button type="button" className="btn btn--primary" onClick={openCockpit}>
+                    {t('cockpit.open')} · {selected.account.name}
+                  </button>
+                </div>
+              )}
+              <SilentDashboard
+                accounts={data.accounts}
+                activeTab={activeTab}
+                selectedAccountId={selected?.account.id || null}
+                accountScope={accountScope}
+                settingsDrawerAccountId={settingsDrawerAccountId}
+                modalOpen={anyModalOpen}
+                sharedHub={data.sharedHub}
+                autoTradeConfig={data.config.autoTrade}
+                autoTradeStatus={data.autoTradeStatus}
+                onTabChange={setActiveTab}
+                onInspectCard={setInspectedCard}
+                onSelectAccount={(id) => {
+                  setAccountScope('single');
+                  void window.kyaraDesktop.selectAccount(id);
+                }}
+                onChangeMode={(id, mode) => {
+                  setSurface(null);
+                  void window.kyaraDesktop.updateAccount(id, { mode });
+                }}
+                onPatchSettings={(id, patch) => void window.kyaraDesktop.patchAccountSettings(id, patch)}
+                onSendCommand={(id, cmd) => void window.kyaraDesktop.sendAccountCommand(id, cmd)}
+                onOpenSettings={(id) => setSettingsDrawerAccountId((cur) => (cur === id ? null : id))}
+                onCloseSettings={() => setSettingsDrawerAccountId(null)}
+                onConnectAccount={openAccountLogin}
+                onOpenAccountGame={openAccountGame}
+                onDrawerBounds={setDrawerBounds}
+                onLoadCatalog={() => window.kyaraDesktop.getCatalog()}
+                onUpdateAutoTrade={(patch) =>
+                  void window.kyaraDesktop.updateConfig({
+                    autoTrade: { ...(data.config.autoTrade || {}), ...patch }
+                  })
+                }
+                onRunAutoTrades={() => void window.kyaraDesktop.runAutoTrades()}
+                onOpenReadyBoosters={handleHeroOpenBoosters}
+                onSyncScope={handleHeroSync}
+              />
+            </>
           )}
         </main>
       </div>

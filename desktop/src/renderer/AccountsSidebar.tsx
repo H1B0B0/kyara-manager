@@ -12,6 +12,7 @@ interface AccountsSidebarProps {
   onAddAccount: () => void;
   onSelectAllAccounts: () => void;
   onSelectAccount: (id: string) => void;
+  selectDisconnected?: boolean;
   onConnectAccount: (id: string) => void;
   onRenameAccount: (acc: { id: string; name: string }) => void;
   onRequestDeleteAccount: (acc: { id: string; name: string }) => void;
@@ -40,6 +41,7 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
   onAddAccount,
   onSelectAllAccounts,
   onSelectAccount,
+  selectDisconnected = false,
   onConnectAccount,
   onRenameAccount,
   onRequestDeleteAccount,
@@ -111,9 +113,9 @@ export const AccountsSidebar: React.FC<AccountsSidebarProps> = ({
                 type="button"
                 className="acc-item__select"
                 aria-current={isSel ? 'true' : undefined}
-                title={snap.needsLogin ? t('sidebar.openLogin') : undefined}
+                title={snap.needsLogin && !selectDisconnected ? t('sidebar.openLogin') : undefined}
                 onClick={() => {
-                  if (snap.needsLogin) onConnectAccount(account.id);
+                  if (snap.needsLogin && !selectDisconnected) onConnectAccount(account.id);
                   else onSelectAccount(account.id);
                 }}
               >

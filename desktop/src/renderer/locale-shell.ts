@@ -42,6 +42,8 @@ export const shellTranslations: Record<string, readonly [string, string, string]
   "sidebar.list": ["Liste des comptes", "Account list", "Lista de cuentas"],
   "sidebar.connected": ["Comptes connectés", "Connected accounts", "Cuentas conectadas"],
   "sidebar.all": ["Tous les comptes", "All accounts", "Todas las cuentas"],
+  "cockpit.open": ["Ouvrir le cockpit", "Open cockpit", "Abrir el panel"],
+  "cockpit.heading": ["Cockpit de {name}", "{name} cockpit", "Panel de {name}"],
   "sidebar.login": ["Connexion requise", "Sign-in required", "Inicio de sesión pendiente"],
   "sidebar.sync": ["Synchro…", "Syncing…", "Sincronizando…"],
   "sidebar.openLogin": ["Cliquer pour ouvrir la connexion Kyara", "Open the Kyara sign-in page", "Abrir el inicio de sesión de Kyara"],
