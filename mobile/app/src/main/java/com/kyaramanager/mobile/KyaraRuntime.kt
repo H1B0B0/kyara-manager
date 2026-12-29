@@ -20,6 +20,7 @@ import com.kyaramanager.mobile.core.MobileTransferCodec
 import com.kyaramanager.mobile.core.MobileTransferImportResult
 import com.kyaramanager.mobile.core.MobileUpdateCoordinator
 import com.kyaramanager.mobile.service.AutoTraderStrings
+import com.kyaramanager.mobile.service.ForegroundServiceAdmission
 import com.kyaramanager.mobile.service.KyaraForegroundService
 import com.kyaramanager.mobile.service.KyaraKeepAliveScheduler
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
@@ -50,6 +51,13 @@ class KyaraRuntime(private val appContext: Context) {
     private val pilotExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "kyara-pilot-settings").apply { isDaemon = true }
     }
+    private val serviceAdmissionPrefs = appContext.getSharedPreferences("kyara_fgs_admission", Context.MODE_PRIVATE)
+    internal val foregroundServiceAdmission = ForegroundServiceAdmission(
+        initiallyBlocked = serviceAdmissionPrefs.getBoolean("blocked_until_foreground", false),
+        persistBlocked = { blocked ->
+            serviceAdmissionPrefs.edit().putBoolean("blocked_until_foreground", blocked).apply()
+        }
+    )
     private val serviceSyncQueued = AtomicBoolean(false)
     private var requestedServiceState: Boolean? = null
     private val refreshQueued = AtomicBoolean(false)
@@ -235,6 +243,7 @@ class KyaraRuntime(private val appContext: Context) {
     }
 
     fun onAppForegroundChanged(inForeground: Boolean) {
+        if (inForeground) foregroundServiceAdmission.onUserForeground()
         webViewPool.setAppForeground(inForeground)
         requestBackgroundServiceSync()
         scope.launch {
@@ -483,7 +492,8 @@ class KyaraRuntime(private val appContext: Context) {
     fun onServiceRunningChanged(running: Boolean) {
         _uiState.update { it.copy(serviceRunning = running) }
         pilotExecutor.execute {
-            if (requestedServiceState == running) requestedServiceState = null
+            // A rejected promotion can destroy a service before it ever reports true.
+            if (!running || requestedServiceState == running) requestedServiceState = null
         }
     }
 
