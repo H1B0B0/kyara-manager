@@ -20,7 +20,7 @@ async function setup(
   flags: Partial<typeof DEFAULT_SETTINGS> = {}, qty = 1, freshListing: any = null
 ) {
   mockChrome();
-  m.api.mockImplementation(async (path: string, opts: any = {}) => {
+  m.api.mockImplementation(async (path: string) => {
     if (path.startsWith('/market/listings?')) return { items: listings };
     if (path.startsWith('/me/collection/prices?')) return { '42': raw };
     if (path === '/me/collection?lean=1') return qty ? [{ characterId: 42, qty }] : [];
