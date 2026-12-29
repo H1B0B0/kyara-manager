@@ -1,5 +1,6 @@
 package com.kyaramanager.mobile.service
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -42,19 +43,31 @@ class KyaraForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         explicitStop = false
-        KyaraNotificationHelper.ensureChannels(this)
-        startInForeground()
+        if (!runtime.foregroundServiceAdmission.promoteOrStop(
+                promote = { startInForeground() },
+                isPlatformDenial = { isStartDenied(it) },
+                stopForLimit = { stopForPlatformLimit() }
+            )
+        ) return
         startSchedulerLoop()
         serviceScope.launch(Dispatchers.IO) {
             KyaraKeepAliveScheduler.ensureWatchdog(applicationContext)
-            if (!isBatterySaverActive()) {
+            if (isActive && !explicitStop && !isBatterySaverActive()) {
                 runtime.webViewPool.warmupActiveAuthenticatedAccounts()
             }
-            KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, alarmCadenceMs())
+            if (isActive && !explicitStop) {
+                KyaraKeepAliveScheduler.scheduleNextTick(applicationContext, alarmCadenceMs())
+            }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // A start request queued before the timeout must not revive this instance.
+        if (!runtime.foregroundServiceAdmission.acceptCommandOrStop(explicitStop) {
+                explicitStop = true
+                stopSelf()
+            }
+        ) return START_NOT_STICKY
         when (intent?.action) {
             KyaraNotificationHelper.ACTION_STOP_SERVICE -> {
                 explicitStop = true
@@ -116,16 +129,23 @@ class KyaraForegroundService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        if (!explicitStop && runtime.shouldRunBackgroundService()) {
+        stopForPlatformLimit()
+    }
+
+    private fun stopForPlatformLimit() {
+        explicitStop = true
+        // Android 15+ requires unconditional, prompt termination. A newer
+        // alarm startId must not veto stopSelf(), and onDestroy must not restart.
+        runtime.foregroundServiceAdmission.blockAndStop { stopSelf() }
+        schedulerJob?.cancel()
+        serviceScope.cancel()
+        releaseWakeLock()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        runCatching { KyaraKeepAliveScheduler.cancelForegroundAlarms(applicationContext) }
+        // Keep the existing periodic fallback; settings and saved accounts stay intact.
+        if (runtime.shouldRunBackgroundService()) {
             KyaraKeepAliveScheduler.ensureWatchdog(applicationContext)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
-        stopSelf(startId)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -169,7 +189,7 @@ class KyaraForegroundService : Service() {
     }
 
     private fun runTickWithShortWakeBurst() {
-        if (!isTicking.compareAndSet(false, true)) return
+        if (explicitStop || !serviceScope.isActive || !isTicking.compareAndSet(false, true)) return
         try {
             if (!KyaraKeepAliveScheduler.isNetworkAvailable(applicationContext)) {
                 refreshNotificationIfNeeded()
@@ -185,8 +205,10 @@ class KyaraForegroundService : Service() {
             if (cycleFuture != null) {
                 runCatching { cycleFuture.get(timeoutSec, TimeUnit.SECONDS) }
             }
-            runtime.maybeRunBackgroundMaintenance()
-            refreshNotificationIfNeeded()
+            if (!explicitStop && serviceScope.isActive) {
+                runtime.maybeRunBackgroundMaintenance()
+                refreshNotificationIfNeeded()
+            }
         } finally {
             releaseWakeLock()
             isTicking.set(false)
@@ -194,6 +216,7 @@ class KyaraForegroundService : Service() {
     }
 
     private fun refreshNotificationIfNeeded() {
+        if (explicitStop || !serviceScope.isActive) return
         val st = runtime.uiState.value
         val activePilots = st.snapshots.count { it.stats.masterEnabled && !it.needsLogin }
         val totalChakra = st.snapshots.sumOf { it.stats.chakra }
@@ -239,13 +262,28 @@ class KyaraForegroundService : Service() {
     }
 
     companion object {
-        fun start(context: Context): Boolean {
-            val intent = Intent(context, KyaraForegroundService::class.java)
+        internal fun isStartDenied(failure: Throwable): Boolean =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                failure is ForegroundServiceStartNotAllowedException
+
+        fun start(context: Context, action: String? = null): Boolean {
+            val app = context.applicationContext as? KyaraApp ?: return false
+            val admission = app.runtime.foregroundServiceAdmission
+            if (!admission.canStart()) return false
+            val intent = Intent(context, KyaraForegroundService::class.java).setAction(action)
             return runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent) != null
                 } else {
                     context.startService(intent) != null
+                }
+            }.onFailure { failure ->
+                if (isStartDenied(failure)) {
+                    // Starting from background can be rejected without reaching onCreate.
+                    // Retry only after Android sees the user's activity in the foreground.
+                    admission.blockUntilForeground()
+                    runCatching { KyaraKeepAliveScheduler.cancelForegroundAlarms(context) }
+                    KyaraKeepAliveScheduler.ensureWatchdog(context)
                 }
             }.getOrDefault(false)
         }

@@ -24,7 +24,11 @@ object KyaraKeepAliveScheduler {
     private const val REQ_ALARM_TICK = 4101
     private const val REQ_RESTART = 4102
 
+    private fun canScheduleForegroundAlarm(context: Context): Boolean =
+        (context.applicationContext as? KyaraApp)?.runtime?.foregroundServiceAdmission?.canStart() == true
+
     fun scheduleNextTick(context: Context, delayMs: Long) {
+        if (!canScheduleForegroundAlarm(context)) return
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = alarmPendingIntent(context, ACTION_ALARM_TICK, REQ_ALARM_TICK)
         val triggerAt = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(15_000L)
@@ -32,6 +36,7 @@ object KyaraKeepAliveScheduler {
     }
 
     fun scheduleServiceRestart(context: Context, delayMs: Long = 2_500L) {
+        if (!canScheduleForegroundAlarm(context)) return
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = alarmPendingIntent(context, ACTION_RESTART_SERVICE, REQ_RESTART)
         val triggerAt = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(500L)
@@ -50,10 +55,14 @@ object KyaraKeepAliveScheduler {
         }
     }
 
-    fun cancelAll(context: Context) {
+    fun cancelForegroundAlarms(context: Context) {
         val am = context.getSystemService(AlarmManager::class.java)
         am?.cancel(alarmPendingIntent(context, ACTION_ALARM_TICK, REQ_ALARM_TICK))
         am?.cancel(alarmPendingIntent(context, ACTION_RESTART_SERVICE, REQ_RESTART))
+    }
+
+    fun cancelAll(context: Context) {
+        cancelForegroundAlarms(context)
         runCatching {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WATCHDOG_WORK_NAME)
         }
@@ -98,14 +107,7 @@ class KyaraWakeReceiver : BroadcastReceiver() {
         }
         val forwardAction = intent?.action ?: KyaraKeepAliveScheduler.ACTION_ALARM_TICK
         val started = runCatching {
-            val svcIntent = Intent(context.applicationContext, KyaraForegroundService::class.java)
-                .setAction(forwardAction)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.applicationContext.startForegroundService(svcIntent)
-            } else {
-                context.applicationContext.startService(svcIntent)
-            }
-            true
+            KyaraForegroundService.start(context.applicationContext, forwardAction)
         }.getOrDefault(false)
         if (!started) {
             KyaraKeepAliveScheduler.ensureWatchdog(context.applicationContext)
@@ -137,7 +139,12 @@ class KyaraWatchdogWorker(
             KyaraKeepAliveScheduler.cancelAll(applicationContext)
             return Result.success()
         }
-        val startedOrRunning = if (!runtime.uiState.value.serviceRunning) {
+        val startedOrRunning = if (!runtime.foregroundServiceAdmission.canStart()) {
+            // If termination is still in flight, leave the current cycle alone.
+            if (runtime.uiState.value.serviceRunning) return Result.success()
+            // The six-hour FGS quota cannot be reset by a periodic worker.
+            false
+        } else if (!runtime.uiState.value.serviceRunning) {
             runCatching { KyaraForegroundService.start(applicationContext) }.getOrDefault(false)
         } else {
             true
