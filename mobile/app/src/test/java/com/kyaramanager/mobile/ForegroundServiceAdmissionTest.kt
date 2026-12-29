@@ -25,17 +25,19 @@ class ForegroundServiceAdmissionTest {
     }
 
     @Test
-    fun `blocked process cannot promote or accept queued commands after reboot`() {
+    fun `persisted block denies new starts and settles an already delivered create without work`() {
         var promotionAttempts = 0
         var stopCount = 0
         val gate = ForegroundServiceAdmission(true) {}
+        assertFalse(gate.canStart()) // start(context) must not issue a new framework request
+        // A framework-delivered create racing the block has to settle its outstanding promotion.
         assertFalse(gate.promoteOrStop(
             promote = { promotionAttempts++ },
             isPlatformDenial = { false },
             stopForLimit = { stopCount++ }
         ))
         assertFalse(gate.acceptCommandOrStop(stopping = false) { stopCount++ })
-        assertEquals(0, promotionAttempts)
+        assertEquals(1, promotionAttempts)
         assertEquals(2, stopCount)
         gate.onUserForeground()
         assertTrue(gate.promoteOrStop(
@@ -43,8 +45,22 @@ class ForegroundServiceAdmissionTest {
             isPlatformDenial = { false },
             stopForLimit = { stopCount++ }
         ))
-        assertEquals(1, promotionAttempts)
+        assertEquals(2, promotionAttempts)
         assertTrue(gate.acceptCommandOrStop(stopping = false) { stopCount++ })
+    }
+
+    @Test
+    fun `suspension arising during accepted promotion prevents scheduler work`() {
+        var stopCount = 0
+        val gate = ForegroundServiceAdmission(false) {}
+        val canRunWork = gate.promoteOrStop(
+            promote = { gate.blockUntilForeground() },
+            isPlatformDenial = { false },
+            stopForLimit = { stopCount++ }
+        )
+        assertFalse(canRunWork)
+        assertEquals(1, stopCount)
+        assertFalse(gate.canStart())
     }
 
     @Test

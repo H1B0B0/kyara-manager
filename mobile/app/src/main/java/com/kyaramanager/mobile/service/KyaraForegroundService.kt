@@ -49,6 +49,7 @@ class KyaraForegroundService : Service() {
                 stopForLimit = { stopForPlatformLimit() }
             )
         ) return
+        runtime.onServiceRunningChanged(true)
         startSchedulerLoop()
         serviceScope.launch(Dispatchers.IO) {
             KyaraKeepAliveScheduler.ensureWatchdog(applicationContext)
@@ -62,6 +63,22 @@ class KyaraForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always honor a user's explicit stop, including a notification tap
+        // delivered just as the platform suspends the service.
+        if (intent?.action == KyaraNotificationHelper.ACTION_STOP_SERVICE) {
+            explicitStop = true
+            schedulerJob?.cancel()
+            runtime.stopAllPilotsFromNotification()
+            KyaraKeepAliveScheduler.cancelAll(applicationContext)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // A start request queued before the timeout must not revive this instance.
         if (!runtime.foregroundServiceAdmission.acceptCommandOrStop(explicitStop) {
                 explicitStop = true
@@ -69,20 +86,6 @@ class KyaraForegroundService : Service() {
             }
         ) return START_NOT_STICKY
         when (intent?.action) {
-            KyaraNotificationHelper.ACTION_STOP_SERVICE -> {
-                explicitStop = true
-                schedulerJob?.cancel()
-                runtime.stopAllPilotsFromNotification()
-                KyaraKeepAliveScheduler.cancelAll(applicationContext)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    stopForeground(true)
-                }
-                stopSelf()
-                return START_NOT_STICKY
-            }
             KyaraNotificationHelper.ACTION_SYNC_ALL -> {
                 runtime.syncAllAccounts()
             }
@@ -166,7 +169,6 @@ class KyaraForegroundService : Service() {
         } else {
             startForeground(KyaraNotificationHelper.FG_NOTIFICATION_ID, notif)
         }
-        runtime.onServiceRunningChanged(true)
     }
 
     private fun startSchedulerLoop() {

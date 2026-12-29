@@ -19,18 +19,22 @@ internal class ForegroundServiceAdmission(
         isPlatformDenial: (Throwable) -> Boolean,
         stopForLimit: () -> Unit
     ): Boolean {
-        if (!canStart()) {
-            stopForLimit()
-            return false
-        }
+        // The framework has already delivered onCreate for an accepted start.
+        // Settle its promotion obligation even if the gate closed meanwhile;
+        // skipping startForeground() can itself trigger DidNotStartInTimeException.
+        val allowedAtEntry = canStart()
         try {
             promote()
-            return true
         } catch (failure: IllegalStateException) {
             if (!isPlatformDenial(failure)) throw failure
             stopForLimit()
             return false
         }
+        if (!allowedAtEntry || !canStart()) {
+            stopForLimit()
+            return false
+        }
+        return true
     }
 
     fun acceptCommandOrStop(stopping: Boolean, stopService: () -> Unit): Boolean {
