@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     if: github.ref == 'refs/heads/dot/play-api36-candidate'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,8 +30,11 @@ jobs:
           cache-dependency-path: |
             mobile/**/*.gradle*
             mobile/**/gradle-wrapper.properties
-      - name: Install Android SDK 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify provisioned Android SDK 36
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
       - name: Sync extension assets
         run: |
           npm ci
