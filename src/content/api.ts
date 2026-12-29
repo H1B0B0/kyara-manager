@@ -144,14 +144,14 @@ function getDesktopHub(): DesktopHubBridge | null {
 
 export async function kyaraApi<T = any>(
   path: string,
-  { method = 'GET', body, withPass = false, extraHeaders = {}, auth = true, priority = 'normal' }: KyaraApiOptions = {}
+  { method = 'GET', body, withPass = false, extraHeaders = {}, auth = true, priority = 'normal', bypassSharedMarketCache = false }: KyaraApiOptions = {}
 ): Promise<T> {
   const isWrite = method !== 'GET';
   if (state.disposed || !chrome.runtime?.id) throw new Error('Extension rechargée. Actualise cet onglet Kyara.');
   if (isWrite && state.currentSettings.dryRun) {
     throw new Error('Mode simulation actif : aucune modification envoyée à Kyara.');
   }
-  const desktopHub = !isWrite && SHARED_CACHE_GET_RE.test(path) ? getDesktopHub() : null;
+  const desktopHub = !isWrite && !bypassSharedMarketCache && SHARED_CACHE_GET_RE.test(path) ? getDesktopHub() : null;
   if (desktopHub?.getSharedCache) {
     try {
       const cached = await desktopHub.getSharedCache(path);

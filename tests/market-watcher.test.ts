@@ -362,7 +362,7 @@ describe('v2.3.1 Renaissance Rebirth 1 targets & active market watcher', () => {
     expect(bought).toEqual(['/market/listings/l-deep-epic/buy']);
   });
 
-  it('Test 10: ensureFairPlayPrices sets sales7d >= 1 when /me/collection/prices returned sales7d: 0 for an unowned Mythic flip', async () => {
+  it('Test 10: a fair-play price without volume never fabricates a sale for an unowned Mythic flip', async () => {
     mocks.api.mockImplementation(async (path: string) => {
       if (path.startsWith('/market/listings?')) {
         return {
@@ -386,7 +386,8 @@ describe('v2.3.1 Renaissance Rebirth 1 targets & active market watcher', () => {
       listingId: 'l-mythic-flip',
       rarity: 'M',
       refMedian: 900,
-      isGoodFlip: true
+      sales7d: 0,
+      isGoodFlip: false
     });
   });
 

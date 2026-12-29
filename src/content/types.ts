@@ -14,6 +14,8 @@ export interface KyaraApiOptions {
   auth?: boolean;
   /** High-priority writes (listings, boosters) jump ahead of bulk writes such as mass recycling. */
   priority?: 'high' | 'normal';
+  /** Require a direct read for the final safety check before a speculative purchase. */
+  bypassSharedMarketCache?: boolean;
 }
 
 export interface CatalogItem {

@@ -132,6 +132,13 @@ function numVal(v: unknown, allowZero = false): number | null {
   return Number.isFinite(n) && (allowZero ? n >= 0 : n > 0) ? n : null;
 }
 
+/** A missing, malformed or fractional count is not evidence of a sale. */
+export function readSalesCount(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+  const count = numVal(value, true);
+  return count !== null && Number.isSafeInteger(count) ? count : null;
+}
+
 function uniquePositiveIds(ids: number[]): number[] {
   return Array.from(new Set((Array.isArray(ids) ? ids : []).map(Number).filter((id) => Number.isFinite(id) && id > 0)));
 }
@@ -145,7 +152,7 @@ function chunkIds(ids: number[], size = 200): number[][] {
 export function extractPriceEntry(raw: unknown, now = Date.now()): any | null {
   if (typeof raw === 'number') {
     const val = numVal(raw);
-    return val === null ? null : { median7d: val, median30d: null, sales7d: 1, sales30d: null, lowestFixed: null, lastPrice: null, at: now };
+    return val === null ? null : { median7d: val, median30d: null, sales7d: null, sales30d: null, lowestFixed: null, lastPrice: null, at: now };
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const src = raw as Record<string, any>;
@@ -158,12 +165,12 @@ export function extractPriceEntry(raw: unknown, now = Date.now()): any | null {
     numVal(item.median7d) ?? numVal(item.median) ?? numVal(item.fairPrice) ?? numVal(item.refPrice) ?? numVal(item.price) ?? rawMedian30d ?? rawLastPrice;
   const median30d = rawMedian30d ?? numVal(item.median) ?? null;
   const lowestFixed = numVal(item.lowestFixed) ?? numVal(item.lowestPrice) ?? null;
-  const sales7d = numVal(item.sales7d, true);
-  const sales30d = numVal(item.sales30d, true);
+  const sales7d = readSalesCount(item.sales7d);
+  const sales30d = readSalesCount(item.sales30d);
   if (median7d === null && median30d === null && rawLastPrice === null && lowestFixed === null && sales7d === null && sales30d === null) {
     return null;
   }
-  return { median7d, median30d, sales7d: sales7d ?? (median7d !== null ? 1 : 0), sales30d, lowestFixed, lastPrice: rawLastPrice, at: now };
+  return { median7d, median30d, sales7d, sales30d, lowestFixed, lastPrice: rawLastPrice, at: now };
 }
 
 function mergeCachedPrice(cid: number, parsed: any, source: 'collection' | 'fair-play' | 'detail', force: boolean): void {
@@ -174,7 +181,7 @@ function mergeCachedPrice(cid: number, parsed: any, source: 'collection' | 'fair
       ...existing,
       median7d: !force && Number(existing?.median7d) > 0 ? existing.median7d : (parsed.median7d ?? existing?.median7d ?? null),
       median30d: existing?.median30d ?? parsed.median30d ?? parsed.median7d ?? null,
-      sales7d: Number(existing?.sales7d) > 0 ? existing.sales7d : (parsed.sales7d ?? 1),
+      sales7d: parsed.sales7d ?? null,
       sales30d: existing?.sales30d ?? parsed.sales30d ?? null,
       lowestFixed: existing?.lowestFixed ?? parsed.lowestFixed ?? null,
       lastPrice: existing?.lastPrice ?? parsed.lastPrice ?? null,
@@ -188,7 +195,7 @@ function mergeCachedPrice(cid: number, parsed: any, source: 'collection' | 'fair
     ...existing,
     median7d: keep ? existing.median7d : parsed.median7d,
     median30d: parsed.median30d ?? (keep ? existing?.median30d : null) ?? null,
-    sales7d: parsed.sales7d ?? existing?.sales7d ?? 0,
+    sales7d: parsed.sales7d ?? null,
     sales30d: parsed.sales30d ?? existing?.sales30d ?? null,
     lowestFixed: parsed.lowestFixed ?? existing?.lowestFixed ?? null,
     lastPrice: parsed.lastPrice ?? existing?.lastPrice ?? null,
@@ -245,7 +252,7 @@ export async function ensureCollectionPrices(characterIds: number[], force = fal
           (!(Number(existing.median7d) > 0) && now - existing.at > NEGATIVE_PRICE_TTL_MS);
         if (stale) {
           runtimeCache.collectionPrices.set(cid, {
-            ...existing, median7d: null, median30d: null, sales7d: 0, sales30d: 0,
+            ...existing, median7d: null, median30d: null, sales7d: null, sales30d: null,
             lowestFixed: existing?.lowestFixed ?? null, lastPrice: existing?.lastPrice ?? null, source: 'collection', at: now
           } as any);
         }
@@ -280,7 +287,7 @@ export async function ensureFairPlayPrices(characterIds: number[], force = false
       for (const cid of chunk) {
         const existing = runtimeCache.collectionPrices.get(cid) as any;
         if (existing) existing._fpAt = now;
-        else runtimeCache.collectionPrices.set(cid, { median7d: null, median30d: null, sales7d: 0, sales30d: null, _fpAt: now, at: now } as any);
+        else runtimeCache.collectionPrices.set(cid, { median7d: null, median30d: null, sales7d: null, sales30d: null, _fpAt: now, at: now } as any);
       }
       applyPricePayload(res, now, 'fair-play', force);
     } catch {}
@@ -294,7 +301,7 @@ function combineParsed(base: any, next: any, now: number): any {
   return {
     median7d: next.median7d ?? base.median7d ?? null,
     median30d: next.median30d ?? base.median30d ?? null,
-    sales7d: next.sales7d > 0 ? next.sales7d : base.sales7d,
+    sales7d: next.sales7d ?? null,
     sales30d: next.sales30d ?? base.sales30d ?? null,
     lowestFixed: next.lowestFixed ?? base.lowestFixed ?? null,
     lastPrice: next.lastPrice ?? base.lastPrice ?? null,
@@ -326,7 +333,7 @@ async function fetchDetailPrice(cid: number): Promise<void> {
     ...existing,
     median7d: parsed?.median7d ?? existing?.median7d ?? null,
     median30d: parsed?.median30d ?? existing?.median30d ?? null,
-    sales7d: parsed?.sales7d ?? existing?.sales7d ?? 0,
+    sales7d: parsed?.sales7d ?? null,
     sales30d: parsed?.sales30d ?? existing?.sales30d ?? null,
     lowestFixed: lowestFixed ?? parsed?.lowestFixed ?? existing?.lowestFixed ?? null,
     lastPrice: parsed?.lastPrice ?? existing?.lastPrice ?? null,
@@ -350,7 +357,8 @@ async function restorePriceCache(now: number): Promise<void> {
       if (!m7) continue;
       runtimeCache.collectionPrices.set(cid, {
         median7d: m7, median30d: numVal(item.m30 ?? item.median30d),
-        sales7d: numVal(item.s7 ?? item.sales7d, true) ?? 0, sales30d: numVal(item.s30 ?? item.sales30d, true),
+        sales7d: item.salesEvidenceVersion === 1 ? readSalesCount(item.s7) : null,
+        sales30d: readSalesCount(item.s30 ?? item.sales30d),
         lowestFixed: numVal(item.lf ?? item.lowestFixed), lastPrice: numVal(item.lp ?? item.lastPrice),
         source: item.src, at: Number(item.at)
       } as any);
@@ -369,7 +377,7 @@ async function persistPriceCache(now: number): Promise<void> {
       const m7 = numVal(p?.median7d);
       if (!m7 || now - Number(p?.at || 0) > PRICES_TTL_MS) continue;
       entries[String(cid)] = {
-        m7, m30: p.median30d ?? null, s7: p.sales7d ?? 0, s30: p.sales30d ?? null,
+        m7, m30: p.median30d ?? null, s7: p.sales7d ?? null, s30: p.sales30d ?? null, salesEvidenceVersion: 1,
         lf: (p as any).lowestFixed ?? null, lp: (p as any).lastPrice ?? null, src: (p as any).source, at: p.at
       };
       count += 1;

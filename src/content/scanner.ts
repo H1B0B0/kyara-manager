@@ -1,5 +1,5 @@
 import { kyaraApi } from './api';
-import { ensureCatalog, ensureCollectionPrices, ensureFairPlayPrices, PRICES_TTL_MS, runtimeCache } from './cache';
+import { ensureCatalog, ensureCollectionPrices, ensureFairPlayPrices, PRICES_TTL_MS, readSalesCount, runtimeCache } from './cache';
 import { state } from './state';
 import { notifyDesktop } from './utils';
 import { evaluateDeal } from '../lib/analytics/deals';
@@ -40,8 +40,8 @@ export function hydrateInlineListingPrices(combined: any[], now = Date.now()): S
     const inlineM7 = pickNum(false, pricesObj?.median7d, item?.median7d, item?.character?.median7d);
     const inlineM30 = pickNum(false, pricesObj?.median30d, item?.median30d, item?.character?.median30d);
     const inlineLast = pickNum(false, pricesObj?.lastPrice, item?.lastPrice, item?.character?.lastPrice);
-    const inlineS7 = pickNum(true, pricesObj?.sales7d, item?.sales7d, item?.character?.sales7d);
-    const inlineS30 = pickNum(true, pricesObj?.sales30d, item?.sales30d, item?.character?.sales30d);
+    const inlineS7 = readSalesCount(pricesObj?.sales7d ?? item?.sales7d ?? item?.character?.sales7d);
+    const inlineS30 = readSalesCount(pricesObj?.sales30d ?? item?.sales30d ?? item?.character?.sales30d);
     const inlineLowest = pickNum(false, pricesObj?.lowestFixed, pricesObj?.lowestPrice, item?.lowestFixed, item?.character?.lowestFixed);
 
     const isPositiveCached = Boolean(cached && Number(cached.median7d) > 0);
@@ -58,7 +58,7 @@ export function hydrateInlineListingPrices(combined: any[], now = Date.now()): S
         median7d: inlineM7 ?? (cachedFresh && isPositiveCached ? cached!.median7d : null),
         median30d: inlineM30 ?? (cachedFresh ? (cached?.median30d ?? null) : null),
         lastPrice: inlineLast ?? (cachedFresh ? (cached?.lastPrice ?? null) : null),
-        sales7d: inlineS7 ?? (cachedFresh ? (cached?.sales7d ?? 0) : 0),
+        sales7d: inlineS7,
         sales30d: inlineS30 ?? (cachedFresh ? (cached?.sales30d ?? null) : null),
         lowestFixed: inlineLowest ?? cached?.lowestFixed ?? null,
         at: hasFreshInlineTs ? now : (cached?.at ?? 0),
@@ -250,8 +250,8 @@ export async function scanMarketDealsInternal(
           median7d: validM7,
           median30d: validM30,
           lastPrice: validLast ?? existing?.lastPrice ?? null,
-          sales7d: res.sales7d != null && Number.isFinite(Number(res.sales7d)) ? Number(res.sales7d) : 0,
-          sales30d: res.sales30d != null && Number.isFinite(Number(res.sales30d)) ? Number(res.sales30d) : null,
+          sales7d: readSalesCount(res.sales7d),
+          sales30d: readSalesCount(res.sales30d),
           at: fetchedAt,
           _marketPriceAt: fetchedAt
         });
@@ -260,7 +260,7 @@ export async function scanMarketDealsInternal(
           ...existing,
           median7d: existing?.median7d ?? null,
           median30d: existing?.median30d ?? null,
-          sales7d: existing?.sales7d ?? 0,
+          sales7d: readSalesCount(res.sales7d),
           sales30d: existing?.sales30d ?? null,
           at: existing?.at ?? fetchedAt,
           _marketPriceAt: fetchedAt

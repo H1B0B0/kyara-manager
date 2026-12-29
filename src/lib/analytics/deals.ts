@@ -61,7 +61,8 @@ export function evaluateDeal(
   const nextCompetitor = pickPositive(marketStats?.competingSecondLowestFixed);
   const refMedian = median7d ?? median30d ?? median24h ?? lastPrice ?? null;
   const rawSales = marketStats?.sales7d ?? listing.prices?.sales7d ?? listing.sales7d ?? char.sales7d;
-  const sales7d = Number.isFinite(Number(rawSales)) && Number(rawSales) >= 0 ? Number(rawSales) : 0;
+  const sales7d = (typeof rawSales === 'number' || (typeof rawSales === 'string' && rawSales.trim() !== ''))
+    && Number.isSafeInteger(Number(rawSales)) && Number(rawSales) >= 0 ? Number(rawSales) : 0;
 
   if (!refMedian || refMedian <= 0) {
     return {
@@ -128,7 +129,7 @@ export function evaluateDeal(
     discountPct >= minDiscount &&
     flipProfit >= minProfit &&
     roiPct >= minMargin &&
-    sales7d >= minSales &&
+    sales7d > 0 && sales7d >= minSales &&
     buyPrice <= maxUnit;
 
   const isGoodMissingBuy = Boolean(
