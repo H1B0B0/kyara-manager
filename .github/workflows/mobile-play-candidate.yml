@@ -1,0 +1,101 @@
+name: Build Google Play candidate (no publication)
+
+on:
+  push:
+    branches:
+      - dot/play-api36-candidate
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kyara-play-candidate
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/dot/play-api36-candidate'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            mobile/**/*.gradle*
+            mobile/**/gradle-wrapper.properties
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Sync extension assets
+        run: |
+          npm ci
+          node mobile/scripts/sync-extension.mjs
+      - name: Verify Kotlin tests and both debug variants
+        working-directory: mobile
+        run: ./gradlew testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug assemblePlayDebug --max-workers=2
+      - name: Require existing release signer
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$ANDROID_KEYSTORE_PASSWORD" && test -n "$ANDROID_KEY_ALIAS" && test -n "$ANDROID_KEY_PASSWORD"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/play-release.keystore"
+          test -s "$RUNNER_TEMP/play-release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/play-release.keystore" >> "$GITHUB_ENV"
+      - name: Build signed Play bundle and release inspection APK
+        working-directory: mobile
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundlePlayRelease assemblePlayRelease --max-workers=2
+      - name: Verify package, target, version and signer continuity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=$(find mobile/app/build/outputs/apk/play/release -name '*.apk' -print -quit)
+          AAB=$(find mobile/app/build/outputs/bundle/playRelease -name '*.aab' -print -quit)
+          test -s "$APK"
+          test -s "$AAB"
+          SDK_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$SDK_TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/play-badging.txt"
+          grep -F "package: name='com.kyaramanager.mobile' versionCode='18' versionName='1.3.5'" "$RUNNER_TEMP/play-badging.txt"
+          grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/play-badging.txt"
+          "$SDK_TOOLS/aapt" dump permissions "$APK" > "$RUNNER_TEMP/play-permissions.txt"
+          if grep -E 'REQUEST_INSTALL_PACKAGES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS' "$RUNNER_TEMP/play-permissions.txt"; then
+            echo "Unexpected direct-distribution permissions in Play APK"; exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/previous"
+          gh release download mobile-v1.3.4 --repo "$GITHUB_REPOSITORY" --pattern 'Kyara-Manager-Mobile-1.3.4.apk' --dir "$RUNNER_TEMP/previous"
+          OLD="$RUNNER_TEMP/previous/Kyara-Manager-Mobile-1.3.4.apk"
+          echo "a75a8043cb117c30662d184006b7094c23b962c826484315875af35ef87e2d23  $OLD" | sha256sum --check
+          oldcert=$("$SDK_TOOLS/apksigner" verify --print-certs "$OLD" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print tolower($2)}')
+          newcert=$("$SDK_TOOLS/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print tolower($2)}')
+          test -n "$oldcert" && test "$oldcert" = "$newcert"
+          jarsigner -verify "$AAB"
+          bundlecert=$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/{gsub(":","",$2);print tolower($2);exit}')
+          test -n "$bundlecert" && test "$bundlecert" = "$oldcert"
+          echo "Verified current direct release certificate equals Play upload certificate: $oldcert"
+          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); libs=[n for n in z.namelist() if n.endswith(".so")]; print("Native libraries:", libs); assert not libs, "Native libraries require a separate 16 KB alignment review"' "$AAB"
+          mkdir -p play-candidate
+          cp "$AAB" play-candidate/Kyara-Manager-Play-1.3.5.aab
+          sha256sum play-candidate/*.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kyara-manager-play-api36-1.3.5
+          path: play-candidate/Kyara-Manager-Play-1.3.5.aab
+          if-no-files-found: error
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/play-release.keystore"
