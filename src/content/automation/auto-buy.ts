@@ -1,11 +1,12 @@
 import { kyaraApi } from '../api';
-import { runtimeCache } from '../cache';
+import { readSalesCount, runtimeCache } from '../cache';
 import { state } from '../state';
 import { appendJournal } from '../journal';
 import { isInterrupted } from '../safety';
 import { notifyDesktop } from '../utils';
 import { getLastScannedListingsCount, scanMarketDealsInternal } from '../scanner';
 import { evaluateDeal } from '../../lib/analytics/deals';
+import { isResaleBlocked } from '../../lib/analytics/fees';
 import { RARITY_PRICE_FLOORS } from '../../lib/analytics/constants';
 import { OFFICIAL_REBIRTH_1_TARGETS } from '../../lib/analytics/renaissance';
 import type { MarketWatchTelemetry, Rarity } from '../../types/kyara';
@@ -150,13 +151,19 @@ export async function executeAutoBuy(
   }
 
   const ownedSet = new Set<number>();
+  const ownedQuantity = new Map<number, number>();
+  const attemptedFlips = new Set<number>();
   const [rawColl, initialBoot] = await Promise.all([
     kyaraApi('/me/collection?lean=1'),
     kyaraApi('/me/bootstrap').catch(() => null)
   ]);
   if (!Array.isArray(rawColl)) throw new Error('Collection indisponible. Achats suspendus.');
   for (const e of rawColl) {
-    if (e.qty > 0) ownedSet.add(Number(e.characterId));
+    if (e.qty > 0) {
+      const id = Number(e.characterId);
+      ownedSet.add(id);
+      ownedQuantity.set(id, (ownedQuantity.get(id) ?? 0) + Number(e.qty));
+    }
   }
 
   const { kmWishlist } = (await chrome.storage.local.get('kmWishlist')) as { kmWishlist?: any[] };
@@ -268,6 +275,7 @@ export async function executeAutoBuy(
 
   const minReserve = Math.max(0, Number(s.autoBuyMinChakraReserve ?? 500));
   let boughtCount = 0;
+  let blockedFlips = 0;
   const boughtByRarity: Partial<Record<Rarity, number>> = {};
 
   for (const deal of deals) {
@@ -275,7 +283,7 @@ export async function executeAutoBuy(
     const rarity = deal.rarity as Rarity;
     const rarityRemaining = remainingByRarity[rarity];
     const rarityStillNeededForRenaissance = rarityRemaining === undefined || rarityRemaining > 0;
-    const shouldBuyFlip = Boolean((s.autoBuyFlipEnabled || s.autoMarketEnabled) && deal.isGoodFlip);
+    let shouldBuyFlip = Boolean((s.autoBuyFlipEnabled || s.autoMarketEnabled) && deal.isGoodFlip);
     const isRenaissanceBuy =
       Boolean(s.renaissanceFocusEnabled) &&
       (Boolean(deal.isRenaissanceNeed) || effectiveFocus.includes(rarity)) &&
@@ -307,11 +315,55 @@ export async function executeAutoBuy(
       }
       if (currentChakra - freshPrice < minReserve) continue;
 
+      // A cached median and an aggregate weekly count are estimates, not evidence
+      // that the expected resale price is supported today. Demand can still disappear.
+      if (shouldBuyFlip) {
+        const id = Number(deal.characterId);
+        const listingCharId = Number(freshListing.character?.id ?? freshListing.characterId);
+        const endsAt = freshListing.endsAt ? Date.parse(freshListing.endsAt) : null;
+        const target = Number(deal.targetResalePrice);
+        const positivePrice = (v: unknown): number | null => {
+          if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) return null;
+          const n = Number(v);
+          return Number.isFinite(n) && n > 0 ? n : null;
+        };
+        let supported = false;
+        // Don't accumulate another speculative copy while an earlier surplus is
+        // still held, and don't reuse the same signal for two writes in this run.
+        if (Number.isSafeInteger(id) && id > 0 && listingCharId === id &&
+            !freshListing.isSisterAccount && !isResaleBlocked(freshListing) &&
+            (!freshListing.endsAt || (endsAt !== null && Number.isFinite(endsAt) && endsAt > Date.now())) &&
+            Number.isFinite(target) && target > 0 &&
+            !attemptedFlips.has(id) && (ownedQuantity.get(id) ?? 0) <= 1) {
+          const recent = await kyaraApi(`/market/prices/${id}`, {
+            auth: false, bypassSharedMarketCache: true
+          }).catch(() => null);
+          const volume = readSalesCount(recent?.sales7d);
+          const recentMedian = positivePrice(recent?.median24h ?? recent?.median1d);
+          const recentLast = positivePrice(recent?.lastPrice);
+          // Both recent price signals must support the original target. The
+          // weekly volume alone is never enough, including a real volume of 6.
+          if (volume !== null && volume > 0 && recentMedian !== null && recentLast !== null &&
+              recentMedian >= target && recentLast >= target) {
+            const checked = evaluateDeal(freshListing, recent, ownedSet, evalSettings);
+            supported = Boolean(checked?.isGoodFlip && Number(checked.targetResalePrice) >= target);
+          }
+        }
+        shouldBuyFlip = supported;
+        if (!supported) blockedFlips += 1;
+      }
+      if (!shouldBuyFlip && !shouldBuyMissing && !shouldBuyWish) continue;
+      if (!options.manual && isInterrupted()) break;
+      // Record the attempt before a mutation (an uncertain response must not
+      // cause a second speculative purchase of the same character).
+      if (shouldBuyFlip) attemptedFlips.add(deal.characterId);
+
       if (s.dryRun) {
         boughtCount += 1;
         currentChakra -= freshPrice;
         const wasUnowned = !ownedSet.has(deal.characterId);
         ownedSet.add(deal.characterId);
+        ownedQuantity.set(deal.characterId, (ownedQuantity.get(deal.characterId) ?? 0) + 1);
         if (wasUnowned && remainingByRarity[rarity] !== undefined) {
           remainingByRarity[rarity] = Math.max(0, remainingByRarity[rarity]! - 1);
         }
@@ -334,6 +386,7 @@ export async function executeAutoBuy(
       currentChakra = Number(buyRes?.user?.chakra ?? currentChakra - freshPrice);
       const wasUnowned = !ownedSet.has(deal.characterId);
       ownedSet.add(deal.characterId);
+      ownedQuantity.set(deal.characterId, (ownedQuantity.get(deal.characterId) ?? 0) + 1);
       if (wasUnowned) {
         boughtByRarity[rarity] = (boughtByRarity[rarity] || 0) + 1;
         if (remainingByRarity[rarity] !== undefined) {
@@ -391,7 +444,7 @@ export async function executeAutoBuy(
     dealsFound: deals.length,
     boughtLastTick: boughtCount,
     totalBoughtSession,
-    lastNote
+    lastNote: blockedFlips > 0 ? `${lastNote} · ${blockedFlips} flip(s) écarté(s) par prudence` : lastNote
   };
 
   const { kmDashboard } = (await chrome.storage.local.get('kmDashboard')) as { kmDashboard?: any };
