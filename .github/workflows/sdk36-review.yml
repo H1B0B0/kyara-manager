@@ -46,6 +46,24 @@ jobs:
       - name: Check committed candidate versions without rewriting the sources
         working-directory: .
         run: node scripts/review-v3/prepare.mjs review-workspace
+      - name: Check public desktop identities before reserving a release tag
+        if: matrix.target == 'desktop'
+        env:
+          DESKTOP_WIN_CERT_SHA256: ${{ vars.DESKTOP_WIN_CERT_SHA256 }}
+          DESKTOP_MAC_DEVELOPER_ID: ${{ vars.DESKTOP_MAC_DEVELOPER_ID }}
+          DESKTOP_MAC_CERT_SHA256: ${{ vars.DESKTOP_MAC_CERT_SHA256 }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          node --input-type=module <<'JS'
+          import { expectedIdentity } from './desktop/scripts/release-policy.mjs';
+          const platform = process.platform === 'win32' ? 'win' : 'mac';
+          try {
+            expectedIdentity(platform, process.env);
+            console.log('Public identity configured for ' + platform);
+          } catch (error) {
+            console.log('::warning::Release blocked for ' + platform + ' - ' + error.message);
+          }
+          JS
       - name: Install locked dependencies
         run: npm ci
       - name: Check extension and migration, package locally

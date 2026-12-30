@@ -5,6 +5,9 @@ import re
 import subprocess
 
 
+DIRECT_CERTIFICATE = "f3480f0241618d3102ce9913f2d4404c3a81851fb7b78e70cb946994c435538a"
+
+
 def source_version(text):
     versions = re.findall(r'(?m)^\s*versionName\s*=\s*"(\d+\.\d+\.\d+)"\s*$', text)
     codes = re.findall(r'(?m)^\s*versionCode\s*=\s*(\d+)\s*$', text)
@@ -22,6 +25,8 @@ def validate(version, code, ref, commit, main, previous, pins):
     for name in ("ANDROID_DISTRIBUTION_CERT_SHA256", "ANDROID_PLAY_UPLOAD_CERT_SHA256"):
         if not re.fullmatch(r"[a-fA-F0-9]{64}", pins.get(name, "").strip().replace(":", "")):
             raise ValueError("Missing or invalid " + name)
+    if pins["ANDROID_DISTRIBUTION_CERT_SHA256"].strip().replace(":", "").lower() != DIRECT_CERTIFICATE:
+        raise ValueError("Direct certificate differs from the signed mobile-v1.3.4 APK")
 
 
 def git(*args):

@@ -7,11 +7,16 @@ class ReleaseVersionTest(unittest.TestCase):
     def setUp(self):
         self.args = dict(version="1.4.0", code=19, ref="refs/tags/mobile-v1.4.0", commit="head",
                          main="head", previous=[("1.3.4", 17), ("1.3.5", 18)],
-                         pins={"ANDROID_DISTRIBUTION_CERT_SHA256": "a" * 64,
+                         pins={"ANDROID_DISTRIBUTION_CERT_SHA256": "f3480f0241618d3102ce9913f2d4404c3a81851fb7b78e70cb946994c435538a",
                                "ANDROID_PLAY_UPLOAD_CERT_SHA256": "b" * 64})
 
     def test_exact_tag(self):
         validate(**self.args)
+
+    def test_wrong_direct_certificate_blocked_even_if_well_formed(self):
+        self.args["pins"]["ANDROID_DISTRIBUTION_CERT_SHA256"] = "a" * 64
+        with self.assertRaisesRegex(ValueError, "mobile-v1.3.4"):
+            validate(**self.args)
 
     def test_wrong_ref_or_version(self):
         for invalid in (dict(ref="refs/heads/main"), dict(ref="refs/tags/mobile-v1.4.1"),

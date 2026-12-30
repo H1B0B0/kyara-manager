@@ -41,6 +41,12 @@ if (!extensionId || !clientId || !clientSecret || !refreshToken) {
   process.exit(1);
 }
 
+// The published Store listing is public. Do not send this ZIP to another item.
+if (extensionId !== 'bjdcdckihiofnfinlolilcaakbpkomcf') {
+  console.error('Identifiant Chrome Web Store différent de la fiche Kyara Manager.');
+  process.exit(1);
+}
+
 async function getAccessToken() {
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
@@ -77,13 +83,13 @@ async function uploadPackage(token) {
   let data;
   try { data = JSON.parse(text); } catch { data = { raw: text }; }
   console.log(`📦 Réponse Upload CWS (HTTP ${res.status}) :`, JSON.stringify(data, null, 2));
-  if (!res.ok || data.uploadState === 'FAILURE') {
+  if (!res.ok || data.uploadState !== 'SUCCESS') {
     const itemErrors = Array.isArray(data?.itemError) ? data.itemError : [];
     const isPendingReview = itemErrors.some((e) =>
       /in review|pending review|en cours d'examen|PKG_INVALID_UPDATE/i.test(`${e?.error_code || ''} ${e?.error_detail || ''}`)
     );
     if (isPendingReview) {
-      console.warn('⚠️ Une version précédente (v2.3.2) est déjà en cours d’examen sur le Chrome Web Store. Annule l’examen en cours dans le dashboard CWS pour soumettre ce nouveau build.');
+      console.warn('Vérifie le statut de la version déjà soumise dans le tableau de bord Chrome Web Store.');
     }
     process.exit(1);
   }

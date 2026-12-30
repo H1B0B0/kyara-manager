@@ -35,6 +35,9 @@ def check_stop(case, expected, path=package, **values):
 # The intact ZIP reaches the missing-credentials stop without any publisher key.
 # All negative cases must stop earlier, even for an otherwise valid ZIP.
 check_stop("intact ZIP", "Variables CWS manquantes")
+check_stop("different extension ID", "Identifiant Chrome Web Store différent",
+           CHROME_EXTENSION_ID="a" * 32, CHROME_CLIENT_ID="fixture",
+           CHROME_CLIENT_SECRET="fixture", CHROME_REFRESH_TOKEN="fixture")
 report["unsignedZipIntegrityPassed"] = True
 check_stop("missing digest", "Empreinte SHA-256", CWS_VERIFIED_SHA256="")
 check_stop("different digest", "ne correspond pas", CWS_VERIFIED_SHA256="0" * 64)

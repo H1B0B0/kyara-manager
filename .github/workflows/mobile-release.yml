@@ -68,8 +68,10 @@ jobs:
     permissions:
       contents: write
     env:
-      ANDROID_DISTRIBUTION_CERT_SHA256: ${{ vars.ANDROID_DISTRIBUTION_CERT_SHA256 }}
-      ANDROID_PLAY_UPLOAD_CERT_SHA256: ${{ vars.ANDROID_PLAY_UPLOAD_CERT_SHA256 }}
+      # Public fingerprints verified independently on mobile-v1.3.4 and its retained
+      # upload bundle (run 52495708018). Neither is a Google Play delivery certificate.
+      ANDROID_DISTRIBUTION_CERT_SHA256: ${{ vars.ANDROID_DISTRIBUTION_CERT_SHA256 || 'f3480f0241618d3102ce9913f2d4404c3a81851fb7b78e70cb946994c435538a' }}
+      ANDROID_PLAY_UPLOAD_CERT_SHA256: ${{ vars.ANDROID_PLAY_UPLOAD_CERT_SHA256 || 'f3480f0241618d3102ce9913f2d4404c3a81851fb7b78e70cb946994c435538a' }}
     steps:
       - uses: actions/checkout@v4
         with:
