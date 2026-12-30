@@ -165,11 +165,18 @@ export interface BoosterPack {
   featuredPity?: number | null;
   featuredPityCount?: number;
   dailyLeft?: number | null;
+  limited?: boolean;
+  costKnown?: boolean;
+  quotaKnown?: boolean;
   schedule?: { start: string; end: string };
   rateUp?: { characterIds: number[]; rarities: Rarity[]; share: number };
 }
 
 export interface BoosterRecommendations {
+  observedAt?: number;
+  accountId?: string;
+  pityKnown?: boolean;
+  goldenKnown?: boolean;
   recommendedNew: BoosterPack | null;
   recommendedEv: BoosterPack | null;
   recommendedPity: BoosterPack | null;
@@ -263,6 +270,7 @@ export interface UserProfile {
   freePacks: number;
   freePacksMax: number;
   bonusPacks?: number;
+  grants?: Record<string, number>;
   pity: number;
   goldenIn?: number | null;
   marketLimits?: MarketLimits;

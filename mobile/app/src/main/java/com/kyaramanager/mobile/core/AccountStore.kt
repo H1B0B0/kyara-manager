@@ -1,5 +1,6 @@
 package com.kyaramanager.mobile.core
 
+import com.kyaramanager.mobile.service.NativeBoosterPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -27,6 +28,9 @@ class AccountStore(
     private val accounts = mutableListOf<AccountRecord>()
     @Volatile private var accountsSnapshot: List<AccountRecord> = emptyList()
     @Volatile private var prefs = MobilePrefs()
+    // A round trip A → B → A still revokes a plan computed before the switch.
+    private var pilotRevision = 0L
+    private val profileRevisions = mutableMapOf<String, Long>()
     @Volatile private var discord = DiscordConfig()
     private val localCache = mutableMapOf<String, JSONObject>()
     private val sessionCache = mutableMapOf<String, JSONObject>()
@@ -108,6 +112,7 @@ class AccountStore(
     fun updatePrefs(transform: (MobilePrefs) -> MobilePrefs): MobilePrefs = synchronized(lock) {
         val updated = transform(prefs)
         val validSel = if (accounts.any { it.id == updated.selectedAccountId }) updated.selectedAccountId else accounts.first().id
+        if (prefs.selectedAccountId != validSel) pilotRevision++
         prefs = updated.copy(selectedAccountId = validSel)
         persistPrefsLocked()
         prefs
@@ -129,6 +134,7 @@ class AccountStore(
             mode = mode,
             createdAt = System.currentTimeMillis()
         )
+        pilotRevision++
         accounts.add(acc)
         accountsSnapshot = accounts.toList()
         seedDefaultSettingsLocked(acc.id)
@@ -146,6 +152,7 @@ class AccountStore(
             name = name?.trim()?.takeIf { it.isNotEmpty() } ?: cur.name,
             mode = mode ?: cur.mode
         )
+        if (cur.mode != updated.mode) invalidateProfile(id)
         accounts[idx] = updated
         accountsSnapshot = accounts.toList()
         persistAccountsLocked()
@@ -156,7 +163,9 @@ class AccountStore(
         if (accounts.size <= 1) return false
         val removed = accounts.removeAll { it.id == id }
         if (!removed) return false
+        pilotRevision++
         accountsSnapshot = accounts.toList()
+        profileRevisions.remove(id)
         localCache.remove(id)
         sessionCache.remove(id)
         File(accountsDir, id).deleteRecursively()
@@ -228,11 +237,59 @@ class AccountStore(
         return changes
     }
 
+    private fun invalidateProfile(accountId: String) {
+        profileRevisions[accountId] = (profileRevisions[accountId] ?: 0L) + 1
+    }
+
+    /** Capture before queuing work. Checking only the current value misses pause/resume and A/B/A. */
+    internal fun pilotGuard(accountId: String): () -> Boolean = synchronized(lock) {
+        val selected = pilotRevision
+        val profile = profileRevisions[accountId]
+        val valid = {
+            synchronized(lock) {
+                selected == pilotRevision && profile == profileRevisions[accountId] && getAccount(accountId) != null
+            }
+        }
+        valid
+    }
+
+    fun readBoosterSelection(accountId: String, nowMs: Long = System.currentTimeMillis()): BoosterSelection =
+        synchronized(lock) {
+            val account = getAccount(accountId) ?: return@synchronized BoosterSelection(waiting = BoosterWait.PAUSED)
+            NativeBoosterPolicy.selection(getAreaLocked(accountId, "local"), account.mode, nowMs)
+        }
+
+    /** null restores Auto. A blank string deliberately selects strict mode without an authorized target. */
+    fun setBoosterSelection(accountId: String, packId: String?) {
+        val changes = synchronized(lock) {
+            if (getAccount(accountId) == null) return
+            val settings = cloneJsonValue(getAreaLocked(accountId, "local").optJSONObject("settings")) as? JSONObject
+                ?: JSONObject()
+            val auto = BoosterSettings.automaticMode(settings)
+            if (auto == "recommended_ev") settings.put("autoBoosterStrategy", "ev")
+            settings.put("autoOpenMode", if (packId == null) auto else "custom")
+                .put("autoOpenCustomPackId", packId.orEmpty())
+            setStorageItemsLocked(accountId, "local", JSONObject().put("settings", settings))
+        }
+        if (changes.isNotEmpty()) emitChanges(accountId, "local", changes)
+    }
+
     fun patchLocalSettings(accountId: String, patch: JSONObject) {
         val changes = synchronized(lock) {
             if (accounts.none { it.id == accountId }) return
             val settings = cloneJsonValue(getAreaLocked(accountId, "local").optJSONObject("settings")) as? JSONObject
                 ?: JSONObject()
+            if (patch.has("autoOpenMode") && BoosterSettings.isCustom(patch) &&
+                !BoosterSettings.isCustom(settings) && !patch.has("autoOpenCustomPackId")) {
+                settings.put("autoOpenCustomPackId", "")
+            }
+            if (patch.opt("autoOpenMode") == "recommended_new" && !patch.has("autoBoosterStrategy")) {
+                settings.put("autoBoosterStrategy", "new")
+            }
+            if (!patch.has("autoOpenMode") && patch.has("autoBoosterStrategy") && !BoosterSettings.isCustom(settings)) {
+                val mode = if (patch.opt("autoBoosterStrategy") == "ev") "recommended_ev" else "recommended_new"
+                settings.put("autoOpenMode", mode)
+            }
             patch.keys().forEach { key -> settings.put(key, patch.get(key)) }
             setStorageItemsLocked(accountId, "local", JSONObject().put("settings", settings))
         }
@@ -254,12 +311,16 @@ class AccountStore(
             if (rawNew == null || rawNew === JSONObject.NULL) continue
             val oldVal = map.opt(k)
             val newVal = cloneJsonValue(rawNew)
+            if (area == "local" && k == "settings" && newVal is JSONObject) BoosterSettings.normalize(newVal)
             if (oldVal?.toString() != newVal?.toString()) {
                 map.put(k, newVal)
                 changes[k] = Pair(cloneJsonValue(oldVal), cloneJsonValue(newVal))
             }
         }
-        if (changes.isNotEmpty() && area == "local") persistLocalLocked(accountId, map)
+        if (changes.isNotEmpty() && area == "local") {
+            if (changes.invalidatesNativePlan()) invalidateProfile(accountId)
+            persistLocalLocked(accountId, map)
+        }
         return changes
     }
 
@@ -281,6 +342,7 @@ class AccountStore(
                 }
             }
             if (changes.isNotEmpty() && area == "local") {
+                if (changes.invalidatesNativePlan()) invalidateProfile(accountId)
                 persistLocalLocked(accountId, map)
             }
         }
@@ -359,6 +421,7 @@ class AccountStore(
         return localCache.getOrPut(accountId) {
             val file = File(File(accountsDir, accountId), "local.json")
             val local = readJsonObject(file) ?: JSONObject()
+            local.optJSONObject("settings")?.let(BoosterSettings::normalize)
             // 1.3.4 could persist a late authenticated bootstrap alongside a reconnect pause.
             if (local.optLong(ANDROID_SESSION_PAUSED_AT, 0) > 0) {
                 local.optJSONObject("kmDashboard")?.put("authenticated", false)

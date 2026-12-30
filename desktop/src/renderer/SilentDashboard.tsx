@@ -1,5 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import type { AccountSnapshot, AutoTradeConfig, AutoTradeStatus, CatalogPayload, CockpitDrawerBounds, SharedHubStats } from '../shared/types';
+import { nextBoosterBoundary, watchBoosterBoundary } from '../../../src/sidepanel/components/common/BoosterPolicy';
+import { accountBoosterState } from './account-boosters';
 import { AccountCard } from './AccountCard';
 import { ConnectionGuide } from './ConnectionGuide';
 import { MultiAccountSummary, TradeSummary } from './MultiAccountSummary';
@@ -79,6 +81,12 @@ export const SilentDashboard: React.FC<Props> = ({
     const selected = accounts.find(({ account }) => account.id === selectedAccountId);
     return selected ? [selected] : accounts.slice(0, 1);
   }, [accounts, accountScope, selectedAccountId]);
+  const [, refreshBoosterStatus] = React.useReducer(n => n + 1, 0);
+  const nextBoundary = Math.min(...scopedAccounts.map(snap => {
+    const { dashboard, settings } = accountBoosterState(snap);
+    return nextBoosterBoundary(dashboard, settings);
+  }));
+  React.useEffect(() => watchBoosterBoundary(nextBoundary, refreshBoosterStatus), [nextBoundary]);
   const isMulti = scopedAccounts.length > 1;
   const scopeKey = accountScope === 'all' ? 'all' : scopedAccounts[0]?.account.id;
   const isFullHeightTab = activeTab === 'collections' || activeTab === 'activity' || activeTab === 'economy';

@@ -227,11 +227,16 @@ class AccountWebViewPool(
         if (store.getAccount(accountId) == null) return false
         val jsCall = ChromeShimScript.buildDeliverMessageJs(reqId, messageJson)
         val msgType = runCatching { JSONObject(messageJson).optString("type") }.getOrDefault("")
+        val guard = when (msgType) {
+            "km:cmd:open-recommended", "km:alarm-tick" -> store.pilotGuard(accountId)
+            else -> null // A manual open-pack command carries its own explicit target.
+        }
+        val pending = PendingJsMessage(reqId, msgType, jsCall, System.currentTimeMillis(), guard)
         if (role == "games") {
             val gv = viewsByAccount[accountId]?.gamesView ?: return false
             mainHandler.post {
                 setBackgroundCyclingState(gv)
-                evaluateDeliverWithReinjectFallback(gv, accountId, role, jsCall)
+                evaluateDeliverWithReinjectFallback(gv, accountId, role, pending)
             }
             return true
         }
@@ -240,10 +245,10 @@ class AccountWebViewPool(
                 ?: return@post bridge.resolveReply(reqId, null, "Profil WebView indisponible")
             syncVisibility()
             if (!bundle.contentReady) {
-                bundle.pendingMessages.enqueue(PendingJsMessage(reqId, msgType, jsCall, System.currentTimeMillis()))
+                bundle.pendingMessages.enqueue(pending)
                 syncVisibility()
             } else {
-                evaluateDeliverWithReinjectFallback(bundle.mainView, accountId, role, jsCall)
+                evaluateDeliverWithReinjectFallback(bundle.mainView, accountId, role, pending)
             }
         }
         return true
@@ -429,7 +434,7 @@ class AccountWebViewPool(
                             bundle.contentReady = true
                             val pending = bundle.pendingMessages.drainValid(System.currentTimeMillis())
                             pending.forEach { msg ->
-                                evaluateDeliverWithReinjectFallback(view, accountId, role, msg.jsCall)
+                                evaluateDeliverWithReinjectFallback(view, accountId, role, msg)
                             }
                         }
                         syncVisibility()
@@ -525,11 +530,18 @@ class AccountWebViewPool(
         }
     }
 
-    private fun evaluateDeliverWithReinjectFallback(view: WebView, accountId: String, role: String, jsCall: String) {
-        view.evaluateJavascript(jsCall) { res ->
+    private fun evaluateDeliverWithReinjectFallback(view: WebView, accountId: String, role: String, msg: PendingJsMessage) {
+        fun canDeliver(): Boolean {
+            if (msg.canDeliver?.invoke() != false) return true
+            val error = appContext.getString(com.kyaramanager.mobile.R.string.booster_wait_stale)
+            bridge.resolveReply(msg.reqId, JSONObject().put("ok", false).put("skipped", true).put("error", error).toString(), null)
+            return false
+        }
+        if (!canDeliver()) return
+        view.evaluateJavascript(msg.jsCall) { res ->
             if (res == "\"missing\"") {
                 injectExtensionIntoKyara(view, accountId, role)
-                view.evaluateJavascript(jsCall, null)
+                if (canDeliver()) view.evaluateJavascript(msg.jsCall, null)
             }
         }
     }

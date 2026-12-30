@@ -168,12 +168,16 @@ async function buildDashboardSnapshot({
 
   const isAndroidMobile = Boolean((globalThis as any).__kmAndroidShimReady);
   const startedAt = Date.now();
+  const pullRevision = state.boosterRevision;
+  const settingsRevision = state.settingsRevision;
   const commitUnauth = async (
     error: string,
     opts?: { isGuest?: boolean; guestPseudo?: string | null },
     androidSignInRequired = false
   ) => {
     const unauth = buildUnauthenticatedSnapshot(error, opts);
+    state.boosterRevision += 1;
+    state.boosterObservedAt = -1;
     if (!isAndroidMobile) {
       await chrome.storage.local.set({ kmDashboard: unauth });
     } else if (androidSignInRequired) {
@@ -498,7 +502,13 @@ async function buildDashboardSnapshot({
       endsAt: l.endsAt
     })),
     duplicates: evaluatedDuplicates.slice(0, 1000),
-    boosters: boosterRankings,
+    boosters: {
+      ...boosterRankings,
+      observedAt: pullRevision === state.boosterRevision && settingsRevision === state.settingsRevision ? startedAt : 0,
+      accountId: String(me.id),
+      pityKnown: Number.isSafeInteger(me.pity) && me.pity >= 0 && me.pity <= 249,
+      goldenKnown: Number.isSafeInteger(me.goldenIn) && me.goldenIn >= 0
+    },
     deals: deals.slice(0, 100),
     trades: trades.slice(0, 30),
     wishlist: wishlistList,
@@ -511,6 +521,7 @@ async function buildDashboardSnapshot({
     ...(marketWatch ? { marketWatch } : {})
   };
 
+  state.boosterObservedAt = dashboard.boosters.observedAt || -1;
   await chrome.storage.local.set({
     kmDashboard: dashboard,
     kmOwnedIds: Array.from(ownedSet),

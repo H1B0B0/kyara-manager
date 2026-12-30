@@ -1,9 +1,10 @@
 import type {
-  DashboardState, DuplicateCard, MarketDeal, ProfitableTrade, BoosterRecommendations,
-  BoosterPack, WishlistItem, WishlistSuggestion, AutopilotPullRecord, Rarity, MarketListing,
+  DashboardState, DuplicateCard, MarketDeal, ProfitableTrade,
+  WishlistItem, WishlistSuggestion, AutopilotPullRecord, Rarity, MarketListing,
   RenaissanceSummary, RarityProgress, BatchMissingPreview, BatchMissingPreviewItem,
   SeriesProgress, BuyOrderOpportunity
 } from '../types/kyara';
+import { previewBoosters } from './preview-boosters';
 import { DEFAULT_SETTINGS, type KyaraSettings } from '../types/settings';
 import { version } from '../../package.json';
 import type { CumulativeStats, HourlyChakraBucket, JournalItem } from '../types/journal';
@@ -19,9 +20,10 @@ const cardSvg = (color: string, letter: string) =>
   `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="120" height="170" viewBox="0 0 120 170"><rect width="120" height="170" rx="8" fill="%23181a24"/><circle cx="60" cy="68" r="30" fill="${encodeURIComponent(color)}" opacity="0.35"/><text x="60" y="78" font-size="28" font-family="sans-serif" font-weight="bold" fill="${encodeURIComponent(color)}" text-anchor="middle">${letter}</text><text x="60" y="128" font-size="10" font-family="sans-serif" font-weight="600" fill="%23ffffff" text-anchor="middle" opacity="0.75">KYARA TCG</text></svg>`;
 
 const now = Date.now();
+const previewSelection = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'boosters';
 const mockMe = {
   id: 1, pseudo: 'KyaraMaster', username: 'KyaraMaster', chakra: 4850, chakraHeld: 340,
-  freePacks: 7, freePacksMax: 10, bonusPacks: 2, pity: 244, goldenIn: 1,
+  freePacks: 7, freePacksMax: 10, bonusPacks: 2, pity: previewSelection ? 112 : 244, goldenIn: previewSelection ? 4 : 1,
   boosterRecharge: { freeRemaining: 7, maxFree: 10, nextFreeInSec: 420 },
   pityCounters: { LEGENDARY: 244, MYTHIC: 88 }, marketListingsUsed: 6, marketListingsMax: 10
 };
@@ -75,17 +77,7 @@ const mockTrades: ProfitableTrade[] = [
   { listingId: 'tr-3', tradeId: 'tr-3', wanted: { characterId: 3004, name: 'Killua Zoldyck', rarity: 'E', median7d: 30 }, offered: { characterId: 305, name: 'Kurapika', rarity: 'L', median7d: 48, isMissing: true }, profit: 18, roiPct: 60 }
 ];
 
-const packs: BoosterPack[] = [
-  { packId: 'p-shonen', name: 'Pack Shonen Legends', series: 'Shonen', totalPool: 64, totalMissing: 5, completionPct: 92, probAtLeastOneNewPct: 35, expectedNewCards: 0.4, expectedRenaissanceCards: 1.1, expectedChakraValue: 34, canOpenNow: true, openableFreeCount: 7, goldenEligible: true },
-  { packId: 'p-mecha', name: 'Pack Mecha Horizon', series: 'Mecha', totalPool: 48, totalMissing: 14, completionPct: 70, probAtLeastOneNewPct: 88, expectedNewCards: 1.4, expectedRenaissanceCards: 2.6, expectedChakraValue: 22, canOpenNow: true, openableFreeCount: 7 },
-  { packId: 'p-dark', name: 'Pack Dark Fantasy', series: 'Fantasy', totalPool: 56, totalMissing: 18, completionPct: 67, probAtLeastOneNewPct: 76, expectedNewCards: 1.1, expectedRenaissanceCards: 1.9, expectedChakraValue: 26, canOpenNow: true, openableFreeCount: 7 },
-  { packId: 'p-isekai', name: 'Pack Isekai Reborn', series: 'Isekai', totalPool: 40, totalMissing: 8, completionPct: 80, probAtLeastOneNewPct: 45, expectedNewCards: 0.6, expectedRenaissanceCards: 1.4, expectedChakraValue: 20, canOpenNow: true, openableFreeCount: 7 }
-];
-
-const mockBoosters: BoosterRecommendations & { boosterTargets: BoosterPack[] } = {
-  recommendedNew: packs[1], recommendedEv: packs[0], recommendedPity: packs[2], recommendedGolden: packs[0],
-  recommendedRenaissance: packs[1], isPityNear: true, isGoldenNext: true, all: packs, boosterTargets: packs
-};
+const mockBoosters = previewBoosters(String(mockMe.id), mockMe.freePacks, mockMe.pity, mockMe.goldenIn);
 
 const mockWishlist: WishlistItem[] = [
   { characterId: 2001, name: 'Roronoa Zoro', series: 'One Piece', rarity: 'L', budgetChakra: 220, lowestMarketPrice: 195, bestListingId: 'deal-4', addedAt: now - 86400000 },
@@ -174,7 +166,7 @@ const mockSeriesProgress: SeriesProgress[] = [
 
 const mockSettings: KyaraSettings & { sellPace?: string } = {
   ...DEFAULT_SETTINGS, autoSellMode: 'adaptive', sellPace: 'adaptive', masterEnabled: true,
-  renaissanceFocusEnabled: true, renaissanceTargetRarities: ['C', 'R']
+  renaissanceFocusEnabled: !previewSelection, renaissanceTargetRarities: ['C', 'R']
 };
 
 const renOwnedState: Record<Rarity, number> = { C: 1120, U: 890, R: 410, E: 210, L: 62, M: 14 };
@@ -259,6 +251,10 @@ function generateBatchPreview(cmd: any): BatchMissingPreview {
 
 function handleMessage(cmd: any): any {
   const type = cmd?.type || '';
+  if (type === 'km:cmd:refresh' && store.kmDashboard.boosters) {
+    const { boosters } = store.kmDashboard;
+    notifyStorage({ kmDashboard: { ...store.kmDashboard, boosters: { ...boosters, observedAt: Date.now() } } });
+  }
   if (['km:cmd:refresh', 'km:get-dashboard', 'km:refresh-snapshot', 'km:cmd:scan-deals', 'km:scan-deals'].includes(type)) return { ok: true, data: store.kmDashboard, dashboard: store.kmDashboard };
   if (type === 'km:cmd:run-cycle' || type === 'km:run-autopilot-now') {
     const journal = [{ type: 'sell' as const, message: 'Lot Vente Rapide : 3 cartes listées + 1 repricée (-4%)', ts: Date.now() }, ...store.kmJournal];

@@ -1,5 +1,8 @@
+import { boosterTranslations } from '../../../src/lib/i18n/booster';
+
 export const contentTranslations: Record<'fr' | 'en' | 'es', Record<string, string>> = {
   "fr": {
+    ...boosterTranslations.fr,
     "content.dashboard.overview": "Vue d’ensemble",
     "content.dashboard.accounts": "{count}/{total} comptes synchronisés",
     "content.dashboard.lastSync": "Mis à jour à {time}",
@@ -337,6 +340,7 @@ export const contentTranslations: Record<'fr' | 'en' | 'es', Record<string, stri
     "content.trophies.title": "Derniers tirages rares"
   },
   "en": {
+    ...boosterTranslations.en,
     "content.dashboard.overview": "Overview",
     "content.dashboard.accounts": "{count}/{total} accounts synced",
     "content.dashboard.lastSync": "Updated at {time}",
@@ -674,6 +678,7 @@ export const contentTranslations: Record<'fr' | 'en' | 'es', Record<string, stri
     "content.trophies.title": "Recent rare pulls"
   },
   "es": {
+    ...boosterTranslations.es,
     "content.dashboard.overview": "Vista general",
     "content.dashboard.accounts": "{count}/{total} cuentas sincronizadas",
     "content.dashboard.lastSync": "Actualizado a las {time}",

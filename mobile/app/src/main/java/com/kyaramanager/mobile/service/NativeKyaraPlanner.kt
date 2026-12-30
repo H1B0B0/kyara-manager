@@ -1,6 +1,7 @@
 package com.kyaramanager.mobile.service
 
 import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.core.BoosterSettings
 import com.kyaramanager.mobile.core.cardNumber
 import com.kyaramanager.mobile.core.collectionId
 import com.kyaramanager.mobile.core.collectionQuantity
@@ -34,10 +35,10 @@ object NativeKyaraPlanner {
 
     // Only the fresh bootstrap counter can establish that a guaranteed draw is ready.
     fun currentPity(bootstrap: JSONObject): Int? =
-        (bootstrap.optJSONObject("me") ?: bootstrap).optInt("pity", -1).takeIf { it >= 0 }
+        (bootstrap.optJSONObject("me") ?: bootstrap).countField("pity")
 
     private fun usesProtectedDailySettings(settings: JSONObject): Boolean =
-        settings.optString("autoOpenMode") != "custom" &&
+        !BoosterSettings.isCustom(settings) &&
             settings.optBoolean("autoOpenPitySniper", true) &&
             (!settings.optBoolean("autoOpenUseBonusPacks", false) || !settings.optBoolean("autoOpenDailyPack", true))
 
@@ -53,8 +54,16 @@ object NativeKyaraPlanner {
         bootstrap: JSONObject,
         cachedDashboard: JSONObject?,
         settings: JSONObject,
-        dailyOnly: Boolean
+        dailyOnly: Boolean,
+        nowMs: Long = System.currentTimeMillis()
     ): NativeBoosterPlan? {
+        if (settings.has("masterEnabled") && settings.opt("masterEnabled") != true) return null
+        if (!settings.optBoolean("autoBoosterEnabled", settings.optBoolean("autoOpenEnabled", true))) return null
+        if (BoosterSettings.isCustom(settings)) {
+            // Daily is a separate first pass. Strict mode must never authorize both passes.
+            if (dailyOnly != (BoosterSettings.target(settings) == "daily")) return null
+            return NativeBoosterPolicy.strict(bootstrap, cachedDashboard, settings, nowMs).plan
+        }
         val me = bootstrap.optJSONObject("me") ?: bootstrap
         val packsState = bootstrap.optJSONObject("packs")
         val grants = me.optJSONObject("grants") ?: JSONObject()
@@ -67,6 +76,9 @@ object NativeKyaraPlanner {
         if (dailyOnly) {
             // Match the WebView/extension guard, including when a cached dashboard still marks it ready.
             if (!settings.optBoolean("autoOpenUseBonusPacks", false) || !settings.optBoolean("autoOpenDailyPack", true)) return null
+            if (settings.optBoolean("autoOpenPitySniper", true) &&
+                (currentPity(bootstrap) ?: -1) >= GUARANTEED_MYTHIC_PITY &&
+                recommendedMythicPackId(cachedDashboard) != "daily") return null
             val dailyLimitLeft = remaining("daily") ?: -1
             if (dailyLimitLeft == 0) return null
             val dailyReady = dailyLimitLeft > 0 ||
@@ -90,7 +102,7 @@ object NativeKyaraPlanner {
             .mapNotNull { regularTarget(cachedAll.optJSONObject(it)) }.firstOrNull()
 
         val baseTarget = when {
-            settings.optBoolean("renaissanceFocusEnabled", false) && settings.optString("autoOpenMode") != "custom" ->
+            settings.optBoolean("renaissanceFocusEnabled", false) ->
                 regularTarget(boostersObj?.optJSONObject("recommendedRenaissance")) ?: firstRegularPack
             settings.optString("autoBoosterStrategy") == "ev" || settings.optString("autoOpenMode") == "recommended_ev" ->
                 regularTarget(boostersObj?.optJSONObject("recommendedEv")) ?: firstRegularPack
@@ -100,20 +112,14 @@ object NativeKyaraPlanner {
         var target = baseTarget
         val isGoldenNext = goldenIn == 1 || (goldenIn < 0 && boostersObj?.optBoolean("isGoldenNext", false) == true)
         val isPityNear = pity >= 249 || (currentPity(bootstrap) == null && boostersObj?.optBoolean("isPityNear", false) == true)
-        if (isGoldenNext && settings.optBoolean("autoOpenGoldenSniper", true) && !isPityNear && settings.optString("autoOpenMode") != "custom") {
+        if (isGoldenNext && settings.optBoolean("autoOpenGoldenSniper", true) && !isPityNear) {
             regularTarget(boostersObj?.optJSONObject("recommendedGolden"))?.takeIf {
                 it.optBoolean("goldenEligible", true)
             }?.let { target = it }
         }
-        if (isPityNear && settings.optBoolean("autoOpenPitySniper", true) && settings.optString("autoOpenMode") != "custom") {
+        if (isPityNear && settings.optBoolean("autoOpenPitySniper", true)) {
             regularTarget(boostersObj?.optJSONObject("recommendedPity"))?.let { target = it }
         }
-        if (settings.optString("autoOpenMode") == "custom") {
-            val customId = settings.optString("autoOpenCustomPackId")
-            if (customId.isBlank()) return null
-            target = findPackInArray(cachedAll, customId)
-        }
-
         if (target == null) return null
         val targetId = target.optString("packId", target.optString("id"))
         if (targetId.isBlank() || targetId == "daily") return null
@@ -149,14 +155,15 @@ object NativeKyaraPlanner {
                 count = max(1, min(count, goldenIn - 1))
             }
         }
-        if (usesProtectedDailySettings(settings)) {
+        if (settings.optBoolean("autoOpenPitySniper", true)) {
             val recommendation = recommendedMythicPackId(cachedDashboard)
             val current = currentPity(bootstrap)
             if (recommendation == "daily" && current == null) return null
-            if (current != null && (recommendation == "daily" || recommendation == null)) {
-                // An absent recommendation must not silently route a guaranteed draw to the base pack.
+            if (current != null && current >= GUARANTEED_MYTHIC_PITY) {
+                if (recommendation != targetId) return null
+                count = 1
+            } else if (current != null && recommendation != targetId) {
                 count = min(count, GUARANTEED_MYTHIC_PITY - current)
-                if (count <= 0) return null
             }
         }
         val packName = target.optString("name").ifBlank { targetId }
@@ -276,6 +283,14 @@ object NativeKyaraPlanner {
         curMe.put("pity", me.optInt("pity", 0))
         if (me.has("marketLimits")) curMe.put("marketLimits", me.optJSONObject("marketLimits"))
         if (me.has("goldenIn") && !me.isNull("goldenIn")) curMe.put("goldenIn", me.optInt("goldenIn"))
+        if (cur.has("boosters")) {
+            val counters = JSONObject()
+            for (key in listOf("id", "freePacks", "freePacksMax", "bonusPacks", "goldenIn", "pity", "grants")) {
+                if (me.has(key)) counters.put(key, me.opt(key))
+            }
+            cur.put("nativeBoosterState", JSONObject().put("me", counters)
+                .put("packs", JSONObject().put("limits", bootstrap.optJSONObject("packs")?.optJSONObject("limits"))))
+        }
         cur.put("updatedAt", nowMs)
         cur.put("authenticated", true)
         cur.put("isGuest", false)

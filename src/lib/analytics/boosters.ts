@@ -179,6 +179,19 @@ export function evaluateBoosterPack(
   const regularFreeOnly = usesFreePacks ? Number(me?.freePacks ?? 0) : 0;
   const freeLeft = usesFreePacks ? regularFreeOnly + Number(me?.bonusPacks ?? 0) : 0;
   const remaining = packState?.limits?.[packId]?.left ?? pack?.limit?.perDay;
+  // The advertised daily limit isn't the remaining quota. Preserve the
+  // distinction for strict mode without changing the existing Auto ranking.
+  const limits = packState?.limits;
+  const left = limits?.[packId]?.left;
+  const limited = packId === 'daily' || pack?.limit != null || Object.hasOwn(limits ?? {}, packId);
+  const quotaKnown = limited
+    ? Number.isSafeInteger(left) && left >= 0 &&
+      (pack?.limit?.perDay == null || (Number.isSafeInteger(pack.limit.perDay) && left <= pack.limit.perDay))
+    : !!limits && typeof limits === 'object' && !Array.isArray(limits);
+  const price = pack?.chakraPrice ?? pack?.price;
+  const costKnown = Number.isSafeInteger(price) && price >= 0 &&
+    (pack?.usesFreePacks == null || typeof pack.usesFreePacks === 'boolean') &&
+    (pack?.grantOnly == null || typeof pack.grantOnly === 'boolean');
   const dailyLeft = remaining == null ? null : Math.max(0, Math.floor(Number(remaining) || 0));
   const featuredPityCount = packState?.featuredPity?.[packId]?.count;
   const chakraPrice = Number(pack?.chakraPrice ?? pack?.price ?? 150);
@@ -241,6 +254,9 @@ export function evaluateBoosterPack(
     featuredPity: Number.isSafeInteger(pack?.featuredPity) && pack.featuredPity > 0 ? pack.featuredPity : null,
     ...(Number.isSafeInteger(featuredPityCount) && featuredPityCount >= 0 ? { featuredPityCount } : {}),
     dailyLeft,
+    limited,
+    costKnown,
+    quotaKnown,
     ...(typeof pack?.schedule?.start === 'string' && typeof pack?.schedule?.end === 'string' &&
       Number.isFinite(Date.parse(pack.schedule.start)) && Number.isFinite(Date.parse(pack.schedule.end))
       ? { schedule: { start: pack.schedule.start, end: pack.schedule.end } }

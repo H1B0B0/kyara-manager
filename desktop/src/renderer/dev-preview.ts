@@ -1,4 +1,5 @@
 import type { AccountSnapshot, CatalogCard, CatalogPayload, DesktopStatePayload } from '../shared/types';
+import { previewBoosters } from '../../../src/sidepanel/preview-boosters';
 import { version } from '../../package.json';
 
 const PREVIEW_CATALOG: CatalogCard[] = [
@@ -37,6 +38,7 @@ function makeAccount(
   }
 ): AccountSnapshot {
   const now = Date.now();
+  const goldenIn = id === 'acc-2' ? 4 : 1;
   return {
     account: { id, name, mode: 'silent', createdAt: now - 86400000 },
     settings: {
@@ -51,6 +53,7 @@ function makeAccount(
       ? { authenticated: false, updatedAt: now }
       : {
           authenticated: true,
+          boosters: previewBoosters(id, 4, opts.pity, goldenIn),
           sounds: { owned: id === 'acc-2' ? 87 : 453, total: 3376, notes: id === 'acc-2' ? 5 : 75 },
           updatedAt: now - 45000,
           me: {
@@ -63,7 +66,7 @@ function makeAccount(
             nextFreeAt: new Date(now + 4 * 60000 + 20_000).toISOString(),
             bonusPacks: 2,
             pity: opts.pity,
-            goldenIn: 1,
+            goldenIn,
             boostersOpened: 420 + opts.pity,
             renaissance: 1
           },
@@ -286,7 +289,14 @@ export function installDevPreviewIfNeeded(): void {
       const target = state.accounts.find((a) => a.account.id === accountId);
       if (target) { target.settings = { ...target.settings, ...patch }; emit(); }
     },
-    sendAccountCommand: async () => ({ ok: true }),
+    sendAccountCommand: async (accountId: string, command: { type: string }) => {
+      const target = state.accounts.find(a => a.account.id === accountId);
+      if (command.type === 'km:cmd:refresh' && target?.dashboard?.boosters) {
+        target.dashboard.boosters.observedAt = Date.now();
+        emit();
+      }
+      return { ok: true };
+    },
     navigateAccount: async (id: string, url: string) => {
       const target = state.accounts.find((a) => a.account.id === id);
       if (target) { target.url = url; emit(); }

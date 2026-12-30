@@ -45,15 +45,21 @@ class NativeKyaraEngine(
 ) {
     fun runCycle(accountId: String): JSONObject {
         // A pause followed by an immediate restart must still invalidate the old plan.
+        val current = store.pilotGuard(accountId)
         val stopped = AtomicBoolean(false)
         val unsubscribe = store.addStorageListener { account, area, changes ->
-            if (account == accountId && area == "local" &&
-                (changes.invalidatesNativePlan() || "kmSisterNeededIds" in changes)) stopped.set(true)
+            if (account == accountId && area == "local") {
+                val dashboard = changes["kmDashboard"]
+                val before = (dashboard?.first as? JSONObject)?.optJSONObject("boosters")
+                val after = (dashboard?.second as? JSONObject)?.optJSONObject("boosters")
+                if (changes.invalidatesNativePlan() || "kmSisterNeededIds" in changes ||
+                    before?.toString() != after?.toString()) stopped.set(true)
+            }
         }
         return try {
             runActiveCycle(accountId) {
                 val mode = store.getAccount(accountId)?.mode
-                if (stopped.get() || mode == null || mode == AccountMode.MANUAL) throw NativeCycleStopped()
+                if (stopped.get() || !current() || mode == null || mode == AccountMode.MANUAL) throw NativeCycleStopped()
             }
         } catch (_: NativeCycleStopped) {
             JSONObject().put("ok", true).put("skipped", true).put("reason", "interrupted").put("native", true)
@@ -123,7 +129,7 @@ class NativeKyaraEngine(
             // Stage 1: Free Daily & Recommended/Custom Boosters (API maxChakra = 0 guard)
             if (settings.optBoolean("autoBoosterEnabled", settings.optBoolean("autoOpenEnabled", true))) {
                 val dailyPlan = if (settings.optBoolean("autoOpenDailyPack", true)) {
-                    selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = true)
+                    NativeKyaraPlanner.selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = true, nowMs = nowProvider())
                 } else null
                 if (dailyPlan != null) {
                     val count = openPackNative(accountId, auth, dailyPlan, dryRun)
@@ -134,7 +140,7 @@ class NativeKyaraEngine(
                     }
                 }
 
-                val packPlan = selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = false)
+                val packPlan = NativeKyaraPlanner.selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = false, nowMs = nowProvider())
                 if (packPlan != null) {
                     val count = openPackNative(accountId, auth, packPlan, dryRun)
                     if (count > 0) {
@@ -452,7 +458,7 @@ class NativeKyaraEngine(
         auth.ensureActive()
         httpClient.newCall(builder.build()).execute().use { resp ->
             val rawText = resp.body?.string().orEmpty()
-            if (method == "GET") auth.ensureActive()
+            if (method == "GET" || path.startsWith("/packs/")) auth.ensureActive()
             if (resp.code == 429 || resp.code == 503) {
                 val backoffMs = parseRetryAfterMs(resp.header("Retry-After")) ?: 20_000L
                 sharedHub.reportCooldown(nowProvider() + min(60_000L, backoffMs))

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="booster_mode">Choix du booster</string>
+    <string name="booster_specific">Booster précis</string>
+    <string name="booster_choose">Choisir un booster</string>
+    <string name="booster_current_target">Booster choisi · %1$s</string>
+    <string name="booster_auto_hint">Le pilote choisit le booster selon tes réglages.</string>
+    <string name="booster_auto_recommendation">Recommandation actuelle · %1$s</string>
+    <string name="booster_strict_hint">Le pilote de ce profil ouvre uniquement le booster choisi. Si son ouverture est impossible, il attend.</string>
+    <string name="booster_strict_daily">S’applique uniquement si tu as choisi le Pack du jour et autorisé les réserves.</string>
+    <string name="booster_strict_golden">Le pilote attend si le tirage doré demande un autre booster.</string>
+    <string name="booster_strict_mythic">Le pilote attend si le tirage mythique garanti demande un autre booster.</string>
+    <string name="booster_wait_paused">Ouverture en pause. Vérifie la connexion du profil, le pilote et l’ouverture automatique.</string>
+    <string name="booster_wait_empty">Choisis un booster avant l’ouverture.</string>
+    <string name="booster_wait_missing">Booster absent de la liste. Synchronise le profil ou choisis un autre booster.</string>
+    <string name="booster_wait_stale">Données périmées. Synchronise le profil avant l’ouverture.</string>
+    <string name="booster_wait_unknown">Coût, quota ou compteur inconnu. Synchronise le profil.</string>
+    <string name="booster_wait_exhausted">Stock épuisé ou quota atteint. Le pilote attend le renouvellement.</string>
+    <string name="booster_wait_unavailable">Ce booster est indisponible pour le moment.</string>
+    <string name="booster_wait_daily">Active « Pack du Jour » et « Utiliser le Pack du jour et les réserves ».</string>
+    <string name="booster_wait_bonus">« Utiliser le Pack du jour et les réserves » est désactivé.</string>
+    <string name="booster_wait_reserve">L’ouverture entamerait ta réserve de boosters gratuits.</string>
+    <string name="booster_wait_batch">En attente du nombre minimal de boosters par lot.</string>
+    <string name="booster_wait_mythic">Tirage mythique garanti protégé. Choisis un booster compatible ou repasse en Auto.</string>
+    <string name="booster_wait_golden">Tirage doré protégé. Choisis un booster compatible ou repasse en Auto.</string>
+</resources>

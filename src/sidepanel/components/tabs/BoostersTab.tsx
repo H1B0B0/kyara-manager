@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import type { BoosterRecommendations, BoosterPack, DashboardState, RenaissanceSummary } from '../../../types/kyara';
+import type { BoosterPack, DashboardState } from '../../../types/kyara';
+import { planBoosterOpening } from '../../../lib/booster-selection';
+import { BoosterPolicy } from '../common/BoosterPolicy';
 import { PackageOpen } from 'lucide-react';
 import { RecordsPanel } from '../RecordsPanel';
 import type { KyaraSettings } from '../../../types/settings';
@@ -7,16 +9,16 @@ import { formatNumber, getLanguage, t } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
 
 export interface BoostersTabProps {
-  boosters?: BoosterRecommendations;
-  sounds?: DashboardState['sounds'];
-  soundEvent?: DashboardState['soundEvent'];
-  settings?: KyaraSettings;
-  renaissance?: RenaissanceSummary;
+  dashboard: DashboardState | null;
+  settings: KyaraSettings;
+  onUpdateSettings: (patch: Partial<KyaraSettings>) => void;
   onToast: (msg: string) => void;
   onRefresh: () => void;
 }
 
-export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, sounds, soundEvent, settings, renaissance, onToast, onRefresh }) => {
+export const BoostersTab: React.FC<BoostersTabProps> = ({ dashboard, settings, onUpdateSettings, onToast, onRefresh }) => {
+  const { boosters, sounds, soundEvent, renaissance } = dashboard || {};
+  const plan = planBoosterOpening(dashboard, settings);
   const [openingId, setOpeningId] = useState<string | null>(null);
 
   const [goal, setGoal] = useState<string | null>(null);
@@ -24,12 +26,13 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, sounds, soun
   function addGoal(key: string, pack?: BoosterPack | null) {
     if (pack) choices.push({ key, pack });
   }
+  addGoal('packPilotTarget', plan.target);
   if (boosters?.isPityNear) addGoal('packSoon', boosters.recommendedPity);
   if (boosters?.isGoldenNext) addGoal('packGold', boosters.recommendedGolden);
   if (settings?.renaissanceFocusEnabled) addGoal('packRen', boosters?.recommendedRenaissance);
-  addGoal('packNew', boosters?.recommendedNew);
+  addGoal('packNew', boosters?.all?.[0] ?? boosters?.recommendedNew);
   addGoal('packRecharge', boosters?.recommendedEv);
-  const selected = choices.find(c => c.key === goal) ?? choices.find(c => c.pack.canOpenNow) ?? choices[0];
+  const selected = choices.find(c => c.key === goal) ?? choices.find(c => c.key === 'packPilotTarget');
   const pack = selected?.pack;
   const focusRarities = renaissance?.focusRarities?.length
     ? renaissance.focusRarities
@@ -68,38 +71,43 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, sounds, soun
 
   return (
     <section className="booster-page" aria-label={t('tabBoosters')}>
+      <BoosterPolicy dashboard={dashboard} settings={settings} onUpdateSettings={onUpdateSettings} t={t} />
       <div className="booster-highlights">
-        {pack && (
-          <section className="booster-choice" aria-label={t('packPriority')}>
+        {choices.length > 0 && (
+          <section className="booster-choice" aria-label={t('packManual')}>
             <div className="booster-heading">
               <PackageOpen size={20} aria-hidden="true" />
-              <h2>{t('tabBoosters')}</h2>
-              {pack.openableFreeCount > 0 && <span>{t(pack.openableFreeCount === 1 ? 'packFreeOne' : 'packFreeCount', { n: pack.openableFreeCount })}</span>}
+              <h2>{t('packManual')}</h2>
+              {pack?.openableFreeCount > 0 && <span>{t(pack.openableFreeCount === 1 ? 'packFreeOne' : 'packFreeCount', { n: pack.openableFreeCount })}</span>}
             </div>
             <label className="booster-goal">
               {t('packAim')}
-              <select value={selected.key} onChange={(e) => setGoal(e.target.value)} disabled={Boolean(openingId)}>
+              <select value={selected?.key ?? ''} onChange={(e) => setGoal(e.target.value)} disabled={Boolean(openingId)}>
+                {!plan.target && <option value="" disabled>{t('packChoose')}</option>}
                 {choices.map(({ key }) => <option key={key} value={key}>{t(key)}</option>)}
               </select>
             </label>
-            <h3>{pack.name}</h3>
-            <div className="booster-summary">
-              <span>{t(pack.totalMissing === 1 ? 'packMissingOne' : 'packMissing', { n: formatNumber(pack.totalMissing) })}</span>
-              <b>{formatNumber(pack.completionPct)} %</b>
-            </div>
-            <progress value={pack.completionPct} max={100} aria-label={t('thCompletion')} />
-            <dl className="booster-stats">
-              <div><dt>{t('packOdds')}</dt><dd>{formatNumber(pack.probAtLeastOneNewPct)} %</dd></div>
-              <div><dt>{t('packRecharge')}</dt><dd>~{formatNumber(pack.expectedChakraValue)} ◆</dd></div>
-            </dl>
-            {selected.key === 'packRen' && <p>{t('packRen')} · {focusRarities.join('/')} · +{formatNumber(pack.expectedRenaissanceCards ?? 0)} {t('panelBoostersCards')}</p>}
-            {boosters?.isGoldenNext && pack.goldenEligible !== false && <p>{t('packGoldenNote')}</p>}
-            {selected.key !== 'packSoon' && boosters?.isPityNear && boosters.recommendedPity && <p>{t('packSoon')} · {boosters.recommendedPity.name}</p>}
-            <div className="booster-actions">
-              {openButton(pack, 1, true)}
-              {pack.canOpenNow && pack.openableFreeCount > 1 && selected.key !== 'packGold' && selected.key !== 'packSoon' &&
-                openButton(pack, Math.min(10, pack.openableFreeCount))}
-            </div>
+            {pack && <>
+              <h3>{pack.name}</h3>
+              <div className="booster-summary">
+                <span>{t(pack.totalMissing === 1 ? 'packMissingOne' : 'packMissing', { n: formatNumber(pack.totalMissing) })}</span>
+                <b>{formatNumber(pack.completionPct)} %</b>
+              </div>
+              <progress value={pack.completionPct} max={100} aria-label={t('thCompletion')} />
+              <dl className="booster-stats">
+                <div><dt>{t('packOdds')}</dt><dd>{formatNumber(pack.probAtLeastOneNewPct)} %</dd></div>
+                <div><dt>{t('packRecharge')}</dt><dd>~{formatNumber(pack.expectedChakraValue)} ◆</dd></div>
+              </dl>
+              {selected.key === 'packRen' && <p>{t('packRen')} · {focusRarities.join('/')} · +{formatNumber(pack.expectedRenaissanceCards ?? 0)} {t('panelBoostersCards')}</p>}
+              {boosters?.isGoldenNext && pack.goldenEligible !== false && <p>{t('packGoldenNote')}</p>}
+              {selected.key !== 'packSoon' && boosters?.isPityNear && boosters.recommendedPity && <p>{t('packSoon')} · {boosters.recommendedPity.name}</p>}
+              <div className="booster-actions">
+                {openButton(pack, 1, true)}
+                {pack.canOpenNow && pack.openableFreeCount > 1 && selected.key !== 'packGold' && selected.key !== 'packSoon' &&
+                  !(selected.key === 'packPilotTarget' && (boosters?.isGoldenNext || boosters?.isPityNear)) &&
+                  openButton(pack, Math.min(10, pack.openableFreeCount))}
+              </div>
+            </>}
           </section>
         )}
         <RecordsPanel sounds={sounds} event={soundEvent} onToast={onToast} />
@@ -124,7 +132,7 @@ export const BoostersTab: React.FC<BoostersTabProps> = ({ boosters, sounds, soun
               <div><dt>{t('packExpected')}</dt><dd>{formatNumber(p.expectedNewCards)}</dd></div>
               <div><dt>{t('packRecharge')}</dt><dd>~{formatNumber(p.expectedChakraValue)} ◆</dd></div>
             </dl>
-            {p.dailyLeft != null && <p>{t('packDailyLeft', { n: p.dailyLeft })}</p>}
+            {p.quotaKnown !== false && p.dailyLeft != null && <p>{t('packDailyLeft', { n: p.dailyLeft })}</p>}
             {p.schedule && <p>{t('packEnds', {
               date: new Date(p.schedule.end).toLocaleDateString(getLanguage(), { day: 'numeric', month: 'short' })
             })}</p>}

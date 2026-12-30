@@ -11,6 +11,7 @@ import com.kyaramanager.mobile.core.AccountSnapshot
 import com.kyaramanager.mobile.core.AccountStore
 import com.kyaramanager.mobile.core.AppLanguage
 import com.kyaramanager.mobile.core.AutoTradeStore
+import com.kyaramanager.mobile.core.BoosterSelection
 import com.kyaramanager.mobile.core.DiscordConfig
 import com.kyaramanager.mobile.core.DiscordDropNotifier
 import com.kyaramanager.mobile.core.ExtensionMigrationResult
@@ -112,7 +113,8 @@ class KyaraRuntime(private val appContext: Context) {
                 val arr = changes["kmBestPulls"]?.second as? JSONArray
                 scope.launch { discordNotifier.handleBestPullsChange(accountId, arr) }
             }
-            if (area == "local" && changes.containsKey("settings")) {
+            if (area == "local" && ("settings" in changes || "kmDashboard" in changes ||
+                    AccountStore.ANDROID_SESSION_PAUSED_AT in changes)) {
                 pendingSettingsBump.set(true)
             }
             if (area == "local" && (changes.containsKey("settings") || changes.containsKey("kmDashboard") || changes.containsKey("kmOwnedIds") || changes.containsKey("kmOwnedCounts") || changes.containsKey("kmCatalogCache"))) {
@@ -353,8 +355,16 @@ class KyaraRuntime(private val appContext: Context) {
         }
     }
 
-    fun runCockpitAction(accountId: String, commandType: String, label: String, onDone: (Boolean, String) -> Unit) {
-        bridge.sendToAccountRole(accountId, "kyara", JSONObject().put("type", commandType), 90_000L)
+    fun runCockpitAction(
+        accountId: String, commandType: String, label: String, onDone: (Boolean, String) -> Unit,
+        selection: BoosterSelection? = null
+    ) {
+        val message = JSONObject().put("type", commandType)
+        if (selection != null) {
+            message.put("expectedPlayerId", selection.playerId)
+            message.put("expectedPackId", if (selection.custom) selection.packId.orEmpty() else JSONObject.NULL)
+        }
+        bridge.sendToAccountRole(accountId, "kyara", message, 90_000L)
             .whenComplete { resStr, err ->
                 mainHandler.post {
                     if (err != null) {

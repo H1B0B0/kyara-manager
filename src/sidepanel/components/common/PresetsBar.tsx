@@ -1,5 +1,6 @@
 import { t } from '../../../lib/i18n';
 import React from 'react';
+import { isStrictBoosterMode, selectedBoosterId } from '../../../lib/booster-selection';
 import type { KyaraSettings } from '../../../types/settings';
 import {
   PLAYSTYLE_PRESETS,
@@ -37,7 +38,7 @@ export const PresetsBar: React.FC<PresetsBarProps> = ({
   onToast
 }) => {
   const activeId = detectActivePreset(settings);
-  const activePreset = PLAYSTYLE_PRESETS.find((p) => p.id === activeId) || null;
+  const activePreset = PLAYSTYLE_PRESETS.find(p => p.id === activeId && p.patch.autoBoosterStrategy === settings.autoBoosterStrategy);
 
   return (
     <div className="presets-bar" role="region" aria-label={t('panelPresetsQuickProfile')}>
@@ -73,7 +74,7 @@ export const PresetsBar: React.FC<PresetsBarProps> = ({
 
       <div className="presets-bar__pills" role="group" aria-label={t('panelPresetsPlaystylePresets')}>
         {PLAYSTYLE_PRESETS.map((preset) => {
-          const isActive = preset.id === activeId;
+          const isActive = preset.id === activePreset?.id;
           return (
             <button
               key={preset.id}
@@ -82,7 +83,9 @@ export const PresetsBar: React.FC<PresetsBarProps> = ({
               title={t(presetNames[preset.id])}
               className={`presets-bar__pill ${isActive ? 'is-active' : ''}`}
               onClick={() => {
-                onUpdateSettings(preset.patch);
+                onUpdateSettings(isStrictBoosterMode(settings)
+                  ? { ...preset.patch, autoOpenMode: 'custom', autoOpenCustomPackId: selectedBoosterId(settings) }
+                  : { ...preset.patch, autoOpenCustomPackId: '' });
                 onToast(t('panelPresetsProfileApplied', { p1: t(presetNames[preset.id]) }));
               }}
             >
@@ -93,7 +96,9 @@ export const PresetsBar: React.FC<PresetsBarProps> = ({
       </div>
 
       {activePreset && (
-        <p className="presets-bar__desc">{t(presetDescriptions[activePreset.id])}</p>
+        <p className="presets-bar__desc">
+          {t(isStrictBoosterMode(settings) ? 'packPresetSpecific' : presetDescriptions[activePreset.id])}
+        </p>
       )}
     </div>
   );

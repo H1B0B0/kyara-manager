@@ -1,5 +1,7 @@
 import { kyaraApi } from './api';
 import { state } from './state';
+import { boosterWaitText } from '../lib/booster-wait';
+import { isStrictBoosterMode, selectedBoosterId } from '../lib/booster-selection';
 import { appendJournal, DEFAULT_CUMULATIVE_STATS, recordCumulativeMetric } from './journal';
 import { refreshDashboardSnapshot } from './snapshot';
 import { runAutomationCycle } from './automation/cycle';
@@ -65,6 +67,8 @@ export function setupMessageListener(): () => void {
       sendResponse({ ok: true, skipped: true, reason: 'already_running' });
       return false;
     }
+    const requestedRevision = state.settingsRevision;
+    const requestedBoosterRevision = state.boosterRevision;
     const handle = async () => {
       try {
         if (!message || typeof message.type !== 'string') {
@@ -124,6 +128,14 @@ export function setupMessageListener(): () => void {
             return;
           }
           const dashboard = await refreshDashboardSnapshot({ forcePrices: false });
+          // A native bridge may queue the click before the listener is available.
+          const currentId = isStrictBoosterMode(state.currentSettings) ? selectedBoosterId(state.currentSettings) : null;
+          if (requestedRevision !== state.settingsRevision || requestedBoosterRevision !== state.boosterRevision ||
+              (message.expectedPackId !== undefined && message.expectedPackId !== currentId) ||
+              (message.expectedPlayerId !== undefined && message.expectedPlayerId !== String(dashboard?.me?.id))) {
+            sendResponse({ ok: false, error: boosterWaitText('stale') });
+            return;
+          }
           const openRes = await executeAutoOpenBoosters(dashboard);
           const updated = await refreshAfterAction({ forcePrices: false });
           sendResponse({
@@ -132,7 +144,7 @@ export function setupMessageListener(): () => void {
               ? undefined
               : openRes.deferredForGame
                 ? (getLiveBoosterGameBlockError() || "Farm Salle de Jeux en cours : attends la fin ou coupe le farm avant d'ouvrir en live.")
-                : 'Aucune ouverture confirmée par Kyara.',
+                : openRes.waitReason ? boosterWaitText(openRes.waitReason) : 'Aucune ouverture confirmée par Kyara.',
             openRes,
             dashboard: updated
           });
@@ -460,6 +472,7 @@ export function setupMessageListener(): () => void {
         if (message.type === 'km:save-settings') {
           const { settings: newSettings } = message;
           if (newSettings && typeof newSettings === 'object') {
+            state.settingsRevision += 1;
             state.currentSettings = mergeSettings(state.currentSettings, newSettings);
             await chrome.storage.local.set({ settings: state.currentSettings });
           }

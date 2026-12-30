@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.kyaramanager.mobile.ui.components.AccountAvatar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kyaramanager.mobile.MobileUiState
+import com.kyaramanager.mobile.ui.components.BoosterControls
 import com.kyaramanager.mobile.ui.components.CockpitBoostersCard
 import com.kyaramanager.mobile.ui.components.CockpitBuyAndWishlistCard
 import com.kyaramanager.mobile.ui.components.CockpitExpressActionsCard
@@ -55,12 +57,15 @@ import com.kyaramanager.mobile.ui.components.CockpitRecycleCard
 import com.kyaramanager.mobile.ui.components.CockpitSellCard
 import com.kyaramanager.mobile.ui.components.ExpressiveTonalButton
 import com.kyaramanager.mobile.webview.AccountWebViewPool
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 @Composable
-fun CockpitScreen(
+internal fun CockpitScreen(
     state: MobileUiState,
     pool: AccountWebViewPool,
+    boosterControls: BoosterControls,
+    onSyncAccount: (String) -> Unit,
     readSettings: (String) -> JSONObject,
     onSelectAccount: (String) -> Unit,
     onPatchSettings: (String, JSONObject) -> Unit,
@@ -71,8 +76,8 @@ fun CockpitScreen(
     val selectedId = state.selectedAccountId
     val activeSnap = state.snapshots.firstOrNull { it.account.id == selectedId } ?: state.snapshots.firstOrNull()
     var showLegacyWebCockpit by remember { mutableStateOf(false) }
-    var busyAction by remember { mutableStateOf<String?>(null) }
-    var actionFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var busyAction by remember(selectedId) { mutableStateOf<String?>(null) }
+    var actionFeedback by remember(selectedId) { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     BackHandler(enabled = showLegacyWebCockpit) {
         showLegacyWebCockpit = false
@@ -80,6 +85,17 @@ fun CockpitScreen(
 
     val currentSettings = remember(selectedId, state.settingsRevision) {
         readSettings(selectedId)
+    }
+    val mode = activeSnap?.account?.mode
+    var boosterSelection by remember(selectedId, state.settingsRevision, mode) {
+        mutableStateOf(boosterControls.read(selectedId))
+    }
+    // A cached recommendation can expire while this screen is idle.
+    LaunchedEffect(selectedId, state.settingsRevision, mode) {
+        while (true) {
+            delay(15_000L)
+            boosterSelection = boosterControls.read(selectedId)
+        }
     }
 
     Column(
@@ -216,6 +232,7 @@ fun CockpitScreen(
             ) {
                 item {
                     CockpitExpressActionsCard(
+                        boosterSelection = boosterSelection,
                         busyAction = busyAction,
                         feedback = actionFeedback,
                         onRunCommand = { cmd, label ->
@@ -234,8 +251,14 @@ fun CockpitScreen(
                     }
                 }
                 item {
-                    CockpitBoostersCard(currentSettings) { patch ->
-                        onPatchSettings(selectedId, patch)
+                    key(selectedId) {
+                        CockpitBoostersCard(
+                            settings = currentSettings,
+                            selection = boosterSelection,
+                            onSelect = { boosterSelection = boosterControls.select(selectedId, it) },
+                            onSync = { onSyncAccount(selectedId) },
+                            onPatch = { onPatchSettings(selectedId, it) }
+                        )
                     }
                 }
                 item {

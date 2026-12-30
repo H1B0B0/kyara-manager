@@ -42,30 +42,43 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyaramanager.mobile.core.BoosterSelection
 import com.kyaramanager.mobile.ui.theme.ObsidianColors
 import com.kyaramanager.mobile.ui.theme.semanticGold
 import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
-fun CockpitExpressActionsCard(
+internal fun CockpitExpressActionsCard(
+    boosterSelection: BoosterSelection,
     busyAction: String?,
     feedback: Pair<Boolean, String>?,
     onRunCommand: (commandType: String, label: String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val wait = boosterSelection.strictWait
     CockpitCard(title = stringResource(R.string.screen_quick_actions)) {
         ExpressiveConnectedButtonRow(
             items = listOf(
                 ExpressiveConnectedItem(stringResource(R.string.screen_full_cycle), Icons.Rounded.PlayArrow, enabled = busyAction == null) {
                     onRunCommand("km:cmd:run-cycle", context.getString(R.string.screen_full_cycle))
                 },
-                ExpressiveConnectedItem(stringResource(R.string.screen_booster), Icons.Rounded.AutoAwesome, enabled = busyAction == null) {
+                ExpressiveConnectedItem(stringResource(R.string.screen_booster), Icons.Rounded.AutoAwesome, enabled = busyAction == null && wait == null) {
                     onRunCommand("km:cmd:open-recommended", context.getString(R.string.screen_open_booster))
                 }
             )
         )
+        if (boosterSelection.custom) {
+            val name = boosterSelection.targetName
+            Text(
+                text = if (wait != null) stringResource(wait.messageId)
+                    else stringResource(R.string.booster_current_target, name.orEmpty()),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = cs.onSurfaceVariant
+            )
+        }
         ExpressiveConnectedButtonRow(
             items = listOf(
                 ExpressiveConnectedItem(stringResource(R.string.screen_sell), Icons.Rounded.Sell, enabled = busyAction == null) {
@@ -122,10 +135,16 @@ fun CockpitPilotCadenceCard(settings: JSONObject, onPatch: (JSONObject) -> Unit)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CockpitBoostersCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
+internal fun CockpitBoostersCard(
+    settings: JSONObject,
+    selection: BoosterSelection,
+    onSelect: (String?) -> Unit,
+    onSync: () -> Unit,
+    onPatch: (JSONObject) -> Unit
+) {
     val autoBooster = settings.optBoolean("autoBoosterEnabled", settings.optBoolean("autoOpenEnabled", true))
-    val dailyPack = settings.optBoolean("autoOpenDailyPack", true)
-    val strategy = settings.optString("autoBoosterStrategy", "new")
+    val dailyPack = if (selection.custom) settings.opt("autoOpenDailyPack") == true else settings.optBoolean("autoOpenDailyPack", true)
+    val strategy = if (settings.optString("autoOpenMode") == "recommended_ev") "ev" else settings.optString("autoBoosterStrategy", "new")
     val goldenSniper = settings.optBoolean("autoOpenGoldenSniper", true)
     val pitySniper = settings.optBoolean("autoOpenPitySniper", true)
     val useBonus = settings.optBoolean("autoOpenUseBonusPacks", false)
@@ -136,19 +155,26 @@ fun CockpitBoostersCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
         CockpitSwitchRow(stringResource(R.string.screen_automatic_opening), stringResource(R.string.screen_automatic_opening_hint), autoBooster) {
             onPatch(JSONObject().put("autoBoosterEnabled", it).put("autoOpenEnabled", it))
         }
-        CockpitSwitchRow(stringResource(R.string.screen_daily_pack), stringResource(R.string.screen_daily_pack_hint), dailyPack) {
+        CockpitSubLabel(stringResource(R.string.booster_mode))
+        BoosterPicker(selection, onSelect, onSync)
+        val dailyHint = if (selection.custom) R.string.booster_strict_daily else R.string.screen_daily_pack_hint
+        val goldenHint = if (selection.custom) R.string.booster_strict_golden else R.string.screen_golden_sniper_hint
+        val pityHint = if (selection.custom) R.string.booster_strict_mythic else R.string.screen_pity_sniper_hint
+        CockpitSwitchRow(stringResource(R.string.screen_daily_pack), stringResource(dailyHint), dailyPack) {
             onPatch(JSONObject().put("autoOpenDailyPack", it))
         }
-        CockpitSubLabel(stringResource(R.string.screen_booster_strategy))
-        ExpressiveMorphingSegmentedRow(
-            items = listOf("new" to stringResource(R.string.screen_new_cards), "ev" to stringResource(R.string.screen_expected_value)),
-            selected = strategy,
-            onSelect = { key -> onPatch(JSONObject().put("autoBoosterStrategy", key)) }
-        )
-        CockpitSwitchRow(stringResource(R.string.screen_golden_sniper), stringResource(R.string.screen_golden_sniper_hint), goldenSniper) {
+        if (!selection.custom) {
+            CockpitSubLabel(stringResource(R.string.screen_booster_strategy))
+            ExpressiveMorphingSegmentedRow(
+                items = listOf("new" to stringResource(R.string.screen_new_cards), "ev" to stringResource(R.string.screen_expected_value)),
+                selected = strategy,
+                onSelect = { key -> onPatch(JSONObject().put("autoBoosterStrategy", key)) }
+            )
+        }
+        CockpitSwitchRow(stringResource(R.string.screen_golden_sniper), stringResource(goldenHint), goldenSniper) {
             onPatch(JSONObject().put("autoOpenGoldenSniper", it))
         }
-        CockpitSwitchRow(stringResource(R.string.screen_pity_sniper), stringResource(R.string.screen_pity_sniper_hint), pitySniper) {
+        CockpitSwitchRow(stringResource(R.string.screen_pity_sniper), stringResource(pityHint), pitySniper) {
             onPatch(JSONObject().put("autoOpenPitySniper", it))
         }
         CockpitSwitchRow(stringResource(R.string.screen_use_bonus_boosters), stringResource(R.string.screen_use_bonus_boosters_hint), useBonus) {

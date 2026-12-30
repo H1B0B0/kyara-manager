@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="booster_mode">Elección del sobre</string>
+    <string name="booster_specific">Sobre concreto</string>
+    <string name="booster_choose">Elige un sobre</string>
+    <string name="booster_current_target">Sobre elegido · %1$s</string>
+    <string name="booster_auto_hint">El piloto elige el sobre según tus ajustes.</string>
+    <string name="booster_auto_recommendation">Recomendación actual · %1$s</string>
+    <string name="booster_strict_hint">El piloto de este perfil solo abre el sobre elegido. Si no puede abrirlo, espera.</string>
+    <string name="booster_strict_daily">Solo se aplica si eliges el sobre diario y permites usar las reservas.</string>
+    <string name="booster_strict_golden">El piloto espera si el sorteo dorado requiere otro sobre.</string>
+    <string name="booster_strict_mythic">El piloto espera si el sorteo mítico garantizado requiere otro sobre.</string>
+    <string name="booster_wait_paused">Apertura en pausa. Revisa la conexión del perfil, el piloto y la apertura automática.</string>
+    <string name="booster_wait_empty">Elige un sobre antes de abrirlo.</string>
+    <string name="booster_wait_missing">El sobre ya no figura en la lista. Sincroniza el perfil o elige otro sobre.</string>
+    <string name="booster_wait_stale">Datos desactualizados. Sincroniza el perfil antes de abrir.</string>
+    <string name="booster_wait_unknown">Coste, límite o contador desconocido. Sincroniza el perfil.</string>
+    <string name="booster_wait_exhausted">Se han agotado los sobres o se ha alcanzado el límite. El piloto espera a que se renueven.</string>
+    <string name="booster_wait_unavailable">Este sobre no está disponible por ahora.</string>
+    <string name="booster_wait_daily">Activa «Sobre diario» y «Usar el sobre diario y las reservas».</string>
+    <string name="booster_wait_bonus">«Usar el sobre diario y las reservas» está desactivado.</string>
+    <string name="booster_wait_reserve">La apertura consumiría tu reserva de sobres gratuitos.</string>
+    <string name="booster_wait_batch">A la espera del mínimo de sobres por lote.</string>
+    <string name="booster_wait_mythic">Sorteo mítico garantizado protegido. Elige un sobre compatible o vuelve a Auto.</string>
+    <string name="booster_wait_golden">Sorteo dorado protegido. Elige un sobre compatible o vuelve a Auto.</string>
+</resources>

@@ -4,6 +4,8 @@ import { toggleCockpitOverlay } from './overlay';
 import { renderGamesBar } from './in-page-games';
 import { formatNumber, t } from '../lib/i18n';
 import { resolveListingLimit } from '../lib/analytics/limits';
+import { planBoosterOpening } from '../lib/booster-selection';
+import { boosterWaitText } from '../lib/booster-wait';
 
 export interface EnhancerContext {
   ownedIds: Set<number>;
@@ -300,22 +302,25 @@ export function renderInPageBars(ctx: EnhancerContext): void {
     return;
   }
 
-  if (path === '/' && ctx.dashboard?.boosters?.recommendedNew) {
-    const rec = ctx.dashboard.boosters.recommendedNew;
+  if (path === '/' && ctx.dashboard?.boosters) {
+    const { target: rec, reason, strict } = planBoosterOpening(ctx.dashboard, ctx.settings);
+    if (!rec && !reason) return;
     const me = ctx.dashboard.me || {};
     const { bar, left, actions } = createBar('km-inpage-boosters-bar', '札', t('shellInPageBoosterSniper'));
     left.append(
-      pill(t('shellInPageBestPack', { name: rec.name, ev: formatNumber(rec.expectedChakraValue ?? 0), prob: rec.probAtLeastOneNewPct }), 'gold'),
+      pill(reason ? boosterWaitText(reason) : t('shellInPageBestPack', { name: rec.name, ev: formatNumber(rec.expectedChakraValue ?? 0), prob: rec.probAtLeastOneNewPct }), 'gold'),
       pill(t('shellInPagePityPill', { pity: me.pity ?? 0 })),
       pill(me.goldenIn !== null && me.goldenIn !== undefined && me.goldenIn <= 1 ? t('shellInPageGoldenReady') : t('shellInPageGoldenWait', { count: me.goldenIn ?? '?' }))
     );
     actions.append(
-      actionBtn(t('shellInPageOpenPack', { name: rec.name }), true, (b) => sendBgCmd(b, { type: 'km:cmd:open-recommended' }, t('shellInPageOpened'))),
+      ...(reason ? [] : [actionBtn(t('shellInPageOpenPack', { name: rec.name }), true, (b) => sendBgCmd(b, {
+        type: 'km:cmd:open-recommended', expectedPlayerId: String(me.id), expectedPackId: strict ? rec.packId : null
+      }, t('shellInPageOpened')))]),
       actionBtn(t('shellHudCockpit'), false, () => toggleCockpitOverlay())
     );
     mountBarInMain(
       bar,
-      `boosters:${rec.packId ?? rec.name}:${rec.expectedChakraValue}:${rec.probAtLeastOneNewPct}:${me.pity ?? 0}:${me.goldenIn ?? ''}`,
+      `boosters:${rec?.packId}:${reason}:${rec?.expectedChakraValue}:${rec?.probAtLeastOneNewPct}:${me.pity ?? 0}:${me.goldenIn ?? ''}`,
       'boosters'
     );
     return;

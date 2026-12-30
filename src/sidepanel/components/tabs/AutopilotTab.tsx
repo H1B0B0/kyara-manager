@@ -15,6 +15,8 @@ import { t, formatNumber } from '../../../lib/i18n';
 import { sendCommand } from '../../hooks/useDashboard';
 import { useProgressPulse } from '../../hooks/useProgressPulse';
 import type { TabId } from '../Navigation';
+import { planBoosterOpening } from '../../../lib/booster-selection';
+import { BoosterPolicy, currentBoosterDashboard } from '../common/BoosterPolicy';
 import { PresetsBar } from '../common/PresetsBar';
 import { DailyChecklistBar } from '../common/DailyChecklistBar';
 import { BestPullsShowcase } from '../showcase/BestPullsShowcase';
@@ -111,8 +113,10 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
   const sellCount = collStats?.sellableDuplicatesCount ?? 0;
   const recTotal = collStats?.recyclableChakraTotal ?? 0;
   const recCount = collStats?.recyclableDuplicatesCount ?? 0;
-  const recPack = dashboard?.boosters?.recommendedNew;
-  const dailyPack = (dashboard?.boosters?.all || []).find((p) => p.packId === 'daily');
+  const boosterDashboard = currentBoosterDashboard(dashboard);
+  const plan = planBoosterOpening(boosterDashboard, settings);
+  const recPack = plan.target;
+  const dailyPack = boosterDashboard?.boosters?.all?.find((p) => p.packId === 'daily');
   const canOpen = Boolean(recPack?.canOpenNow && (recPack?.openableFreeCount ?? me?.freePacks ?? 0) > 0);
   const dealsCount = dashboard?.deals?.length ?? 0;
   const tradesCount = dashboard?.trades?.length ?? 0;
@@ -120,7 +124,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
   const pityPct = Math.min(100, Math.max(0, Math.round((pity / 250) * 100)));
   const pityRemaining = Math.max(0, 250 - pity);
   const isPityNear = Boolean(dashboard?.boosters?.isPityNear || pity >= 240);
-  const pityTargetPack = dashboard?.boosters?.recommendedPity?.name || recPack?.name || t('panelAutopilotPackWithTheMostMythics');
+  const pityTargetPack = boosterDashboard?.boosters?.recommendedPity?.name || t('panelAutopilotPackWithTheMostMythics');
 
   const arcade = dashboard?.arcade;
   const arcadeToday = arcade?.today ?? 0;
@@ -289,7 +293,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
             <div>
               <div className="v3-bento-big">{freePacks} <small>/ {freeMax}</small></div>
               <div className="v3-bento-note">
-                {recPack?.name || t('tabBoosters')}
+                {recPack?.name || (plan.strict ? t('packChoose') : t('tabBoosters'))}
                 {me?.goldenIn !== null && me?.goldenIn !== undefined && (
                   <span>{me.goldenIn <= 1 ? t('shellKpiGolden') : t('shellKpiGoldenIn', { count: me.goldenIn })}</span>
                 )}
@@ -367,7 +371,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
               <span className="kanji-box kanji-box--acc" aria-hidden="true">神</span>
               <div className="pity-banner__content">
                 <strong className="pity-banner__title">{t('panelAutopilotMythicPityImminent')}{pity}/250) !</strong>
-                <p className="pity-banner__desc">{t('panelAutopilotPriorityTarget')} <strong style={{ color: 'var(--gold)' }}>{pityTargetPack}</strong></p>
+                <p className="pity-banner__desc">{t('packSoon')} · <strong style={{ color: 'var(--gold)' }}>{pityTargetPack}</strong></p>
               </div>
             </div>
           )}
@@ -561,7 +565,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
               </div>
               <div className="v3-mod-metric">{recPack?.name || t('panelAutopilotNoPacks')}</div>
               <div className="v3-mod-foot">
-                <span>+{freePacks} · {settings.autoOpenUseBonusPacks ? '+Bonus' : 'Auto'}</span>
+                <span>{plan.strict ? t('packSpecific') : t('packAuto')}</span>
                 <span className="v3-mod-chevron">{t('panelCollapsibleModuleOptions')} <ChevronIcon open={expandedModule === 'boosters'} /></span>
               </div>
             </div>
@@ -607,7 +611,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
                     {actingOpen ? t('panelAutopilotOpening') : (canOpen ? t('openLive') : t('noFreeReady'))}
                   </button>
                 </div>
-                <p className="module-card__desc">{t('modBoostersDesc')}</p>
+                <BoosterPolicy dashboard={boosterDashboard} settings={settings} onUpdateSettings={onUpdateSettings} t={t} />
                 <div className="switch-row switch-row--compact">
                   <label htmlFor="sw-autoopen-bonus" className="module-card__sublabel">{t('panelAutopilotUseBonusPacksAndReservedTickets')}</label>
                   <input type="checkbox" role="switch" id="sw-autoopen-bonus" className="switch switch--sm" checked={Boolean(settings.autoOpenUseBonusPacks)} onChange={(e) => onUpdateSettings({ autoOpenUseBonusPacks: e.target.checked })} />

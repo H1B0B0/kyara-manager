@@ -175,6 +175,7 @@ class NativeV3SafetyTest {
 
     @Test
     fun dailyAndGrantOnlyPacksRespectFreshLimitsAndAuthorization() {
+        settings.put("autoBoosterEnabled", true)
         val state = JSONObject("""{"me":{"freePacks":10,"grants":{"daily":2,"event":2}},
             "packs":{"limits":{"daily":{"left":0},"event":{"left":1}}}}""")
         dashboard.put("boosters", JSONObject("""{"all":[{"packId":"daily","canOpenNow":true},

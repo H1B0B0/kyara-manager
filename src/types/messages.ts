@@ -8,7 +8,7 @@ export type ExtensionCommand =
   | { type: 'km:cmd:sell-now'; mode?: SellMode }
   | { type: 'km:cmd:recycle-now' }
   | { type: 'km:cmd:bulk-recycle' }
-  | { type: 'km:cmd:open-recommended' }
+  | { type: 'km:cmd:open-recommended'; expectedPackId?: string | null; expectedPlayerId?: string }
   | { type: 'km:cmd:scan-deals' }
   | { type: 'km:cmd:reset-roi' }
   | { type: 'km:cmd:open-pack'; packId: string; packName: string; count?: number }

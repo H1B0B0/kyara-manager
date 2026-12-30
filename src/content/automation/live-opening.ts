@@ -8,6 +8,8 @@ import { setHudStatusText } from '../hud';
 import { navigateSpaTo, waitForElement } from './spa-navigator';
 import { refreshDashboardSnapshot } from '../snapshot';
 import { RARITIES } from '../../lib/analytics/constants';
+import { automaticBoosterTarget, isStrictBoosterMode, planBoosterOpening, type BoosterWaitReason } from '../../lib/booster-selection';
+import { boosterWaitText } from '../../lib/booster-wait';
 
 function isManualOpeningActive(): boolean {
   return (
@@ -377,10 +379,54 @@ async function runLiveBoosterOpeningFlow(
 export async function executeAutoOpenBoosters(
   dashboard: any,
   options?: { backgroundOnly?: boolean; canContinue?: () => boolean }
-): Promise<{ openedCount: number; newCardsCount: number; targetPack?: any; deferredForGame?: boolean }> {
+): Promise<{ openedCount: number; newCardsCount: number; targetPack?: any; deferredForGame?: boolean; waitReason?: BoosterWaitReason }> {
   let boosters = dashboard?.boosters;
   let openedCount = 0;
   let newCardsCount = 0;
+  const revision = state.settingsRevision;
+  const initialMode = state.currentSettings.autoOpenMode;
+  const initialId = state.currentSettings.autoOpenCustomPackId;
+  const unchanged = () => revision === state.settingsRevision && initialMode === state.currentSettings.autoOpenMode &&
+    initialId === state.currentSettings.autoOpenCustomPackId && !state.disposed && !state.updatePending &&
+    (options?.canContinue?.() ?? true);
+
+  // Decide before the independent Daily step. Only a request pinned to this
+  // exact ID and count can guarantee that a stale SPA button won't spend a pull
+  // on a different pack or multiplier. Manual openings keep the live flow.
+  if (isStrictBoosterMode(state.currentSettings)) {
+    const plan = planBoosterOpening(dashboard, state.currentSettings);
+    const targetPack = plan.target;
+    const wait = (waitReason: BoosterWaitReason) => ({ openedCount, newCardsCount, targetPack, waitReason });
+    if (plan.reason || !targetPack) return wait(plan.reason || 'missing');
+    const packId = targetPack.packId;
+    const pullRevision = state.boosterRevision;
+    const observedAt = boosters.observedAt;
+    const accountId = boosters.accountId;
+    const check = (): BoosterWaitReason | null => {
+      if (!unchanged()) return state.currentSettings.masterEnabled ? 'stale' : 'paused';
+      if (state.boosterRevision !== pullRevision || boosters.observedAt !== observedAt ||
+          boosters.accountId !== accountId || (state.boosterObservedAt && state.boosterObservedAt !== observedAt) ||
+          isManualOpeningActive()) return 'stale';
+      const current = planBoosterOpening(dashboard, state.currentSettings);
+      if (current.reason) return current.reason;
+      return current.strict && current.target?.packId === packId && current.count === plan.count ? null : 'stale';
+    };
+    const blocked = check();
+    if (blocked || state.isLiveOpening) return wait(blocked || 'stale');
+    try {
+      const result = await fallbackApiOpenBooster(packId, targetPack.name, plan.count, () => !check());
+      if (!result.openedCount && !state.currentSettings.dryRun) return wait(check() || 'unavailable');
+      return { ...result, targetPack };
+    } catch (error) {
+      const reason = check();
+      if (reason) return wait(reason);
+      await appendJournal('warn', boosterWaitText('unavailable'));
+      return wait('unavailable');
+    } finally {
+      // Even a timeout can follow a committed pull. Only a new snapshot may retry.
+      if (!state.boosterObservedAt || state.boosterObservedAt === observedAt) state.boosterObservedAt = -1;
+    }
+  }
   if (!boosters) return { openedCount, newCardsCount };
 
   const canAutoOpenDaily = () =>
@@ -393,8 +439,7 @@ export async function executeAutoOpenBoosters(
   ): Promise<{ openedCount: number; newCardsCount: number; deferredForGame?: boolean }> => {
     // Carry the current preference through async navigation and every API fallback.
     // Manual openings omit this guard and remain explicitly authorized.
-    const canOpen = () => !state.disposed && !state.updatePending &&
-      (options?.canContinue?.() ?? true) && (packId !== 'daily' || canAutoOpenDaily());
+    const canOpen = () => unchanged() && (packId !== 'daily' || canAutoOpenDaily());
     if (!canOpen()) return { openedCount: 0, newCardsCount: 0 };
     if (Boolean(options?.backgroundOnly) || isBackgroundBoosterContext() || state.isGamesRunning || isMiniGameRoute()) {
       try {
@@ -411,7 +456,10 @@ export async function executeAutoOpenBoosters(
   };
 
   let deferredForGame = false;
-  if (canAutoOpenDaily()) {
+  // Daily remains independent in Auto, except when the next draw is already
+  // reserved for a different mythic pack. Recompute after a successful Daily.
+  const protectedNow = state.currentSettings.autoOpenPitySniper !== false && dashboard.me?.pity >= 249;
+  if (canAutoOpenDaily() && (!protectedNow || boosters.recommendedPity?.packId === 'daily')) {
     const dailyPack = (boosters.all || []).find((p: any) => p.packId === 'daily');
     if (dailyPack?.canOpenNow) {
       const dailyRes = await openBoosterStep('daily', dailyPack.name || 'Pack du Jour', 1);
@@ -425,21 +473,10 @@ export async function executeAutoOpenBoosters(
     }
   }
 
-  const baseTargetPack = state.currentSettings.renaissanceFocusEnabled && state.currentSettings.autoOpenMode !== 'custom'
-    ? boosters.recommendedRenaissance || boosters.all?.[0] || boosters.recommendedNew
-    : state.currentSettings.autoBoosterStrategy === 'ev' || state.currentSettings.autoOpenMode === 'recommended_ev'
-      ? boosters.recommendedEv
-      : boosters.all?.[0] || boosters.recommendedNew;
-  let targetPack = baseTargetPack;
-  if (boosters.isGoldenNext && boosters.recommendedGolden && state.currentSettings.autoOpenGoldenSniper !== false && !boosters.isPityNear && state.currentSettings.autoOpenMode !== 'custom') {
-    targetPack = boosters.recommendedGolden;
-  }
-  if (boosters.isPityNear && boosters.recommendedPity && state.currentSettings.autoOpenPitySniper !== false && state.currentSettings.autoOpenMode !== 'custom') {
-    targetPack = boosters.recommendedPity;
-  }
-  if (state.currentSettings.autoOpenMode === 'custom' && state.currentSettings.autoOpenCustomPackId) {
-    targetPack = boosters.all.find((p: any) => p.packId === state.currentSettings.autoOpenCustomPackId);
-  }
+  if (!unchanged()) return { openedCount, newCardsCount };
+  const autoWait = planBoosterOpening(dashboard, state.currentSettings).reason;
+  if (autoWait) return { openedCount, newCardsCount, waitReason: autoWait };
+  const { base: baseTargetPack, target: targetPack } = automaticBoosterTarget(boosters, state.currentSettings);
   if (!targetPack?.canOpenNow || (targetPack.packId === 'daily' && (openedCount > 0 || !canAutoOpenDaily()))) {
     return { openedCount, newCardsCount, ...(deferredForGame ? { deferredForGame: true } : {}) };
   }
@@ -494,6 +531,10 @@ export async function executeAutoOpenBoosters(
     countToOpen = Math.min(countToOpen, Math.max(1, 250 - pity));
   }
 
+  if (state.currentSettings.autoOpenPitySniper !== false && pity < 249 &&
+      boosters.recommendedPity?.packId !== targetPack.packId) {
+    countToOpen = Math.min(countToOpen, 249 - pity);
+  }
   if (deferredForGame) {
     return { openedCount, newCardsCount, targetPack, deferredForGame: true };
   }

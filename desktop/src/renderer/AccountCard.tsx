@@ -1,3 +1,5 @@
+import { BoosterPolicy } from '../../../src/sidepanel/components/common/BoosterPolicy';
+import { accountBoosterState } from './account-boosters';
 import { useDesktopLocale } from './locale';
 import React, { useId, useState } from 'react';
 import {
@@ -395,6 +397,8 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                   })}
                 </div>
               </div>
+              <BoosterPolicy {...accountBoosterState(snap)} t={t}
+                onUpdateSettings={patch => onPatchSettings(account.id, patch)} />
               <div className="module-list">
                 {[
                   { key: 'autoBoosterEnabled', label: t('content.account.freePacks'), sub: t('content.account.openFreePacks'), risk: false, val: Boolean(settings.autoBoosterEnabled ?? true), Icon: Gift, color: 'var(--cyan)' },

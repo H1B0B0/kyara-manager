@@ -60,6 +60,8 @@ function initKyaraManager(): void {
       }
     }
     const packId = typeof detail.__kmPackId === 'string' ? detail.__kmPackId : undefined;
+    state.boosterRevision += 1;
+    state.boosterObservedAt = -1;
     state.lastPullEvents.push({
       at: Date.now(),
       detail,
@@ -88,9 +90,16 @@ function initKyaraManager(): void {
   // Storage listener for settings synchronization
   const isAndroidMobile = Boolean((globalThis as any).__kmAndroidShimReady);
   const onStorage = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
-    if (areaName === 'local' && changes.settings?.newValue) {
+    type StoredDashboard = { me?: { id?: string | number } } | undefined;
+    const previousId = (changes.kmDashboard?.oldValue as StoredDashboard)?.me?.id;
+    const nextId = (changes.kmDashboard?.newValue as StoredDashboard)?.me?.id;
+    if (areaName === 'local' && previousId != null && String(previousId) !== String(nextId)) {
+      state.boosterRevision += 1;
+      state.boosterObservedAt = -1;
+    }
+    if (areaName === 'local' && changes.settings) {
       state.settingsRevision += 1;
-      state.currentSettings = normalizeSettings(changes.settings.newValue);
+      state.currentSettings = normalizeSettings(changes.settings.newValue ?? { masterEnabled: false, dryRun: true });
       setLanguage(state.currentSettings.language);
       updateFloatingHud();
       if (!isAndroidMobile) {

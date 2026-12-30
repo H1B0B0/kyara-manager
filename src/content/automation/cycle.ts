@@ -15,6 +15,8 @@ import { getAutoRecycleNetThreshold } from '../../types/settings';
 import type { Rarity } from '../../types/kyara';
 
 export async function runAutomationCycle({ manual = false } = {}): Promise<any> {
+  const requestedRevision = state.settingsRevision;
+  const requestedBoosterRevision = state.boosterRevision;
   try {
     if (state.updatePending) return { ok: false, error: 'Mise à jour en cours. Les nouvelles actions sont suspendues.' };
     return await navigator.locks.request('kyara-manager-cycle', { ifAvailable: true }, async (lock) => {
@@ -32,7 +34,7 @@ export async function runAutomationCycle({ manual = false } = {}): Promise<any> 
       if (!manual && !state.currentSettings.masterEnabled) return { ok: true, skipped: true };
       if (!manual && getApiCooldownRemainingMs() > 0) return { ok: true, skipped: true, reason: 'cooldown' };
       await chrome.storage.local.set({ kmLastAutoCycleAt: Date.now() });
-      return executeCycle(manual);
+      return executeCycle(manual, requestedRevision, requestedBoosterRevision);
     });
   } catch (err: any) {
     return { ok: false, error: String(err?.message || err) };
@@ -80,7 +82,7 @@ async function runMarketStage(dashboard: any, summary: CycleSummary): Promise<bo
   return summary.recycledCopies > 0 || summary.listed > 0 || summary.repriced > 0;
 }
 
-async function executeCycle(manual: boolean): Promise<any> {
+async function executeCycle(manual: boolean, requestedRevision: number, requestedBoosterRevision: number): Promise<any> {
   if (state.isCycleRunning) {
     return { ok: false, error: "Un cycle d'automatisation est déjà en cours." };
   }
@@ -111,7 +113,8 @@ async function executeCycle(manual: boolean): Promise<any> {
     let dirty = false;
     const blockLiveBoosterNav = state.isGamesRunning || isMiniGameRoute();
     const openingTasks: Array<{ label: string; run: Promise<void> }> = [];
-    if (canContinue() && settings.autoBoosterEnabled) {
+    if (canContinue() && settings.autoBoosterEnabled && requestedRevision === state.settingsRevision &&
+        requestedBoosterRevision === state.boosterRevision) {
       openingTasks.push({
         label: 'Ouverture des boosters',
         run: executeAutoOpenBoosters(dashboard, {

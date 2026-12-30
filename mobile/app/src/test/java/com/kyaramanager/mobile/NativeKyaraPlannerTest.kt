@@ -62,7 +62,7 @@ class NativeKyaraPlannerTest {
     }
 
     @Test
-    fun neverLetsFallbackSpendProtectedMythicAndKeepsExplicitEligibleChoice() {
+    fun neverLetsFallbackOrLegacyCustomTargetSpendProtectedMythic() {
         fun pack(id: String) = JSONObject().put("packId", id).put("usesFreePacks", id != "daily")
         val daily = pack("daily")
         val standard = pack("standard")
@@ -84,12 +84,12 @@ class NativeKyaraPlannerTest {
         assertNull(select())
         me.put("pity", 249)
         settings.put("autoOpenMode", "custom").put("autoOpenCustomPackId", "alt")
-        assertEquals("alt", select()?.packId)
-        assertEquals(1, select()?.count)
+        assertNull(select()) // A custom target cannot override the protected Daily mythic.
         settings.put("autoOpenCustomPackId", "daily")
         assertNull(select())
 
         settings.remove("autoOpenMode")
+        settings.remove("autoOpenCustomPackId")
         boosters.remove("recommendedPity")
         assertNull(select())
         me.put("pity", 248)

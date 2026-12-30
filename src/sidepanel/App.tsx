@@ -8,6 +8,7 @@ import { AutopilotTab } from './components/tabs/AutopilotTab';
 import { DuplicatesTab } from './components/tabs/DuplicatesTab';
 import { MarketTab } from './components/tabs/MarketTab';
 import { WishlistTab } from './components/tabs/WishlistTab';
+import { currentBoosterDashboard, nextBoosterBoundary, watchBoosterBoundary } from './components/common/BoosterPolicy';
 import { BoostersTab } from './components/tabs/BoostersTab';
 import { SettingsTab } from './components/tabs/SettingsTab';
 import { useDashboard } from './hooks/useDashboard';
@@ -47,6 +48,9 @@ export const App: React.FC = () => {
   } : undefined;
 
   const { dashboard, pinnedCards, loading, error, refresh, scanDeals, togglePin } = useDashboard();
+  const [, refreshBoosterStatus] = React.useReducer(n => n + 1, 0);
+  const nextBoundary = nextBoosterBoundary(dashboard, settings);
+  useEffect(() => watchBoosterBoundary(nextBoundary, refreshBoosterStatus), [nextBoundary]);
   const { journal, buyHistory, clearJournal, clearBuyHistory } = useJournal();
   const { stats, resetRoi } = useCumulativeStats();
   const { wishlist, addWish, removeWish } = useWishlist();
@@ -267,11 +271,10 @@ export const App: React.FC = () => {
             inert={activeTab !== 'boosters' ? true : undefined}
           >
             <BoostersTab
-              boosters={dashboard?.boosters}
-                sounds={dashboard?.sounds}
-                soundEvent={dashboard?.soundEvent}
+              key={dashboard?.me?.id}
+              dashboard={currentBoosterDashboard(dashboard)}
               settings={settings}
-              renaissance={dashboard?.renaissance}
+              onUpdateSettings={(partial) => { void updateSettings(partial).catch((err) => showToast(err.message)); }}
               onToast={showToast}
               onRefresh={() => refresh(false)}
             />

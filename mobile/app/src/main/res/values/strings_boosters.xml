@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="booster_mode">Pack selection</string>
+    <string name="booster_specific">Specific pack</string>
+    <string name="booster_choose">Choose a pack</string>
+    <string name="booster_current_target">Selected pack · %1$s</string>
+    <string name="booster_auto_hint">The pilot chooses a pack using your settings.</string>
+    <string name="booster_auto_recommendation">Current recommendation · %1$s</string>
+    <string name="booster_strict_hint">This profile will only open the selected pack. If it cannot be opened, the pilot waits.</string>
+    <string name="booster_strict_daily">Applies only if you select the daily pack and allow reserves.</string>
+    <string name="booster_strict_golden">The pilot waits if the golden draw requires another pack.</string>
+    <string name="booster_strict_mythic">The pilot waits if the guaranteed mythic draw requires another pack.</string>
+    <string name="booster_wait_paused">Opening paused. Check your connection, pilot and automatic opening settings.</string>
+    <string name="booster_wait_empty">Choose a pack before opening.</string>
+    <string name="booster_wait_missing">Pack missing from the list. Sync or choose another pack.</string>
+    <string name="booster_wait_stale">Outdated information. Sync this profile before opening.</string>
+    <string name="booster_wait_unknown">Cost, limit or counter unknown. Sync this profile.</string>
+    <string name="booster_wait_exhausted">No packs left or limit reached. Waiting for more packs.</string>
+    <string name="booster_wait_unavailable">This pack is currently unavailable.</string>
+    <string name="booster_wait_daily">Enable both “Daily pack” and “Use the daily pack and reserves”.</string>
+    <string name="booster_wait_bonus">“Use the daily pack and reserves” is off.</string>
+    <string name="booster_wait_reserve">Opening would use your reserved free packs.</string>
+    <string name="booster_wait_batch">Waiting for the minimum batch size.</string>
+    <string name="booster_wait_mythic">Guaranteed mythic draw protected. Choose a compatible pack or switch to Auto.</string>
+    <string name="booster_wait_golden">Golden draw protected. Choose a compatible pack or switch to Auto.</string>
+</resources>

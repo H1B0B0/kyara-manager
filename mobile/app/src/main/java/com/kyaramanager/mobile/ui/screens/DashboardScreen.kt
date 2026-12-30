@@ -277,7 +277,9 @@ fun DashboardScreen(
                     secondSnap = state.snapshots.getOrNull(1),
                     hasMultipleAccounts = state.snapshots.size >= 2,
                     onOpenBooster = {
-                        val snap = targetSnap
+                        // The overview must never open another profile's pack.
+                        val snap = scopedSnapshots.firstOrNull { it.account.id == state.selectedAccountId }
+                            ?: scopedSnapshots.singleOrNull()
                         if (snap != null) {
                             if (snap.needsLogin) onOpenKyara(snap.account.id)
                             else onOpenBooster(snap.account.id)

@@ -1,3 +1,4 @@
+import { accountBoosterCommand } from './account-boosters';
 import { useDesktopLocale } from './locale';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -313,11 +314,11 @@ export const App: React.FC = () => {
 
   const sendScopeCommand = async (type: 'km:cmd:open-recommended' | 'km:cmd:refresh') => {
     const targets = accountScope === 'single' && selected ? [selected] : data.accounts;
-    const available = targets.filter((snap) => !snap.needsLogin && !snap.isGuest && !snap.busy &&
-      (type === 'km:cmd:refresh' || snap.dashboard?.authenticated));
-    const results = await Promise.allSettled(available.map(({ account }) =>
-      window.kyaraDesktop.sendAccountCommand(account.id, { type })
-    ));
+    const results = await Promise.allSettled(targets.flatMap(snap => {
+      if (snap.needsLogin || snap.isGuest || snap.busy) return [];
+      const command = type === 'km:cmd:refresh' ? { type } : accountBoosterCommand(snap);
+      return command ? [window.kyaraDesktop.sendAccountCommand(snap.account.id, command)] : [];
+    }));
     if (!results.some(result => result.status === 'fulfilled' && result.value?.ok)) {
       throw new Error(t('content.dashboard.error'));
     }

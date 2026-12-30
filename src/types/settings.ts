@@ -1,4 +1,5 @@
 import type { Rarity } from './kyara';
+import { isStrictBoosterMode, selectedBoosterId } from '../lib/booster-selection';
 
 export type Language = 'fr' | 'en' | 'es' | 'auto';
 
@@ -221,6 +222,16 @@ export function resolveRenaissanceFocus(settings: Partial<KyaraSettings>): Rarit
 // Public UI keys are canonical; legacy keys remain synchronized for compatibility.
 export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettings {
   const settings = { ...DEFAULT_SETTINGS, ...raw };
+  if (isStrictBoosterMode(raw)) {
+    settings.autoOpenMode = 'custom';
+    settings.autoOpenCustomPackId = selectedBoosterId(raw);
+    if (settings.autoOpenCustomPackId === 'daily') settings.autoOpenDailyPack = raw.autoOpenDailyPack === true;
+  } else {
+    const ev = raw.autoOpenMode === 'recommended_ev' || raw.autoBoosterStrategy === 'ev';
+    settings.autoOpenMode = ev ? 'recommended_ev' : 'recommended_new';
+    settings.autoBoosterStrategy = ev ? 'ev' : 'new';
+    settings.autoOpenCustomPackId = '';
+  }
   settings.autoBoosterEnabled = raw.autoBoosterEnabled ?? raw.autoOpenEnabled ?? DEFAULT_SETTINGS.autoBoosterEnabled;
   settings.autoOpenEnabled = settings.autoBoosterEnabled;
   settings.autoClaimMissionsEnabled = raw.autoClaimMissionsEnabled ?? raw.autoClaimMissions ?? DEFAULT_SETTINGS.autoClaimMissionsEnabled;
@@ -304,7 +315,7 @@ export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettin
   }
   settings.batchBuyDefaultMaxPrice = mergedMaxPrices;
   settings.autoOpenGoldenSniper = raw.autoOpenGoldenSniper !== false;
-  settings.autoOpenUseBonusPacks = Boolean(raw.autoOpenUseBonusPacks ?? false);
+  settings.autoOpenUseBonusPacks = raw.autoOpenUseBonusPacks === true;
   const rawSellRarities: Rarity[] = Array.isArray(raw.autoSellRarities)
     ? Array.from(new Set(raw.autoSellRarities.filter((r): r is Rarity => VALID_RARITIES.includes(r))))
     : ['C', 'U', 'R', 'E'];
@@ -353,6 +364,12 @@ export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettin
 
 export function mergeSettings(current: Partial<KyaraSettings>, patch: Partial<KyaraSettings>): KyaraSettings {
   const synced = { ...patch };
+  if (patch.autoBoosterStrategy && patch.autoOpenMode === undefined && !isStrictBoosterMode(current)) {
+    synced.autoOpenMode = patch.autoBoosterStrategy === 'ev' ? 'recommended_ev' : 'recommended_new';
+  }
+  if (patch.autoOpenMode === 'recommended_new' && patch.autoBoosterStrategy === undefined) synced.autoBoosterStrategy = 'new';
+  if (patch.autoOpenMode != null && isStrictBoosterMode(patch) && !isStrictBoosterMode(current) &&
+      patch.autoOpenCustomPackId === undefined) synced.autoOpenCustomPackId = '';
   if (Array.isArray(patch.renaissanceTargetRarities)) synced.renaissanceTargetRaritiesExplicit = true;
   for (const [canonical, legacy] of [
     ['autoBoosterEnabled', 'autoOpenEnabled'],

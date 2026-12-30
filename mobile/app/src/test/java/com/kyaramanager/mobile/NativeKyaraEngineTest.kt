@@ -64,6 +64,9 @@ class NativeKyaraEngineTest {
             .put("autoBoosterReserveFree", 1)
             .put("autoOpenMinBatch", 5)
 
+        // Daily must not spend a guaranteed draw reserved for a different pack.
+        assertNull(NativeKyaraEngine.selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = true))
+        bootstrap.getJSONObject("me").put("pity", 239)
         val daily = NativeKyaraEngine.selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = true)
         assertNotNull(daily)
         assertEquals("daily", daily?.packId)
@@ -73,6 +76,7 @@ class NativeKyaraEngineTest {
         bootstrap.getJSONObject("packs").getJSONObject("limits").getJSONObject("daily").put("left", 0)
         assertNull(NativeKyaraEngine.selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = true))
 
+        bootstrap.getJSONObject("me").put("pity", 249)
         // Pity 249 forces exact 1 sniper pull on recommendedPity even though freePacks (4) < minBatch (5)
         val sniper = NativeKyaraEngine.selectNativeBoosterPlan(bootstrap, cachedDash, settings, dailyOnly = false)
         assertNotNull(sniper)

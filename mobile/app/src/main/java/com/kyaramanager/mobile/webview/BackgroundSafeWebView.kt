@@ -62,7 +62,8 @@ data class PendingJsMessage(
     val reqId: String,
     val messageType: String,
     val jsCall: String,
-    val queuedAtMs: Long
+    val queuedAtMs: Long,
+    val canDeliver: (() -> Boolean)? = null
 )
 
 /**

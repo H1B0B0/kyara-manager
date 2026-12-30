@@ -63,7 +63,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, isHome
           <span className={`kpi-card__sub ${me?.goldenIn !== null && me?.goldenIn !== undefined && me.goldenIn <= 1 ? 'kpi-card__sub--gold' : ''}`}>
             {me?.goldenIn !== null && me?.goldenIn !== undefined
               ? (me.goldenIn <= 1 ? t('shellKpiGolden') : t('shellKpiGoldenIn', { count: me.goldenIn }))
-              : (freePacks >= freeMax ? t('shellKpiFull') : t('shellKpiAutoReady'))}
+              : (freePacks >= freeMax ? t('shellKpiFull') : t(freePacks === 1 ? 'packFreeOne' : 'packFreeCount', { n: freePacks }))}
           </span>
           <div className={`kpi-progress${packsPulsing ? ' is-progressing' : ''}`} aria-hidden="true">
             <div className="kpi-progress__bar kpi-progress__bar--packs" style={{ width: `${boosterPct}%` }} />

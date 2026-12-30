@@ -111,6 +111,8 @@ import com.kyaramanager.mobile.core.AppLanguage
 import com.kyaramanager.mobile.core.MobileUpdateCoordinator
 import com.kyaramanager.mobile.service.KyaraNotificationHelper
 import com.kyaramanager.mobile.ui.components.AnimatedAuroraBackdrop
+import com.kyaramanager.mobile.ui.components.BoosterControls
+import com.kyaramanager.mobile.ui.components.messageId
 import com.kyaramanager.mobile.ui.components.ExpressiveMotion
 import com.kyaramanager.mobile.ui.components.LocalAnimationsActive
 import com.kyaramanager.mobile.ui.components.MultiAccountWarningDialog
@@ -265,6 +267,19 @@ private fun KyaraMobileRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val density = LocalDensity.current
     val cs = MaterialTheme.colorScheme
+    val boosterControls = remember(runtime) { BoosterControls(runtime.store) }
+
+    fun runCockpitAction(id: String, cmd: String, label: String, onDone: (Boolean, String) -> Unit) {
+        if (cmd == "km:cmd:open-recommended") {
+            boosterControls.openRecommended(
+                accountId = id,
+                onWait = { onDone(false, context.getString(it.messageId)) },
+                onOpen = { selection -> runtime.runCockpitAction(id, cmd, label, onDone, selection) }
+            )
+        } else {
+            runtime.runCockpitAction(id, cmd, label, onDone)
+        }
+    }
 
     val qrLauncher = rememberLauncherForActivityResult(ScanContract()) { scanResult ->
         val contents = scanResult?.contents
@@ -402,7 +417,7 @@ private fun KyaraMobileRoot(
                                     onInstallUpdate = { runtime.downloadAndInstallUpdate() },
                                     onOpenTrades = { runtime.setActiveTab(MobileTab.ACTIVITY, activitySection = 1) },
                                     onOpenBooster = { id ->
-                                        runtime.runCockpitAction(id, "km:cmd:open-recommended", context.getString(R.string.shell_booster_open)) { _, msg ->
+                                        runCockpitAction(id, "km:cmd:open-recommended", context.getString(R.string.shell_booster_open)) { _, msg ->
                                             runtime.showStatusBanner(msg)
                                         }
                                     },
@@ -412,10 +427,12 @@ private fun KyaraMobileRoot(
                                 MobileTab.COCKPIT -> CockpitScreen(
                                     state = state,
                                     pool = runtime.webViewPool,
+                                    boosterControls = boosterControls,
+                                    onSyncAccount = runtime::syncAccount,
                                     readSettings = { runtime.readAccountSettings(it) },
                                     onSelectAccount = { runtime.selectAccount(it) },
                                     onPatchSettings = { id, patch -> runtime.patchAccountSettings(id, patch) },
-                                    onRunCommand = { id, cmd, label, onDone -> runtime.runCockpitAction(id, cmd, label, onDone) }
+                                    onRunCommand = ::runCockpitAction
                                 )
 
                                 MobileTab.ACTIVITY -> ActivityScreen(

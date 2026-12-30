@@ -25,6 +25,24 @@ describe('content command safeguards', () => {
     const message = (payload: any) => new Promise<any>((resolve) => chrome.runtime.onMessage.emit(payload, {}, resolve));
     return { state, message, data };
   }
+  it.each(['profile', 'target', 'toAuto', 'toCustom', 'A/B/A', 'pause-resume'])(
+    'rejects a stale recommended opening delivered after a change (%s)', async change => {
+      const { state, message, data } = await start();
+      const { executeAutoOpenBoosters } = await import('../src/content/automation/live-opening');
+      data.settings = { masterEnabled: true, autoBoosterEnabled: true, dryRun: false,
+        autoOpenMode: change === 'toAuto' ? 'recommended_new' : 'custom',
+        autoOpenCustomPackId: change === 'target' ? 'other' : 'event' };
+      mocks.snapshot.mockImplementationOnce(async () => {
+        if (change === 'A/B/A') state.boosterRevision += 2;
+        if (change === 'pause-resume') state.settingsRevision += 2;
+        return { authenticated: true, me: { id: change === 'profile' ? 'b' : 'a' } };
+      });
+      const result = await message({ type: 'km:cmd:open-recommended', expectedPlayerId: 'a',
+        expectedPackId: change === 'toCustom' ? null : 'event' });
+      expect(result.ok).toBe(false);
+      expect(mocks.snapshot).toHaveBeenCalled();
+      expect(executeAutoOpenBoosters).not.toHaveBeenCalled();
+    });
   it('rejects negative quantities and protected cards before sending a recycle request', async () => {
     const { message } = await start();
     expect((await message({ type: 'km:cmd:single-recycle', characterId: 1, qty: -1 })).ok).toBe(false);

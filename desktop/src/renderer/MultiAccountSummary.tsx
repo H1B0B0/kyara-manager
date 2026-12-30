@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, ChevronRight, Gem, Gift, ListChecks, RefreshCw, Store } from 'lucide-react';
 import type { AccountSnapshot, AutoTradeStatus, SharedHubStats } from '../shared/types';
-import { aggregateMetrics, extractAccountMetrics } from './dashboard-metrics';
+import { aggregateMetrics } from './dashboard-metrics';
+import { canOpenAccountBoosters } from './account-boosters';
 import { useDesktopLocale } from './locale';
 
 interface SummaryProps {
@@ -21,16 +22,7 @@ export function MultiAccountSummary({ accounts, onOpenReadyBoosters, onSyncScope
   const totals = useMemo(() => aggregateMetrics(synced), [synced]);
   const multi = accounts.length > 1;
   const canSync = accounts.some((a) => !a.needsLogin && !a.isGuest && !a.busy);
-  const canOpen = synced.some((a) => {
-    if (a.busy) return false;
-    const m = extractAccountMetrics(a);
-    const reserve = Number(a.settings?.autoBoosterReserveFree) || 0;
-    return m.freePacks > reserve || (a.settings?.autoOpenUseBonusPacks && (
-      m.bonusPacks > 0 || a.dashboard?.boosters?.all?.some((p: { autoOpenableFreeCount?: number }) =>
-        (p.autoOpenableFreeCount ?? 0) > 0
-      )
-    ));
-  });
+  const canOpen = synced.some(canOpenAccountBoosters);
   const run = async (action: 'open' | 'sync') => {
     if (pending) return;
     setPending(action);

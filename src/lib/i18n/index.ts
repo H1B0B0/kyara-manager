@@ -2,14 +2,15 @@ import type { Language } from '../../types/settings';
 import { fr } from './fr';
 import { en } from './en';
 import { es } from './es';
+import { boosterTranslations } from './booster';
 import { CHROME_PANELS } from './chrome-panels';
 import { CHROME_SHELL } from './chrome-shell';
 import { resolveLanguage, type SupportedLanguage } from './language';
 
 export const TRANSLATIONS: Record<SupportedLanguage, Record<string, any>> = {
-  fr: { ...fr, ...CHROME_PANELS.fr, ...CHROME_SHELL.fr },
-  en: { ...en, ...CHROME_PANELS.en, ...CHROME_SHELL.en },
-  es: { ...es, ...CHROME_PANELS.es, ...CHROME_SHELL.es }
+  fr: { ...fr, ...CHROME_PANELS.fr, ...CHROME_SHELL.fr, ...boosterTranslations.fr },
+  en: { ...en, ...CHROME_PANELS.en, ...CHROME_SHELL.en, ...boosterTranslations.en },
+  es: { ...es, ...CHROME_PANELS.es, ...CHROME_SHELL.es, ...boosterTranslations.es }
 };
 
 let currentLang: SupportedLanguage = 'fr';

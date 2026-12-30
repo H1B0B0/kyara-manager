@@ -5,6 +5,9 @@ import { setLanguage } from '../lib/i18n';
 export const state = {
   currentSettings: { ...DEFAULT_SETTINGS } as KyaraSettings,
   settingsRevision: 0,
+  // Invalidate queued pulls when the session, snapshot or counters change.
+  boosterRevision: 0,
+  boosterObservedAt: 0,
   isCycleRunning: false,
   isMarketWatchRunning: false,
   isOperationRunning: false,

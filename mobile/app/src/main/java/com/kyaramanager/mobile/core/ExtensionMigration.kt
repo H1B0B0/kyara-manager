@@ -35,6 +35,7 @@ object ExtensionMigration {
 
         val sanitizedSettings = JSONObject(rawSettings.toString()).apply {
             remove("masterEnabled")
+            BoosterSettings.normalize(this)
         }
 
         val pinned = JSONArray()
