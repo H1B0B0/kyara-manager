@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.kyaramanager.mobile"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kyaramanager.mobile"
@@ -60,6 +60,9 @@ android {
         }
         create("play") {
             dimension = "distribution"
+            targetSdk = 36
+            versionCode = 18
+            versionName = "1.3.5"
             buildConfigField("boolean", "ALLOW_SELF_UPDATE", "false")
         }
     }
