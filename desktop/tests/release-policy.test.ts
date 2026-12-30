@@ -10,8 +10,15 @@ import { notarizeSignedMac } from '../scripts/notarize-mac.mjs';
 vi.mock('@electron/notarize', () => ({ notarize: vi.fn() }));
 import {
   artifactDigest, assertAuthenticode, assertDeveloperId, assets, checksum, releaseTag,
-  signingConfig, verifyMacSignature, verifyUpdateInfo
+  native, signingConfig, verifyMacSignature, verifyUpdateInfo
 } from '../scripts/release-policy.mjs';
+
+it('executes the native tool entry point with per-call arguments and fails closed on errors', () => {
+  const sample = 'review path with spaces';
+  expect(native(process.execPath, ['-e', 'console.log(process.env.KM_TEST_TARGET)'],
+    { KM_TEST_TARGET: sample }).trim()).toBe(sample);
+  expect(() => native(process.execPath, ['-e', 'process.exit(1)'])).toThrow('verification failed');
+});
 
 // No real signing material. The native tools are exercised separately on unsigned
 // review packages, while these tests cover the acceptance paths on every OS.

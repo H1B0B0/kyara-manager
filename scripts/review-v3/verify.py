@@ -48,8 +48,13 @@ def verify_zip(archive, prefix, expected):
 
 
 if target == "extension":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from check_cws_release import verify_package
     package = dist / "kyara-manager-cws.zip"
     record(package)
+    version = verify_package(*(json.loads(Path(file).read_bytes()) for file in
+                              ("package.json", "package-lock.json", "manifest.json")), package.read_bytes())
+    check(version == plan["extension"], "Wrong CWS version")
     expected = dict(files)
     for name in ("LICENSE", "background/service-worker.js"):
         expected[name] = digest((dist / name).read_bytes())

@@ -29,6 +29,8 @@ def git(*args):
 
 
 if __name__ == "__main__":
+    if git("rev-parse", "--is-shallow-repository") != "false":
+        raise ValueError("A full checkout is required")
     path = "mobile/app/build.gradle.kts"
     version, code = source_version(Path(path).read_text(encoding="utf-8"))
     previous = [("1.3.5", 18)]  # reserved for the separate, unpublished SDK 36 candidate
@@ -38,7 +40,8 @@ if __name__ == "__main__":
             previous.append((tag.removeprefix("mobile-v"), source_version(old_source)[1]))
     validate(version, code, os.environ["GITHUB_REF"], git("rev-parse", "HEAD"),
              git("rev-parse", "origin/main"), previous, os.environ)
-    if git("rev-parse", f"mobile-v{version}^{{commit}}") != os.environ["GITHUB_SHA"]:
+    if git("rev-parse", f"mobile-v{version}^{{commit}}") != git("rev-parse", "HEAD") or \
+            git("rev-parse", os.environ["GITHUB_SHA"] + "^{commit}") != git("rev-parse", "HEAD"):
         raise ValueError("Unexpected tag commit")
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print(f"version={version}\ncode={code}", file=out)

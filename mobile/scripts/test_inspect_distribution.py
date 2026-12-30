@@ -36,14 +36,21 @@ class DistributionTest(unittest.TestCase):
         self.play = self.root / "play.apk"
         self.bundle = self.root / "play.aab"
         self.jar = self.root / "bundletool.jar"
+        dist = self.root / "dist"
+        shared = {"manifest.json": b'{"version":"2.9.0"}', "sidepanel/index.html": b"panel", "content/content.js": b"js"}
+        for name, data in shared.items():
+            (dist / name).parent.mkdir(exist_ok=True, parents=True)
+            (dist / name).write_bytes(data)
         self.args = [
             "--direct", str(self.direct), "--play", str(self.play),
             "--bundle", str(self.bundle), "--bundletool", str(self.jar),
-            "--report", str(self.report),
+            "--report", str(self.report), "--extension-dist", str(dist),
         ]
         for path in (self.direct, self.play, self.bundle):
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
                 prefix = "base/" if path == self.bundle else ""
+                for name, data in shared.items():
+                    archive.writestr(prefix + "assets/extension/" + name, data)
                 if prefix:
                     archive.writestr("base/manifest/AndroidManifest.xml", b"fixture")
                 archive.writestr(prefix + "lib/arm64-v8a/libexample.so", elf(183))
@@ -111,6 +118,12 @@ class DistributionTest(unittest.TestCase):
         self.assertEqual(report["ok"], expected, report)
         self.assertEqual(bool(report["errors"]), not expected)
         return report
+
+    def test_rejects_stale_embedded_extension_on_all_channels(self):
+        (self.root / "dist/manifest.json").write_text('{"version":"2.9.1"}')
+        errors = self.inspect(False)["errors"]
+        self.assertEqual(len(errors), 3)
+        self.assertTrue(all("Embedded extension differs" in e for e in errors))
 
     def test_complete_release_checks_both_apks_and_the_bundle(self):
         report = self.inspect(True)

@@ -49,6 +49,18 @@ def commits():
 
 
 class ReleasePolicyTest(unittest.TestCase):
+    def test_require_complete_history_and_increasing_numeric_version(self):
+        for shallow, tags, ok in [("false", "v2.8.29\nv2.9.4", True),
+                                  ("false", "v2.10.0\nv2.9.4", False),
+                                  ("true", "v2.9.4", False)]:
+            with self.subTest(tags=tags, shallow=shallow), \
+                    patch.object(gate.subprocess, "check_output", side_effect=[shallow, tags]):
+                if ok:
+                    gate.check_history(VERSION)
+                else:
+                    with self.assertRaises(ValueError):
+                        gate.check_history(VERSION)
+
     def test_exact_release_and_reused_artifact(self):
         inputs = metadata()
         version = verify_package(*inputs)
@@ -67,6 +79,8 @@ class ReleasePolicyTest(unittest.TestCase):
             "push.json": json.dumps(PUSH)
         }
         with patch.object(gate, "resolve_commit", commits().__getitem__), \
+             patch.object(gate.subprocess, "check_output", side_effect=lambda command, **kw:
+                          "false" if command[1] == "rev-parse" else "v2.8.29\nv2.9.4"), \
              patch.object(Path, "read_bytes", lambda path: files[path.name]), \
              patch.object(gate.os, "environ", {**ENV, "GITHUB_EVENT_PATH": "push.json"}):
             output = io.StringIO()

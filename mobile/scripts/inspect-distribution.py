@@ -2,6 +2,7 @@
 """Check Direct and Play release artifacts offline. Signature checks run separately."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -161,10 +162,28 @@ def native_libraries(path):
     return loads
 
 
+def check_extension(path, bundle, dist):
+    prefix = ("base/" if bundle else "") + "assets/extension/"
+    expected = {p.relative_to(dist).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                for d in ("icons", "content", "sidepanel") for p in (dist / d).rglob("*") if p.is_file()}
+    manifest = (dist / "manifest.json").read_bytes()
+    expected["manifest.json"] = hashlib.sha256(manifest).hexdigest()
+    version = json.loads(manifest)["version"]
+    if not version or not {"content/content.js", "sidepanel/index.html"}.issubset(expected):
+        raise ValueError("Missing extension assets")
+    with zipfile.ZipFile(path) as archive:
+        files = [entry for entry in archive.infolist() if entry.filename.startswith(prefix) and not entry.is_dir()]
+        actual = {entry.filename[len(prefix):]: hashlib.sha256(archive.read(entry)).hexdigest() for entry in files}
+    if len(files) != len(expected) or actual != expected:
+        raise ValueError("Embedded extension differs from the synchronized build")
+    return {"version": version, "sha256": actual}
+
+
 def inspect_artifact(args, label, path, result):
     if not path.is_file() or path.stat().st_size == 0:
         raise ValueError(f"Missing or empty file {path.name}")
     result["sizeBytes"] = path.stat().st_size
+    result["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     if label == "bundle":
         java = ("java", "-jar", args.bundletool)
         run(*java, "validate", f"--bundle={path}")
@@ -183,6 +202,7 @@ def inspect_artifact(args, label, path, result):
         run(zipalign, "-c", "-P", "16", "4", path)
         result["zipaligned16K"] = True
     result["loadAlignments"] = native_libraries(path)
+    result["extension"] = check_extension(path, label == "bundle", args.extension_dist)
     direct = label == "direct"
     expected = {
         "applicationId": args.application_id,
@@ -206,6 +226,7 @@ def main(argv=None):
     parser.add_argument("--direct-target", type=int, default=35)
     parser.add_argument("--play-target", type=int, default=36)
     parser.add_argument("--build-tools-version", default="36.0.0")
+    parser.add_argument("--extension-dist", type=Path, default=Path(__file__).resolve().parents[2] / "dist")
     args = parser.parse_args(argv)
     if args.report.resolve() in {p.resolve() for p in (args.direct, args.play, args.bundle, args.bundletool)}:
         parser.error("--report must be distinct from all inputs")

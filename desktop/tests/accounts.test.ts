@@ -143,8 +143,11 @@ describe('AccountStore', () => {
     expect(JSON.parse(rawAfterFlush)).toMatchObject({ step: 2, payload: { nested: [1, 2, 3] } });
 
     store.storageSet(acc.id, 'local', { step: 3 });
-    await new Promise((r) => setTimeout(r, 90));
-    const rawAfterDebounce = fs.readFileSync(storageFile, 'utf8');
-    expect(JSON.parse(rawAfterDebounce)).toMatchObject({ step: 3 });
+    // The timer only starts the async write. Wait for the atomic rename too,
+    // including on hosts busy packaging the other review targets.
+    await vi.waitFor(() => {
+      const rawAfterDebounce = fs.readFileSync(storageFile, 'utf8');
+      expect(JSON.parse(rawAfterDebounce)).toMatchObject({ step: 3 });
+    }, { timeout: 2000, interval: 20 });
   });
 });

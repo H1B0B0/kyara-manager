@@ -13,7 +13,7 @@ export function check(condition, reason) {
 }
 
 export function native(tool, args, extraEnv = {}) {
-  const result = spawnSync(tool, args, { encoding: 'utf8', windowsHide: true, env: { ...env, ...extraEnv } });
+  const result = spawnSync(tool, args, { encoding: 'utf8', windowsHide: true, env: { ...process.env, ...extraEnv } });
   if (result.error) throw result.error;
   check(result.status === 0, tool + ' verification failed: ' + result.stderr);
   return result.stdout + '\n' + result.stderr;

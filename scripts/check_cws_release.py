@@ -53,6 +53,17 @@ def verify_release(env, event, version, commit):
             "Tag, event, checkout and main must point to the same commit")
 
 
+def check_history(version):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    require(git("rev-parse", "--is-shallow-repository") == "false", "A full checkout is required")
+    current = tuple(map(int, version.split(".")))
+    for tag in git("tag", "--list", "v*").splitlines():
+        if tag != "v" + version and re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+            require(current > tuple(map(int, tag[1:].split("."))), "Extension version must increase")
+
+
 def resolve_commit(ref):
     return subprocess.check_output(
         ["git", "rev-parse", "--verify", ref + "^{commit}"], cwd=ROOT, text=True
@@ -75,6 +86,7 @@ def main():
     version = verify_package(package, lock, manifest, archive)
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
     verify_release(os.environ, event, version, resolve_commit)
+    check_history(version)
     print("sha256=" + package_digest(archive, args.expected_sha256))
 
 
