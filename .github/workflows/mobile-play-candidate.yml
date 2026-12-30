@@ -1,4 +1,4 @@
-name: Check Direct and Play SDK 36 with disposable signers
+name: Verify SDK 36 artifacts and reject unsigned Android releases
 
 on:
   workflow_call:
@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   inspect:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/review/v3-sdk36-safety'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/review/v3-final-candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
@@ -43,17 +43,18 @@ jobs:
           tasks=(:app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:assembleDirectRelease :app:assemblePlayRelease :app:bundlePlayRelease)
           ./gradlew --dry-run "${tasks[@]}" --console=plain > ../review-results/task-graph.txt
           # AGP also runs signPlayReleaseBundle to finalize an unsigned AAB.
-          # Check the bytes themselves for signatures in rehearse-signers.py.
+          # The production verifier below must independently reject all three outputs.
           if grep -Ei ':validateSigning|:create.*Keystore' ../review-results/task-graph.txt; then exit 1; fi
           ./gradlew "${tasks[@]}" --max-workers=2 --console=plain
       - name: Check release manifests, Direct permissions, native alignment and bundletool
         run: |
           args=(--direct mobile/app/build/outputs/apk/direct/release/app-direct-release-unsigned.apk
                 --play mobile/app/build/outputs/apk/play/release/app-play-release-unsigned.apk
-                --bundle mobile/app/build/outputs/bundle/playRelease/app-play-release.aab
-                --bundletool "$RUNNER_TEMP/bundletool.jar")
-          python3 -B mobile/scripts/inspect-distribution.py "${args[@]}" --report review-results/android.json
-          python3 -B mobile/scripts/rehearse-signers.py "${args[@]}" --gradle --report review-results/signers.json
+                --bundle mobile/app/build/outputs/bundle/playRelease/app-play-release.aab)
+          python3 -B mobile/scripts/inspect-distribution.py "${args[@]}" \
+            --bundletool "$RUNNER_TEMP/bundletool.jar" --report review-results/android.json
+          python3 -B mobile/scripts/check_unsigned.py "${args[@]}" \
+            --inspection review-results/android.json --report review-results/unsigned-rejections.json
       - name: Collect only test and inspection reports
         if: always()
         uses: actions/upload-artifact@v4

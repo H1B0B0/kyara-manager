@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { requireSignedPackage } from './verify-cws-signature.mjs';
 
 // Local packaging and manually dispatched checks never authorize a submission.
 const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -19,11 +20,6 @@ const clientId = process.env.CHROME_CLIENT_ID;
 const clientSecret = process.env.CHROME_CLIENT_SECRET;
 const refreshToken = process.env.CHROME_REFRESH_TOKEN;
 
-if (!extensionId || !clientId || !clientSecret || !refreshToken) {
-  console.error('❌ Variables CWS manquantes (CHROME_EXTENSION_ID, CHROME_CLIENT_ID, CHROME_CLIENT_SECRET, CHROME_REFRESH_TOKEN).');
-  process.exit(1);
-}
-
 const resolvedZip = path.resolve(zipPath);
 if (!fs.existsSync(resolvedZip)) {
   console.error(`❌ Fichier introuvable : ${resolvedZip}`);
@@ -32,8 +28,14 @@ if (!fs.existsSync(resolvedZip)) {
 
 // Upload the very same bytes checked here, even if the file changes later.
 const zipBuffer = fs.readFileSync(resolvedZip);
+requireSignedPackage(zipBuffer);
 if (createHash('sha256').update(zipBuffer).digest('hex') !== expectedDigest) {
   console.error('Le ZIP ne correspond pas au paquet vérifié.');
+  process.exit(1);
+}
+
+if (!extensionId || !clientId || !clientSecret || !refreshToken) {
+  console.error('❌ Variables CWS manquantes (CHROME_EXTENSION_ID, CHROME_CLIENT_ID, CHROME_CLIENT_SECRET, CHROME_REFRESH_TOKEN).');
   process.exit(1);
 }
 

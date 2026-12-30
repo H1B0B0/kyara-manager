@@ -36,6 +36,29 @@ const marketChanges = {
 const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]> = {
   desktop: [
     {
+      version: '1.4.0',
+      changes: {
+        fr: [
+          'Sur chaque fiche de compte, consulte tes sons et ton solde de notes. Clique sur Kyara Records pour écouter tes sons en jeu.',
+          'Tu peux couper ou réactiver le son du jeu affiché. Les comptes en arrière-plan restent muets.',
+          'Filtre le tableau de bord, les collections, l’activité et l’économie par compte. Chaque compte garde son mode de jeu et ses réglages.',
+          'Le mode Mini et la galerie respectent le réglage de réduction des animations. Les reflets des cartes s’arrêtent quand tu masques la fenêtre.'
+        ],
+        en: [
+          'Each account card shows your sounds and Notes balance. Click Kyara Records to listen in the game.',
+          'Mute or unmute the game you’re viewing. Background accounts stay muted.',
+          'Filter the dashboard, collections, activity and economy by account. Each account keeps its own game mode and settings.',
+          'Mini mode and the gallery follow your reduced motion preference. Card shimmer pauses when you hide the window.'
+        ],
+        es: [
+          'En la ficha de cada cuenta puedes ver tus sonidos y tu saldo de notas. Haz clic en Kyara Records para escucharlos en el juego.',
+          'Puedes activar o silenciar el sonido del juego en pantalla. Las cuentas en segundo plano siguen silenciadas.',
+          'Filtra el panel, las colecciones, la actividad y la economía por cuenta. Cada cuenta conserva su modo de juego y sus ajustes.',
+          'El modo Mini y la galería respetan tu preferencia de reducir el movimiento. Los reflejos de las cartas se detienen al ocultar la ventana.'
+        ]
+      }
+    },
+    {
       version: '1.3.11',
       changes: {
         fr: [
@@ -160,6 +183,29 @@ const releaseNotes: Record<ReleaseNotesPlatform, readonly LocalizedReleaseNote[]
     }
   ],
   extension: [
+    {
+      version: '2.9.0',
+      changes: {
+        fr: [
+          'Dans Boosters, suis ta collection de sons et ton solde de notes. Ouvre Kyara Records pour écouter tes sons en jeu.',
+          'Compare tes chances de tirer une nouvelle carte. Selon le booster, tu vois aussi le quota restant pour la journée et la garantie de carte vedette.',
+          'Dans Envies, autorise l’achat automatique carte par carte et fixe tes budgets. Renaissance peut acheter hors liste si tu l’actives.',
+          'Le bouton Scanner analyse le marché sans acheter. La pause bloque les achats suivants, mais une demande déjà envoyée peut aboutir.'
+        ],
+        en: [
+          'In Boosters, track your sound collection and your Notes balance. Open Kyara Records to listen in the game.',
+          'Compare your chances of pulling a new card. Pack details also show how many openings you have left today and any featured card guarantee.',
+          'In Wishlist, choose which cards to buy automatically and set a budget for each. Rebirth can buy cards outside your list when enabled.',
+          'Scan checks the market without buying. Pausing stops further purchases, but a purchase already in progress may still go through.'
+        ],
+        es: [
+          'En Sobres, consulta tu colección de sonidos y tu saldo de notas. Abre Kyara Records para escucharlos en el juego.',
+          'Compara tus probabilidades de sacar una carta nueva. La ficha de cada sobre muestra el cupo diario restante y la garantía de carta destacada cuando corresponda.',
+          'En Deseos, elige qué cartas comprar automáticamente y fija un presupuesto por carta. Si activas Renacimiento, el piloto puede comprar fuera de la lista.',
+          'Escanear el mercado no genera compras. Al pausar el piloto, una compra ya enviada puede completarse, pero no se iniciarán otras.'
+        ]
+      }
+    },
     {
       version: '2.8.29',
       changes: {

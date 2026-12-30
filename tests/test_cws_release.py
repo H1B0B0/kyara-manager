@@ -148,6 +148,11 @@ class ReleasePolicyTest(unittest.TestCase):
         build, publish = workflow.split("\n  publish:\n")
         self.assertNotIn("contents: write", build)
         self.assertNotIn("secrets.", build)
+        self.assertNotIn("continue-on-error", build)
+        self.assertLess(build.index("verify-cws-signature.mjs"), build.index("check_cws_release.py >>"))
+        self.assertLess(build.index("if: success() && steps.release-check.outputs.sha256 != ''"),
+                        build.index("actions/upload-artifact"))
+        self.assertLess(publish.index("verify-cws-signature.mjs"), publish.index("action-gh-release"))
         self.assertNotIn("publish_cws", workflow)
         self.assertIn("github.event_name == 'push'", publish.split("steps:")[0])
         self.assertIn("needs.build-and-test.outputs.cws_sha256 != ''", publish.split("steps:")[0])

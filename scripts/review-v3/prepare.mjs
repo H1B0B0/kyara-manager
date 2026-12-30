@@ -19,7 +19,8 @@ for (const channel of ['extension', 'desktop', 'android']) {
 }
 assert(plan.code > Math.max(plan.base.code, plan.reservedPlay.code));
 fs.mkdirSync(dest); // fail on reuse, including existing checkouts
-const archive = execFileSync('git', ['archive', '--format=tar', sha], { maxBuffer: 128 * 1024 * 1024 });
+const archive = execFileSync('git', ['-c', 'core.autocrlf=false', 'archive', '--format=tar', sha],
+  { maxBuffer: 128 * 1024 * 1024 });
 execFileSync('tar', ['-xf', '-'], { cwd: dest, input: archive });
 process.chdir(dest);
 fs.mkdirSync('review-results');
@@ -30,25 +31,18 @@ for (const [prefix, channel] of [['', 'extension'], ['desktop/', 'desktop']]) {
   for (const file of files) {
     const data = JSON.parse(fs.readFileSync(prefix + file, 'utf8'));
     for (const meta of file === 'package-lock.json' ? [data, data.packages['']] : [data]) {
-      assert.equal(meta.version, plan.base[channel], 'Recheck the public version before preparing ' + channel);
-      meta.version = plan[channel];
+      assert.equal(meta.version, plan[channel], 'Candidate version mismatch in ' + prefix + file);
     }
-    writeJson(prefix + file, data);
   }
 }
 
-// Debug review artifacts stay unsigned. Release rehearsal keys are supplied by
-// the isolated SDK 36 job only, never by this preparation script.
+// Check the committed Gradle config. No rewriting and no signing credentials.
 const gradle = 'mobile/app/build.gradle.kts';
-let source = fs.readFileSync(gradle, 'utf8').replace(/\r\n/g, '\n');
-function replaceOnce(pattern, value) {
-  assert.equal(source.split(pattern).length, 2, 'Unexpected Gradle layout: ' + pattern);
-  source = source.replace(pattern, value);
-}
+const source = fs.readFileSync(gradle, 'utf8');
 assert.deepEqual([...source.matchAll(/versionCode\s*=\s*(\d+)/g)].map(m => Number(m[1])), [plan.code]);
 assert.deepEqual([...source.matchAll(/versionName\s*=\s*"([^"]+)"/g)].map(m => m[1]), [plan.android]);
 assert.doesNotMatch(source, /signingConfigs\.getByName\("debug"\)/);
-replaceOnce('        debug {\n', '        debug {\n            signingConfig = null\n');
-fs.writeFileSync(gradle, source);
+assert(!process.env.ANDROID_KEYSTORE_PATH, 'The candidate check requires an unsigned build');
+assert.match(source, /compileSdk\s*=\s*36\b/);
 writeJson('review-results/plan.json', plan);
 console.log(plan);

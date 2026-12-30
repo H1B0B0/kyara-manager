@@ -4,13 +4,14 @@ import os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { load } from 'js-yaml';
 import { createHash } from 'node:crypto';
+import { buildBlockMap } from 'app-builder-lib/out/targets/blockmap/blockmap.js';
 import { notarize } from '@electron/notarize';
 import { notarizeSignedMac } from '../scripts/notarize-mac.mjs';
 
 vi.mock('@electron/notarize', () => ({ notarize: vi.fn() }));
 import {
   artifactDigest, assertAuthenticode, assertDeveloperId, assets, checksum, releaseTag,
-  native, signingConfig, verifyMacSignature, verifyUpdateInfo
+  native, signingConfig, UnsignedArtifact, verifyBlockmap, verifyMacSignature, verifyUpdateInfo
 } from '../scripts/release-policy.mjs';
 
 it('executes the native tool entry point with per-call arguments and fails closed on errors', () => {
@@ -70,7 +71,13 @@ describe('Desktop distribution trust policy', () => {
     const verified = packaging.findIndex((step: any) => step.id === 'verified');
     expect(verified).toBeGreaterThan(0);
     expect(upload).toBeGreaterThan(verified);
+    expect(packaging.filter((step: any) => step.uses?.startsWith('actions/upload-artifact@'))).toHaveLength(1);
+    expect(packaging[verified].run).toBe('node desktop/scripts/desktop-release.mjs verify ${{ matrix.name }}');
+    expect(packaging[verified]['continue-on-error']).toBeUndefined();
+    expect(packaging[upload].if).toContain("success() && steps.verified.outcome == 'success'");
+    expect(packaging[upload].if).toContain("steps.verified.outputs[format('{0}_digest', matrix.name)] != ''");
     expect(packaging[upload].with.path).toBe('desktop/release/verified/');
+    expect(packaging[upload].with['if-no-files-found']).toBe('error');
     expect(workflow.jobs.package.env.DESKTOP_MAC_CERT_SHA256).toContain('vars.DESKTOP_MAC_CERT_SHA256');
     expect(workflow.jobs.publish.needs).toBe('package');
     const publish = workflow.jobs.publish.steps;
@@ -176,6 +183,47 @@ describe('Desktop distribution trust policy', () => {
         return macTool(tool, args);
       })).toThrow('Rejected by ' + step);
     }
+  });
+
+  it('only treats an explicit negative signature result as proof of rejection', () => {
+    expect(() => assertAuthenticode({ status: 'NotSigned' }, {})).toThrow(UnsignedArtifact);
+    expect(() => assertAuthenticode({ status: 'HashMismatch' }, {})).not.toThrow(UnsignedArtifact);
+    expect(() => assertAuthenticode(valid, {})).not.toThrow(UnsignedArtifact);
+    expect(() => verifyMacSignature('app.app', {}, () => 'Signature=adhoc')).toThrow(UnsignedArtifact);
+    expect(() => verifyMacSignature('image.dmg', {}, () => {
+      throw new Error('codesign: code object is not signed at all');
+    })).toThrow(UnsignedArtifact);
+    expect(() => verifyMacSignature('image.dmg', {}, () => {
+      throw new Error('codesign: tool missing');
+    })).not.toThrow(UnsignedArtifact);
+  });
+
+  it.each(['win', 'mac'])('checks %s review metadata and electron-builder block maps against each actual file', async target => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'km-review-maps-'));
+    temp.push(dir);
+    const { updates, images } = assets(target, '4.0.1');
+    const entries = [];
+    for (const [index, url] of [...updates, ...images].entries()) {
+      const file = path.join(dir, url);
+      fs.writeFileSync(file, Buffer.alloc(100_000 + index, index + 10));
+      const { sha512, size } = await buildBlockMap(file, 'gzip', file + '.blockmap');
+      entries.push({ url, sha512, size });
+      await expect(verifyBlockmap(file)).resolves.toBeUndefined();
+    }
+    const info = { version: '4.0.1', path: updates[0], sha512: entries[0].sha512, files: entries };
+    const inspect = () => verifyUpdateInfo(info, target, '4.0.1', dir, true);
+    await expect(inspect()).resolves.toBeUndefined();
+    if (target === 'mac') {
+      // The signed distribution must still use ZIP-only metadata after DMG stapling.
+      await expect(verifyUpdateInfo(info, target, '4.0.1', dir)).rejects.toThrow('metadata');
+      const last = entries.pop()!;
+      await expect(inspect()).rejects.toThrow('metadata');
+      entries.push(last);
+    }
+    const file = path.join(dir, entries.at(-1)!.url);
+    fs.writeFileSync(file, Buffer.alloc(fs.statSync(file).size, 99));
+    await expect(verifyBlockmap(file)).rejects.toThrow('checksum');
+    await expect(inspect()).rejects.toThrow('checksum');
   });
 
   it.each(['win', 'mac'])('binds every %s artifact, updater URL and checksum to the verified set', async target => {

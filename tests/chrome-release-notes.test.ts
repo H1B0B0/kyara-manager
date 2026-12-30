@@ -35,14 +35,14 @@ describe('Chrome release notes', () => {
 
   it('uses the selected language for the passive alert and the history dialog', () => {
     mockChrome();
-    const installedVersion = '2.8.26';
+    const installedVersion = '2.9.0';
     const language = 'es';
     const alert = renderToStaticMarkup(createElement(UpdateNotice, {
       unreadReleaseNotesVersion: installedVersion,
       releaseNotesLanguage: language,
       onOpenReleaseNotes: () => {}
     }));
-    expect(alert).toContain('Novedades de la v2.8.26');
+    expect(alert).toContain('Novedades de la v2.9.0');
     expect(alert).not.toContain('role="dialog"');
 
     const history = renderToStaticMarkup(createElement(ReleaseNotesHistory, {
@@ -53,7 +53,8 @@ describe('Chrome release notes', () => {
       onClose: () => {}
     }));
     expect(history).toContain('Notas de actualización');
-    expect(history).toContain('Versión instalada · v2.8.26');
+    expect(history).toContain('Versión instalada · v2.9.0');
+    expect(history).toContain('En Sobres, consulta tu colección de sonidos');
     expect(history).toContain('El panel de Chrome recupera sus fondos');
     expect(history).toContain('Cerrar');
   });

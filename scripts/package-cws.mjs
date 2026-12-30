@@ -50,13 +50,27 @@ const includeTargets = [
   'sidepanel'
 ];
 
+// Both candidate and release run on Linux. Fix ZIP metadata there so an
+// offline signature remains valid when the exact sources are rebuilt.
+function entries(name) {
+  const file = path.join(distDir, name);
+  const stat = fs.lstatSync(file);
+  if (stat.isDirectory()) return fs.readdirSync(file)
+    .filter(child => child !== '.DS_Store').flatMap(child => entries(name + '/' + child));
+  if (!stat.isFile()) throw new Error('Invalid CWS entry ' + name);
+  fs.chmodSync(file, 0o644);
+  fs.utimesSync(file, 946684800, 946684800);
+  return [name];
+}
+
 // Windows ships bsdtar with ZIP support. Keep the same allow-list on every OS.
 const command = process.platform === 'win32' ? 'tar.exe' : 'zip';
 const args = process.platform === 'win32'
   ? ['-a', '-cf', 'kyara-manager-cws.zip', '--exclude=*.DS_Store', ...includeTargets]
-  : ['-r', '-q', 'kyara-manager-cws.zip', ...includeTargets, '-x', '*.DS_Store'];
+  : ['-X', '-q', 'kyara-manager-cws.zip', ...includeTargets.flatMap(entries).sort()];
 execFileSync(command, args, {
   cwd: distDir,
+  env: { ...process.env, TZ: 'UTC' },
   stdio: 'inherit'
 });
 

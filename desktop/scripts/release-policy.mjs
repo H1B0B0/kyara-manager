@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 
 export const product = 'Kyara Manager Desktop';
 export const bundleId = 'com.kyara.manager.desktop';
@@ -82,13 +83,18 @@ export function signingConfig(platform, env, config) {
   return result;
 }
 
+export class UnsignedArtifact extends Error {}
+
 export function assertAuthenticode(signature, env) {
+  if (signature?.status === 'NotSigned') throw new UnsignedArtifact('Invalid or missing embedded Authenticode signature');
   check(signature?.status === 'Valid' && signature.type === 'Authenticode', 'Invalid or missing embedded Authenticode signature');
   check(signature.sha256?.toUpperCase() === expectedIdentity('win', env), 'Unexpected Windows signing certificate');
 }
 
 export function assertDeveloperId(details, env, diskImage = false) {
-  check(!/^(?:Signature=adhoc|CodeDirectory .*flags=.*adhoc)/im.test(details), 'Ad-hoc signatures cannot be distributed');
+  if (/^(?:Signature=adhoc|CodeDirectory .*flags=.*adhoc)/im.test(details)) {
+    throw new UnsignedArtifact('Ad-hoc signatures cannot be distributed');
+  }
   const { name, team } = expectedIdentity('mac', env);
   const field = key => details.split(/\r?\n/).find(line => line.startsWith(key + '='))?.slice(key.length + 1);
   check(field('Authority') === name && field('TeamIdentifier') === team, 'Unexpected Developer ID Application identity');
@@ -100,7 +106,15 @@ export function assertDeveloperId(details, env, diskImage = false) {
 
 export function verifyMacCode(file, env, run) {
   const diskImage = file.endsWith('.dmg');
-  const details = run('codesign', ['--display', '--verbose=4', file]);
+  let details;
+  try {
+    details = run('codesign', ['--display', '--verbose=4', file], { LC_ALL: 'C' });
+  } catch (error) {
+    if (diskImage && /code object is not signed at all/i.test(error.message)) {
+      throw new UnsignedArtifact('Unsigned disk image');
+    }
+    throw error;
+  }
   assertDeveloperId(details, env, diskImage);
   const { team, pin } = expectedIdentity('mac', env);
   // Match Apple's Developer ID CA and Application OIDs (TN3127), not merely a
@@ -150,17 +164,45 @@ export async function checksum(file) {
   return hash.digest('base64');
 }
 
-export async function verifyUpdateInfo(info, platform, version, directory) {
-  const { updates } = assets(platform, version);
-  check(info?.version === version && Array.isArray(info.files) && info.files.length === updates.length &&
+export async function verifyUpdateInfo(info, platform, version, directory, includeDiskImages = false) {
+  const { updates, images } = assets(platform, version);
+  const updateFiles = includeDiskImages ? [...updates, ...images] : updates;
+  check(info?.version === version && Array.isArray(info.files) && info.files.length === updateFiles.length &&
     !info.packages && updates.includes(info.path), 'Unexpected updater metadata');
-  const remaining = new Set(updates);
+  const remaining = new Set(updateFiles);
   for (const entry of info.files) {
     check(remaining.delete(entry.url) && !entry.packageInfo, 'Unexpected or duplicate updater URL');
     const file = path.join(directory, entry.url);
     const digest = await checksum(file);
     check(entry.sha512 === digest && (entry.url !== info.path || info.sha512 === digest), 'Updater checksum mismatch');
     if (entry.size !== undefined) check(entry.size === fs.statSync(file).size, 'Updater file size mismatch');
+  }
+}
+
+// Match the version-2 block map format emitted by the locked electron-builder.
+export async function verifyBlockmap(file) {
+  const { blake2b } = await import('@noble/hashes/blake2.js');
+  const mapPath = file + '.blockmap';
+  check(fs.lstatSync(mapPath).isFile(), 'Invalid block map');
+  const map = JSON.parse(gunzipSync(fs.readFileSync(mapPath), { maxOutputLength: 16 * 1024 * 1024 }));
+  const part = map.files?.[0];
+  check(map.version === '2' && map.files?.length === 1 && part.name === 'file' && part.offset === 0 &&
+    Array.isArray(part.sizes) && part.sizes.length > 0 && part.sizes.length === part.checksums?.length,
+  'Invalid block map structure');
+  const buffer = Buffer.alloc(1024 * 1024);
+  const fd = fs.openSync(file, 'r');
+  try {
+    let offset = 0;
+    for (const [i, size] of part.sizes.entries()) {
+      check(Number.isSafeInteger(size) && size > 0 && size <= buffer.length &&
+        fs.readSync(fd, buffer, 0, size, offset) === size, 'Invalid block size');
+      const hash = Buffer.from(blake2b(buffer.subarray(0, size), { dkLen: 18 })).toString('base64');
+      check(part.checksums[i] === hash, 'Block map checksum mismatch');
+      offset += size;
+    }
+    check(offset === fs.fstatSync(fd).size, 'Incomplete block map');
+  } finally {
+    fs.closeSync(fd);
   }
 }
 

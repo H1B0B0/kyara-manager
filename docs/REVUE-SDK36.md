@@ -1,5 +1,7 @@
 # Kyara V3 et Android SDK 36
 
+> Historique de la répétition au commit `473f162`. La [candidate finale](CANDIDATE-V3.md) contient les versions dans les sources et ne lance aucun essai avec des clés.
+
 La branche `review/v3-sdk36-safety` intègre la revue V3 `cb17485` et le candidat SDK 36 `755e374` dans le commit de fusion `cc96c94`. Elle conserve les écrans Android, la barre flottante et les réglages V3. Les sources du candidat et de la revue initiale restent sur leurs branches respectives.
 
 | Canal | Référence | Version testée | Portée |

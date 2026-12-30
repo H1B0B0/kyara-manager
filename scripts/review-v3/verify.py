@@ -92,20 +92,27 @@ elif target == "android":
     result["signature"] = "Unsigned debug APKs. No upgrade or publisher signature tested."
 elif target == "desktop":
     directory = Path("desktop/release")
-    asar, = directory.rglob("app.asar")
-    record(asar)
-    embedded = asar.parent / "extension"
-    check({p.relative_to(embedded).as_posix(): digest(p.read_bytes())
-           for p in embedded.rglob("*") if p.is_file()} == files, "Embedded desktop files differ")
-    version = execute("node", "-e", "console.log(JSON.parse(require('@electron/asar').extractFile("
-                      "process.argv[1], 'package.json')).version)", asar.resolve(), cwd="desktop")
-    check(version == plan["desktop"], "Wrong version in app.asar")
-    result["desktop"] = version
+    for package in directory.iterdir():
+        if package.is_file() and package.suffix in {".exe", ".zip", ".dmg", ".blockmap", ".yml"}:
+            record(package)
+    asars = list(directory.rglob("app.asar"))
+    check(len(asars) == (2 if sys.platform == "darwin" else 1), "Missing packaged architecture")
+    for asar in asars:
+        record(asar)
+        embedded = asar.parent / "extension"
+        check({p.relative_to(embedded).as_posix(): digest(p.read_bytes())
+               for p in embedded.rglob("*") if p.is_file()} == files, "Embedded desktop files differ")
+        version = execute("node", "-e", "console.log(JSON.parse(require('@electron/asar').extractFile("
+                          "process.argv[1], 'package.json')).version)", asar.resolve(), cwd="desktop")
+        check(version == plan["desktop"], "Wrong version in app.asar")
+    result["desktop"] = plan["desktop"]
     if sys.platform == "darwin":
-        app, = directory.glob("mac*/*.app")
-        execute("codesign", "--verify", "--deep", "--strict", app)
-        info = execute("codesign", "-dv", "--verbose=4", app)
-        check("Signature=adhoc" in info, "Expected only an ad hoc signature")
+        apps = list(directory.glob("mac*/*.app"))
+        check(len(apps) == 2, "Expected two macOS bundles")
+        for app in apps:
+            execute("codesign", "--verify", "--deep", "--strict", app)
+            info = execute("codesign", "-dv", "--verbose=4", app)
+            check("Signature=adhoc" in info, "Expected only an ad hoc signature")
         result["signature"] = "macOS ad hoc integrity only. No Developer ID or notarization."
     elif os.name == "nt":
         binary = directory / "win-unpacked/Kyara Manager Desktop.exe"

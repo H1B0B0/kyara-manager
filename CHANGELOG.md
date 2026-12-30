@@ -4,27 +4,29 @@ Toutes les modifications notables de **Kyara Manager** sont documentées dans ce
 
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## En préparation — Kyara 3.0
+## Extension 2.9.0, Desktop 1.4.0 et Android 1.4.0
+
+[Notes de Kyara V3 en français, anglais et espagnol](docs/RELEASE-V3.md)
 
 ### Ajouté
 
-- Kyara Records affiche les sons obtenus et les notes par compte. Le journal signale les sons tirés dans les boosters. L’écoute se fait dans [Kyara Records](https://kyara.games/sons).
-- L’extension détaille la collection par rareté, les dates de l’événement et les prix du comptoir quand Kyara les fournit.
-- Sur desktop et Android, le jeu ouvert au premier plan dispose de sa propre commande audio. Les comptes en arrière-plan restent muets sur les appareils compatibles.
+- **Kyara Records** affiche les sons obtenus et le solde de notes de chaque compte. Le journal signale les sons tirés dans les boosters. L’écoute se fait dans [le jeu](https://kyara.games/sons).
+- **Extension** — Dans Boosters, le détail par rareté indique les prix du comptoir et les notes reçues pour un doublon quand Kyara les fournit. La fin des tirages et la fermeture du comptoir ont chacune leur date.
+- **Desktop et Android** — La fiche du compte sur ordinateur et la carte sous les trophées sur Android ouvrent Kyara Records. Une commande permet de couper le son du jeu affiché. Les autres comptes restent muets sur les appareils compatibles.
 
 ### Modifié
 
-- Dans le panneau de l’extension, chaque booster a sa fiche et son bouton d’ouverture. La barre du bas garde les six onglets accessibles pendant le défilement.
-- Sur Android, la collection Kyara Records est accessible sous les trophées du tableau de bord.
-- Sur desktop, la sélection d’un compte filtre le tableau de bord, les collections, l’activité et l’économie. L’affichage Mini et la galerie de cartes respectent les préférences de réduction des animations.
+- **Extension** — Chaque fiche de booster présente les chances de tirer une nouvelle carte et les boutons d’ouverture. Les recommandations tiennent compte des limites du jour et du bonus doré. Les six onglets restent accessibles pendant le défilement.
+- **Desktop** — Le filtre par compte s’applique au tableau de bord, aux collections, à l’activité et à l’économie. Le mode Mini et la galerie suivent le réglage de réduction des animations. Les reflets des cartes s’arrêtent quand la fenêtre est masquée.
+- **Android** — Le pilote tient compte des quotas d’ouverture et de la réserve de boosters gratuits. La variante Google Play cible Android 16 et laisse les mises à jour à la boutique.
 
 ### Corrigé
 
-- Les recommandations tiennent compte des limites journalières des packs et les opérations du marché des plafonds propres au compte.
-- L’ouverture automatique évite de répéter une demande dont le résultat reste incertain.
-- Sur desktop, passer d’un compte à l’autre dans le cockpit conserve le mode et les réglages de chacun. Les échanges automatiques vérifient les deux profils et les raretés autorisées.
-- Les achats sur la liste d’envies et pour la Renaissance ont des autorisations distinctes. Les annonces sont revérifiées avant l’achat. Une pause arrête la série après la réponse en cours.
-- Le cockpit intégré indique la version de l’extension embarquée. Chrome attend la disponibilité effective de la mise à jour et la fin des actions en cours avant de recharger l’extension.
+- **Marché** — Le scanner consulte les annonces sans acheter. Le pilote parcourt les envies par groupes de vingt et vérifie l’annonce avant l’achat. L’ajout d’une série préserve les budgets déjà fixés. Les achats par lot respectent la réserve de chakra, sauf autorisation pour le lot en cours.
+- **Autorisations** — Dans Envies, l’achat automatique se règle par carte. Si le mode Renaissance est actif, le pilote peut aussi acheter des cartes hors liste. Le pilote tient compte des plafonds d’annonces et d’ordres d’achat du compte.
+- **Pause** — La pause bloque les achats suivants, même après une reprise rapide. Une transaction déjà envoyée peut aboutir. Le pilote évite de répéter une ouverture dont le résultat reste incertain.
+- **Comptes** — Sur ordinateur, passer d’un compte à l’autre dans le cockpit conserve le mode et les réglages de chacun. Desktop et Android écartent les comptes en pause des échanges automatiques.
+- **Mises à jour** — Le cockpit indique la version de l’extension embarquée. Chrome attend la disponibilité du paquet et la fin des actions en cours avant de recharger l’extension. Android Direct signale les échecs de vérification des mises à jour.
 
 ## Extension 2.8.29, Desktop 1.3.11 et Android 1.3.1
 

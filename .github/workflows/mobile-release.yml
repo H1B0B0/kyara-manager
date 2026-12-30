@@ -104,6 +104,7 @@ jobs:
         run: python3 -B scripts/build_signed.py
 
       - name: Inspect final APK and AAB contents and verify the actual signing certificates
+        id: approved
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           CODE: ${{ steps.ver.outputs.code }}
@@ -114,17 +115,21 @@ jobs:
           cp mobile/app/build/outputs/apk/direct/release/app-direct-release.apk "$direct"
           play=mobile/app/build/outputs/apk/play/release/app-play-release.apk
           aab=mobile/app/build/outputs/bundle/playRelease/app-play-release.aab
+          sha256sum "$direct" "$play" "$aab" > "$RUNNER_TEMP/verified-mobile.sha256"
           python3 -B mobile/scripts/inspect-distribution.py --direct "$direct" --play "$play" --bundle "$aab" \
             --bundletool "$RUNNER_TEMP/bundletool.jar" --report "$RUNNER_TEMP/android-checks.json" \
             --version-name "$VERSION" --version-code "$CODE"
           java -cp "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" mobile/scripts/VerifyDistribution.java "$direct" "$play" "$aab"
-          sha256sum "$direct" "$aab" > "$RUNNER_TEMP/verified-mobile.sha256"
+          printf 'direct=%s\nbundle=%s\n' "$direct" "$aab" >> "$GITHUB_OUTPUT"
+
+      - name: Recheck the approved bytes before retaining the Play bundle
+        run: sha256sum --strict --check "$RUNNER_TEMP/verified-mobile.sha256"
 
       - name: Retain the verified upload bundle without submitting to Play
         uses: actions/upload-artifact@v4
         with:
           name: kyara-manager-mobile-play-aab-${{ steps.ver.outputs.version }}
-          path: mobile/app/build/outputs/bundle/playRelease/app-play-release.aab
+          path: ${{ steps.approved.outputs.bundle }}
           if-no-files-found: error
 
       - name: Generate direct APK download notes
@@ -155,8 +160,11 @@ jobs:
           > Notes de version : https://github.com/${{ github.repository }}/releases/tag/${TAG}
           EOF
 
+      - name: Include localized mobile notes in both releases
+        run: python3 -B scripts/release_notes.py android "${{ steps.ver.outputs.version }}" version-notes.md latest-notes.md
+
       - name: Recheck the approved bytes before publication
-        run: sha256sum --check "$RUNNER_TEMP/verified-mobile.sha256"
+        run: sha256sum --strict --check "$RUNNER_TEMP/verified-mobile.sha256"
 
       - name: Publish versioned mobile release (mobile-vX.Y.Z)
         uses: softprops/action-gh-release@v2
@@ -169,18 +177,22 @@ jobs:
           body_path: version-notes.md
           generate_release_notes: true
           fail_on_unmatched_files: true
-          files: mobile-artifacts/Kyara-Manager-Mobile-${{ steps.ver.outputs.version }}.apk
+          files: ${{ steps.approved.outputs.direct }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Update rolling mobile-latest release
+        env:
+          DIRECT_APK: ${{ steps.approved.outputs.direct }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          sha256sum --check "$RUNNER_TEMP/verified-mobile.sha256"
+          set -euo pipefail
+          sha256sum --strict --check "$RUNNER_TEMP/verified-mobile.sha256"
           TAG="mobile-latest"
           VERSION="${{ steps.ver.outputs.version }}"
           TARGET=$(git rev-parse HEAD)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "mobile-artifacts/Kyara-Manager-Mobile-$VERSION.apk" --clobber
+            gh release upload "$TAG" "$DIRECT_APK" --clobber
             while IFS= read -r asset; do
               if [ -n "$asset" ] && [ ! -e "mobile-artifacts/$asset" ]; then
                 gh release delete-asset "$TAG" "$asset" --yes
@@ -188,7 +200,5 @@ jobs:
             done < <(gh release view "$TAG" --json assets --jq '.assets[].name')
             gh release edit "$TAG" --title "Kyara Manager Mobile v${VERSION} (Dernière version)" --notes-file latest-notes.md --latest=false
           else
-            gh release create "$TAG" "mobile-artifacts/Kyara-Manager-Mobile-$VERSION.apk" --target "$TARGET" --title "Kyara Manager Mobile v${VERSION} (Dernière version)" --notes-file latest-notes.md --latest=false
+            gh release create "$TAG" "$DIRECT_APK" --target "$TARGET" --title "Kyara Manager Mobile v${VERSION} (Dernière version)" --notes-file latest-notes.md --latest=false
           fi
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

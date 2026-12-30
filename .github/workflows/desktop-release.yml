@@ -125,6 +125,7 @@ jobs:
         run: node desktop/scripts/desktop-release.mjs verify ${{ matrix.name }}
 
       - name: Upload only verified distribution artifacts
+        if: success() && steps.verified.outcome == 'success' && steps.verified.outputs[format('{0}_digest', matrix.name)] != ''
         uses: actions/upload-artifact@v4
         with:
           name: desktop-release-${{ matrix.name }}
@@ -191,6 +192,9 @@ jobs:
           > **À ignorer dans « Assets »** : les fichiers \`.zip\`, \`.blockmap\`, \`latest.yml\` et \`latest-mac.yml\` sont techniques (réservés à l'auto-updater).
           > Notes complètes de cette version : https://github.com/${{ github.repository }}/releases/tag/${TAG}
           EOF
+
+      - name: Include localized desktop notes in both releases
+        run: python3 -B scripts/release_notes.py desktop "${{ steps.ver.outputs.version }}" version-notes.md latest-notes.md
 
       - name: Publish immutable versioned release
         env:

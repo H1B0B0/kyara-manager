@@ -1,5 +1,7 @@
 # Préparation de distribution Kyara V3
 
+> Pour la candidate finale, consulter [les versions et les contrôles de livraison](CANDIDATE-V3.md).
+
 > Ce document décrit la revue initiale au commit `cb17485`. Pour la fusion avec le candidat Play, les versions Direct et Play et les contrôles de signature, voir la [revue SDK 36](REVUE-SDK36.md).
 
 La branche `review/kyara-v3-local` sert uniquement à la revue. Les deux révisions de la [première vérification locale](REVUE-KYARA-V3.md), `b01eafe` et `c185b0b`, restent dans son historique. Les migrations sont testées à partir de `ef9c726`. Le nouveau workflow travaille dans une archive temporaire de son propre SHA et conserve les versions du dépôt.

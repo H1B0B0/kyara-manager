@@ -17,7 +17,7 @@ permissions:
 jobs:
   build-and-test:
     name: Verify, Test & Package Extension
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       cws_sha256: ${{ steps.release-check.outputs.sha256 }}
     steps:
@@ -48,9 +48,16 @@ jobs:
       - name: Check release tag, commit, versions and archive
         id: release-check
         if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
-        run: python3 -B scripts/check_cws_release.py >> "$GITHUB_OUTPUT"
+        env:
+          CWS_ZIP_SIGNATURE_BASE64: ${{ vars.CWS_ZIP_SIGNATURE_BASE64 }}
+          CWS_SIGNER_SPKI_BASE64: ${{ vars.CWS_SIGNER_SPKI_BASE64 }}
+          CWS_SIGNER_SHA256: ${{ vars.CWS_SIGNER_SHA256 }}
+        run: |
+          node scripts/verify-cws-signature.mjs dist/kyara-manager-cws.zip
+          python3 -B scripts/check_cws_release.py >> "$GITHUB_OUTPUT"
 
       - name: Upload CWS zip artifact
+        if: success() && steps.release-check.outputs.sha256 != ''
         uses: actions/upload-artifact@v4
         with:
           name: kyara-manager-cws
@@ -60,6 +67,10 @@ jobs:
   publish:
     name: Publish the verified extension
     needs: build-and-test
+    env:
+      CWS_ZIP_SIGNATURE_BASE64: ${{ vars.CWS_ZIP_SIGNATURE_BASE64 }}
+      CWS_SIGNER_SPKI_BASE64: ${{ vars.CWS_SIGNER_SPKI_BASE64 }}
+      CWS_SIGNER_SHA256: ${{ vars.CWS_SIGNER_SHA256 }}
     if: >-
       github.event_name == 'push' && github.ref_type == 'tag' &&
       github.event.created && !github.event.deleted && !github.event.forced &&
@@ -86,7 +97,10 @@ jobs:
       - name: Recheck main, the tag and the exact tested package
         env:
           EXPECTED_SHA256: ${{ needs.build-and-test.outputs.cws_sha256 }}
-        run: python3 -B scripts/check_cws_release.py --expected-sha256 "$EXPECTED_SHA256"
+        run: |
+          python3 -B scripts/check_cws_release.py --expected-sha256 "$EXPECTED_SHA256"
+          node scripts/verify-cws-signature.mjs dist/kyara-manager-cws.zip
+          python3 -B scripts/release_notes.py extension "${GITHUB_REF_NAME#v}" > extension-notes.md
 
       - name: Create GitHub release for the extension updater
         uses: softprops/action-gh-release@v2
@@ -97,6 +111,7 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          body_path: extension-notes.md
           fail_on_unmatched_files: true
           files: dist/kyara-manager-cws.zip
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   artifactDigest, assertAuthenticode, assertDeveloperId, assets, check, expectedIdentity, native, product,
-  releaseTag, signingConfig, verifyMacSignature, verifyUpdateInfo
+  releaseTag, signingConfig, UnsignedArtifact, verifyBlockmap, verifyMacSignature, verifyUpdateInfo
 } from './release-policy.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -25,9 +26,16 @@ function authenticode(file) {
   return JSON.parse(native('pwsh', ['-NoProfile', '-NonInteractive', '-Command', [
     "$ErrorActionPreference = 'Stop'",
     '$sig = Get-AuthenticodeSignature -LiteralPath $env:KM_SIGNATURE_TARGET',
+    '$version = (Get-Item -LiteralPath $env:KM_SIGNATURE_TARGET).VersionInfo',
     '$hash = if ($sig.SignerCertificate) { $sig.SignerCertificate.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256) }',
-    '@{status = [string]$sig.Status; type = [string]$sig.SignatureType; sha256 = $hash} | ConvertTo-Json -Compress'
+    '@{status = [string]$sig.Status; type = [string]$sig.SignatureType; sha256 = $hash; name = $version.ProductName; version = $version.ProductVersion} | ConvertTo-Json -Compress'
   ].join('\n')], { KM_SIGNATURE_TARGET: file }));
+}
+
+function windowsInstaller(file) {
+  const signature = authenticode(file);
+  check(signature.name === product && signature.version === version, 'Unexpected Windows installer name or version');
+  return signature;
 }
 
 function onNativeRunner() {
@@ -58,9 +66,8 @@ async function packageSigned() {
   }
 }
 
-function inspectMacContainer(file) {
+function inspectMacContainer(file, inspectApp) {
   const image = file.endsWith('.dmg');
-  if (image) verifyMacSignature(file, env, native);
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'km-inspect-'));
   let mounted = false;
   try {
@@ -75,7 +82,7 @@ function inspectMacContainer(file) {
     check(fs.lstatSync(app).isDirectory() && entries.filter(name => name.endsWith('.app')).length === 1,
       'Expected a single application bundle in ' + path.basename(file));
     if (!image) check(entries.every(name => name === product + '.app' || name === '.DS_Store'), 'Unexpected ZIP contents');
-    verifyMacSignature(app, env, native);
+    inspectApp(app);
     const binary = path.join(app, 'Contents', 'MacOS', product);
     const arch = file.includes('-arm64.') ? 'arm64' : 'x86_64';
     check(native('lipo', ['-archs', binary]).trim() === arch, 'Wrong application architecture');
@@ -97,11 +104,12 @@ function stage(from, to, target) {
 
 async function verifyDistribution() {
   onNativeRunner();
-  expectedIdentity(platform, env);
+  check(!fs.existsSync(path.join(release, 'verified')), 'Refusing to reuse a previous verification directory');
   const scratch = fs.mkdtempSync(path.join(release, '.verifying-'));
   try {
     stage(release, scratch, platform);
     const digest = await inspectDistribution(scratch);
+    expectedIdentity(platform, env);
     fs.renameSync(scratch, path.join(release, 'verified'));
     if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, platform + '_digest=' + digest + '\n');
     console.log('Verified ' + platform + ' release ' + version + ' (' + digest + ')');
@@ -114,13 +122,18 @@ async function inspectDistribution(verified) {
   const { updates, images, metadata } = assets(platform, version);
   const digest = await artifactDigest(verified, platform, version);
   if (platform === 'win') {
+    assertAuthenticode(windowsInstaller(path.join(verified, updates[0])), env);
     assertAuthenticode(authenticode(path.join(release, 'win-unpacked', product + '.exe')), env);
-    assertAuthenticode(authenticode(path.join(verified, updates[0])), env);
   } else {
-    for (const name of [...updates, ...images]) inspectMacContainer(path.join(verified, name));
+    for (const name of [...updates, ...images]) {
+      const file = path.join(verified, name);
+      if (name.endsWith('.dmg')) verifyMacSignature(file, env, native);
+      inspectMacContainer(file, app => verifyMacSignature(app, env, native));
+    }
   }
   const yaml = await import('js-yaml');
   await verifyUpdateInfo(yaml.load(fs.readFileSync(path.join(verified, metadata), 'utf8')), platform, version, verified);
+  for (const name of updates) await verifyBlockmap(path.join(verified, name));
   check(await artifactDigest(verified, platform, version) === digest, 'Artifacts changed during verification');
   return digest;
 }
@@ -141,32 +154,58 @@ async function assemble() {
   fs.appendFileSync(env.GITHUB_OUTPUT, 'version=' + version + '\ntag=' + tag + '\n');
 }
 
+function checkAdHocApp(file) {
+  native('codesign', ['--verify', '--strict', '--deep', '--all-architectures', file]);
+  const details = native('codesign', ['--display', '--verbose=4', file]);
+  assert.throws(() => assertDeveloperId(details, {}), UnsignedArtifact);
+}
+
 function checkReview() {
   onNativeRunner();
-  // Require a genuine negative result. Missing tools or missing files are failures.
   if (platform === 'win') {
     const signature = authenticode(path.join(release, 'win-unpacked', product + '.exe'));
-    check(signature.status === 'NotSigned', 'Expected unsigned Windows review build');
-    try { assertAuthenticode(signature, {}); } catch (error) {
-      if (error.message.includes('Invalid or missing embedded Authenticode')) return;
-      throw error;
-    }
+    assert.throws(() => assertAuthenticode(signature, {}), UnsignedArtifact);
   } else {
     const bundles = fs.readdirSync(release).filter(name => /^mac(?:-arm64|-x64)?$/.test(name));
     check(bundles.length, 'Missing unpacked macOS review bundle');
-    for (const name of bundles) {
-      const file = path.join(release, name, product + '.app');
-      native('codesign', ['--verify', '--strict', '--deep', file]);
-      const details = native('codesign', ['--display', '--verbose=4', file]);
-      try { assertDeveloperId(details, {}); } catch (error) {
-        if (error.message.includes('Ad-hoc signatures')) continue;
-        throw error;
-      }
-      throw new Error('Review bundle passed distribution checks');
-    }
-    return;
+    for (const name of bundles) checkAdHocApp(path.join(release, name, product + '.app'));
   }
-  throw new Error('Review executable passed distribution checks');
+}
+
+async function checkReviewInstallers() {
+  checkReview();
+  const { updates, images, metadata } = assets(platform, version);
+  const yaml = await import('js-yaml');
+  const info = yaml.load(fs.readFileSync(path.join(release, metadata), 'utf8'));
+  // Default unsigned macOS builds include both DMGs in their update metadata.
+  // Distribution excludes them because stapling changes the final DMG bytes.
+  await verifyUpdateInfo(info, platform, version, release, true);
+  for (const entry of info.files) {
+    await verifyBlockmap(path.join(release, entry.url));
+    console.log(entry.url, 'SHA-512', entry.sha512);
+  }
+  if (platform === 'win') {
+    const installer = windowsInstaller(path.join(release, updates[0]));
+    assert.throws(() => assertAuthenticode(installer, {}), UnsignedArtifact);
+  } else {
+    for (const name of [...updates, ...images]) {
+      const file = path.join(release, name);
+      if (name.endsWith('.dmg')) {
+        native('hdiutil', ['verify', file]);
+        assert.throws(() => verifyMacSignature(file, {}, native), UnsignedArtifact);
+      }
+      inspectMacContainer(file, app => {
+        checkAdHocApp(app);
+        assert.throws(() => verifyMacSignature(app, {}, native), UnsignedArtifact);
+      });
+    }
+  }
+
+  // Exercise the actual pre-upload command. An absent key, an absent tool or a
+  // malformed file is not proof that the signature gate rejected the release.
+  await assert.rejects(verifyDistribution(), UnsignedArtifact);
+  check(!fs.existsSync(path.join(release, 'verified')), 'An unsigned distribution reached the upload directory');
+  console.log('Verified installer structure, metadata and block maps. Distribution rejected before upload.');
 }
 
 switch (command) {
@@ -178,9 +217,10 @@ switch (command) {
   case 'package': await packageSigned(); break;
   case 'verify': await verifyDistribution(); break;
   case 'assemble': await assemble(); break;
+  case 'check-review-installers': await checkReviewInstallers(); break;
   case 'check-review':
     checkReview();
     console.log('Native ' + platform + ' review build correctly rejected for distribution.');
     break;
-  default: throw new Error('Expected reference, package, verify, assemble, or check-review');
+  default: throw new Error('Expected reference, package, verify, assemble, check-review-installers or check-review');
 }

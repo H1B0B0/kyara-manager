@@ -27,8 +27,16 @@ public final class VerifyDistribution {
         if (!actual.equals(expected)) throw new SecurityException("Certificate mismatch");
     }
 
+    private static final class Unsigned extends SecurityException {}
+
     static void verifyApk(File file, String expected) throws Exception {
         var result = new ApkVerifier.Builder(file).build().verify();
+        if (!result.isVerified() && result.getSignerCertificates().isEmpty() &&
+                result.getErrors().stream().anyMatch(error ->
+                    error.getIssue() == ApkVerifier.Issue.JAR_SIG_NO_MANIFEST ||
+                    error.getIssue() == ApkVerifier.Issue.JAR_SIG_NO_SIGNATURES)) {
+            throw new Unsigned();
+        }
         if (!result.isVerified() || !(result.isVerifiedUsingV2Scheme() || result.isVerifiedUsingV3Scheme())
                 || result.getSignerCertificates().size() != 1) {
             throw new SecurityException("Expected one verified APK signer, scheme v2 or newer");
@@ -53,7 +61,8 @@ public final class VerifyDistribution {
                     stream.transferTo(OutputStream.nullOutputStream());
                 }
                 var signers = entry.getCodeSigners();
-                if (signers == null || signers.length != 1) throw new SecurityException("Unsigned or multisigned bundle entry: " + name);
+                if (signers == null || signers.length == 0) throw new Unsigned();
+                if (signers.length != 1) throw new SecurityException("Multisigned bundle entry: " + name);
                 requireSigner((X509Certificate)signers[0].getSignerCertPath().getCertificates().get(0), expected);
             }
             if (!names.contains("base/manifest/AndroidManifest.xml") || !names.contains("BundleConfig.pb")) {
@@ -63,12 +72,27 @@ public final class VerifyDistribution {
         System.out.println(file.getName() + " verified upload signer SHA-256 " + expected);
     }
 
-    public static void main(String[] args) throws Exception {
+    private static boolean verify(String role, File file, String expected) {
+        try {
+            if (role.equals("bundle")) verifyBundle(file, expected);
+            else verifyApk(file, expected);
+            return true;
+        } catch (Unsigned e) {
+            System.err.println("UNSIGNED " + role);
+        } catch (Exception e) {
+            System.err.println("REJECTED " + role + ": " + e);
+        }
+        return false;
+    }
+
+    public static void main(String[] args) {
         if (args.length != 3) throw new IllegalArgumentException("Expected Direct APK, Play inspection APK and Play AAB");
         String direct = pin("ANDROID_DISTRIBUTION_CERT_SHA256");
         String upload = pin("ANDROID_PLAY_UPLOAD_CERT_SHA256");
-        verifyApk(new File(args[0]), direct);
-        verifyApk(new File(args[1]), upload);
-        verifyBundle(new File(args[2]), upload);
+        // Evaluate all three inputs even if one fails. Only three successes allow distribution.
+        boolean approved = verify("direct", new File(args[0]), direct);
+        approved &= verify("play", new File(args[1]), upload);
+        approved &= verify("bundle", new File(args[2]), upload);
+        if (!approved) System.exit(1);
     }
 }
