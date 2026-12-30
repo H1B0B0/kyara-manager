@@ -4,6 +4,7 @@ import { setLanguage } from '../lib/i18n';
 
 export const state = {
   currentSettings: { ...DEFAULT_SETTINGS } as KyaraSettings,
+  settingsRevision: 0,
   isCycleRunning: false,
   isMarketWatchRunning: false,
   isOperationRunning: false,
@@ -23,8 +24,12 @@ export const state = {
 };
 
 export async function loadSettings(): Promise<KyaraSettings> {
+  const revision = state.settingsRevision;
   try {
     const { settings } = (await chrome.storage.local.get('settings')) as { settings?: Partial<KyaraSettings> };
+    // A pause or revoked permission delivered by storage.onChanged takes
+    // precedence over a stale read started before that notification.
+    if (revision !== state.settingsRevision) return state.currentSettings;
     state.currentSettings = normalizeSettings(settings);
     setLanguage(state.currentSettings.language || 'auto');
     if (!settings) {

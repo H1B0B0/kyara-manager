@@ -27,6 +27,9 @@ let workerGamesActiveCount = 0;
 let activeWorkerGamesRun: Promise<any> | null = null;
 let pendingDedicatedTabClose = false;
 let lastWorkerGamesShouldClose = false;
+// Resolving a tab and injecting its script can outlive an alarm's settings
+// snapshot. Revoke that tick on a change, even after a rapid pause/resume.
+let settingsRevision = 0;
 
 const isKyaraTabUrl = (url?: string): boolean => Boolean(url && /^https:\/\/([a-z0-9-]+\.)?kyara\.games(\/|$)/i.test(url));
 
@@ -159,20 +162,23 @@ async function isWorkerGamesInFlight(): Promise<boolean> {
 }
 
 function runDedicatedGamesFarm(payload: any, targetGame?: string): Promise<any> {
+  const scheduledRevision = payload.manual === false ? settingsRevision : undefined;
   workerGamesActiveCount += 1;
   workerGamesInFlight = true;
   const previousRun = activeWorkerGamesRun;
   const run = (previousRun ? previousRun.catch(() => {}) : Promise.resolve()).then(async () => {
+    let cancelledBeforeDispatch = false;
     try {
       lastWorkerGamesShouldClose = false;
       await chrome.storage.session?.set?.({ [WORKER_GAMES_INFLIGHT_KEY]: Date.now() }).catch(() => {});
-      const res = await sendToGameWorkerTab(payload, targetGame);
+      const res = await sendToGameWorkerTab(payload, targetGame, scheduledRevision);
+      cancelledBeforeDispatch = res?.reason === 'settings_changed';
       lastWorkerGamesShouldClose = isArcadeDoneOrBlocked(res?.arcade) || Boolean(res?.blocked);
       return res;
     } finally {
       if (workerGamesActiveCount <= 1) {
         await chrome.storage.session?.remove?.(WORKER_GAMES_INFLIGHT_KEY).catch(() => {});
-        await chrome.storage.local.set({ kmLastWorkerGamesAt: Date.now() }).catch(() => {});
+        if (!cancelledBeforeDispatch) await chrome.storage.local.set({ kmLastWorkerGamesAt: Date.now() }).catch(() => {});
         if (workerGamesActiveCount <= 1 && (pendingDedicatedTabClose || lastWorkerGamesShouldClose)) {
           pendingDedicatedTabClose = false;
           lastWorkerGamesShouldClose = false;
@@ -192,8 +198,11 @@ function runDedicatedGamesFarm(payload: any, targetGame?: string): Promise<any> 
   return run;
 }
 
-async function sendToGameWorkerTab(payload: any, targetGame?: string): Promise<any> {
+async function sendToGameWorkerTab(payload: any, targetGame?: string, scheduledRevision?: number): Promise<any> {
+  const revoked = () => scheduledRevision !== undefined && scheduledRevision !== settingsRevision;
+  if (revoked()) return { ok: true, skipped: true, reason: 'settings_changed' };
   const workerTabId = await ensureGameWorkerTab(injectContentScriptIfNeeded, targetGame);
+  if (revoked()) return { ok: true, skipped: true, reason: 'settings_changed' };
   if (workerTabId === null) {
     return { ok: false, error: "Impossible d'ouvrir l'onglet dédié Salle de Jeux." };
   }
@@ -208,6 +217,7 @@ async function sendToKyaraTab(
   payload: any,
   { focusTab = false, preferNonGame = false }: { focusTab?: boolean; preferNonGame?: boolean } = {}
 ): Promise<any> {
+  const revision = settingsRevision;
   const tabs = await findKyaraTabs({ preferNonGame });
   if (!tabs.length) {
     return {
@@ -223,6 +233,7 @@ async function sendToKyaraTab(
     return { ok: false, error: "L'onglet Kyara est en cours de rechargement. Réessaie une fois la page prête." };
   }
   try {
+    if (payload.type === 'km:alarm-tick' && revision !== settingsRevision) return { ok: true, skipped: true };
     // Deliver once. A lost response may follow a successful purchase or recycle.
     return await chrome.tabs.sendMessage(tab.id!, payload) || { ok: false, error: 'Réponse vide de Kyara.' };
   } catch {
@@ -256,7 +267,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
       cwsUrl,
       cwsReady: false,
       lastCheckStatus: undefined,
-      ...(details.reason === 'update' ? { source: 'cws' as const } : {})
+      ...(details.reason === 'update' && cwsInstall ? { source: 'cws' as const } : {})
     } satisfies UpdateState
   });
   await ensureAlarm();
@@ -299,11 +310,13 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   await updateBadgeFromState();
   await applyPendingUpdate();
   void pollForUpdateSilently().catch(() => {});
+  const revision = settingsRevision;
   const stored = (await chrome.storage.local.get(['settings', 'kmDashboard', 'kmLastWorkerGamesAt'])) as {
     settings?: KyaraSettings;
     kmDashboard?: DashboardState;
     kmLastWorkerGamesAt?: number;
   };
+  if (revision !== settingsRevision) return;
   const settings = stored.settings;
   if (!settings?.masterEnabled) {
     const inFlight = Boolean(activeWorkerGamesRun) || (await isWorkerGamesInFlight());
@@ -335,6 +348,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
 
   const canFarmDedicated =
+    revision === settingsRevision &&
     !shouldCloseDedicated &&
     !stillInFlight &&
     Boolean(arcade?.enabled) &&
@@ -359,6 +373,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 
 chrome.storage.onChanged.addListener(async (changes, areaName) => {
   if (areaName === 'local' && changes.settings) {
+    settingsRevision += 1;
     await updateBadgeFromState();
     const nextSettings = changes.settings.newValue as KyaraSettings | undefined;
     if (!nextSettings?.masterEnabled || !nextSettings?.autoGamesEnabled || nextSettings?.autoGamesDedicatedTab === false) {

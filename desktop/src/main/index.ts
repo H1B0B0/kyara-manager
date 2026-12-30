@@ -313,6 +313,18 @@ async function boot(): Promise<void> {
     store.storageSet(accId, 'local', { settings: { ...cur, ...patch } });
   };
 
+  const setAllPilots = (enabled: boolean) => {
+    for (const account of store.getAccounts()) {
+      if (account.mode === 'manual') {
+        if (enabled) continue;
+        // A global pause supersedes the pilot state saved on entry to Free play.
+        store.storageRemove(account.id, 'session', 'kmPrevMasterEnabled');
+      }
+      patchSettings(account.id, { masterEnabled: enabled });
+    }
+    pushStateNow();
+  };
+
   // Desktop shell IPC
   ipcMain.handle('km:desktop:get-state', () => buildPayload());
   ipcMain.handle('km:desktop:create-account', (_e, p) => {
@@ -367,16 +379,8 @@ async function boot(): Promise<void> {
   ipcMain.handle('km:desktop:account-command', (_e, p) => bridge.handleRuntimeMessage(p.accountId, 'shell', p.command));
   ipcMain.handle('km:desktop:navigate-account', (_e, p) => views.navigateAccount(p.accountId, p.url));
   ipcMain.handle('km:desktop:reload-account', (_e, p) => views.reloadAccount(p.accountId));
-  ipcMain.handle('km:desktop:pause-all', () => {
-    for (const a of store.getAccounts()) patchSettings(a.id, { masterEnabled: false });
-    pushStateNow();
-  });
-  ipcMain.handle('km:desktop:resume-all', () => {
-    for (const a of store.getAccounts()) {
-      if (a.mode !== 'manual') patchSettings(a.id, { masterEnabled: true });
-    }
-    pushStateNow();
-  });
+  ipcMain.handle('km:desktop:pause-all', () => setAllPilots(false));
+  ipcMain.handle('km:desktop:resume-all', () => setAllPilots(true));
   ipcMain.handle('km:desktop:set-viewport-bounds', (_e, bounds: ViewportBounds | null) => {
     currentBounds = bounds;
     syncLayout();
@@ -556,8 +560,8 @@ async function boot(): Promise<void> {
   powerTray.setupTray({
     iconPath: iconFile,
     getWindow: () => mainWindow,
-    onPauseAll: () => { for (const a of store.getAccounts()) patchSettings(a.id, { masterEnabled: false }); pushStateNow(); },
-    onResumeAll: () => { for (const a of store.getAccounts()) { if (a.mode !== 'manual') patchSettings(a.id, { masterEnabled: true }); } pushStateNow(); },
+    onPauseAll: () => setAllPilots(false),
+    onResumeAll: () => setAllPilots(true),
     onQuit: () => { isQuitting = true; app.quit(); }
   });
 

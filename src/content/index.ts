@@ -89,6 +89,7 @@ function initKyaraManager(): void {
   const isAndroidMobile = Boolean((globalThis as any).__kmAndroidShimReady);
   const onStorage = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
     if (areaName === 'local' && changes.settings?.newValue) {
+      state.settingsRevision += 1;
       state.currentSettings = normalizeSettings(changes.settings.newValue);
       setLanguage(state.currentSettings.language);
       updateFloatingHud();

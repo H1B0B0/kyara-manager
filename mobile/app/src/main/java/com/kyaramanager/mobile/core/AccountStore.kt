@@ -242,9 +242,14 @@ class AccountStore(
     private fun setStorageItemsLocked(accountId: String, area: String, items: JSONObject): StorageChangesMap {
         val changes = linkedMapOf<String, Pair<Any?, Any?>>()
         val map = getAreaLocked(accountId, area)
+        // A native request may finish after the WebView paused this account. Only a
+        // verified reconnect writes the new snapshot and clears the marker together.
+        val stillPaused = area == "local" && map.optLong(ANDROID_SESSION_PAUSED_AT, 0) > 0 &&
+            items.optLong(ANDROID_SESSION_PAUSED_AT, -1) != 0L
         val keys = items.keys()
         while (keys.hasNext()) {
             val k = keys.next()
+            if (stillPaused && (k == "kmDashboard" || k == "kmOwnedIds" || k == "kmOwnedCounts")) continue
             val rawNew = items.opt(k)
             if (rawNew == null || rawNew === JSONObject.NULL) continue
             val oldVal = map.opt(k)
@@ -353,7 +358,12 @@ class AccountStore(
         }
         return localCache.getOrPut(accountId) {
             val file = File(File(accountsDir, accountId), "local.json")
-            readJsonObject(file) ?: JSONObject()
+            val local = readJsonObject(file) ?: JSONObject()
+            // 1.3.4 could persist a late authenticated bootstrap alongside a reconnect pause.
+            if (local.optLong(ANDROID_SESSION_PAUSED_AT, 0) > 0) {
+                local.optJSONObject("kmDashboard")?.put("authenticated", false)
+            }
+            local
         }
     }
 

@@ -1,0 +1,267 @@
+{
+  "accounts.json": [
+    {
+      "id": "acc-a1763101",
+      "name": "A · Démo",
+      "mode": "hybrid",
+      "createdAt": 1767614400000
+    },
+    {
+      "id": "acc-b1763102",
+      "name": "B · Démo",
+      "mode": "silent",
+      "createdAt": 1767614520000
+    }
+  ],
+  "desktop-config.json": {
+    "preventSleep": false,
+    "minimizeToTray": true,
+    "launchAtLogin": false,
+    "selectedAccountId": "acc-a1763101",
+    "discord": {
+      "enabled": false,
+      "mode": "webhook",
+      "webhookUrl": "",
+      "relayUrl": "",
+      "relayMemberKey": "",
+      "displayName": "",
+      "mentionUserId": "",
+      "botUsername": "Kyara Manager ✨",
+      "rarities": [
+        "M",
+        "L"
+      ],
+      "onlyNewCards": false,
+      "largeImage": false,
+      "template": "✨ Coucou ! **{pseudo}** vient de drop une **{rarity}** : **{card}** ({series}) dans *{pack}* !"
+    },
+    "autoTrade": {
+      "enabled": true,
+      "allowGifts": false,
+      "rarities": [
+        "C",
+        "U",
+        "R",
+        "E"
+      ],
+      "safeGiftLimit48h": 1400,
+      "minCounterChakra": 3,
+      "maxTradesPerCycle": 2,
+      "priorityAccountId": "acc-b1763102",
+      "protectSisterDuplicates": true
+    },
+    "uiLanguage": "fr",
+    "windowBounds": {
+      "width": 1250,
+      "height": 740,
+      "x": 10,
+      "y": 15
+    }
+  },
+  "accounts/acc-a1763101/storage.json": {
+    "settings": {
+      "masterEnabled": true,
+      "dryRun": false,
+      "autoGamesEnabled": false,
+      "autoSellEnabled": true,
+      "loopIntervalSec": 60
+    },
+    "kmDashboard": {
+      "authenticated": true,
+      "isGuest": false,
+      "me": {
+        "id": "test-alice",
+        "pseudo": "test-alice",
+        "chakra": 103,
+        "freePacks": 2
+      },
+      "duplicates": [
+        {
+          "characterId": 201,
+          "spare": 1,
+          "median7d": 25
+        },
+        {
+          "characterId": 301,
+          "spare": 1,
+          "median7d": 25
+        }
+      ]
+    },
+    "kmOwnedIds": [
+      101,
+      102,
+      103,
+      201,
+      301
+    ],
+    "kmOwnedCounts": {
+      "101": 1,
+      "102": 1,
+      "103": 1,
+      "201": 2,
+      "301": 2
+    },
+    "kmPinnedCards": [
+      201
+    ],
+    "kmWishlist": [
+      202
+    ],
+    "kmJournal": [
+      {
+        "ts": 1767614523000,
+        "message": "Fictif 0"
+      }
+    ],
+    "kmCatalogCache": {
+      "at": 1767614523000,
+      "list": [
+        {
+          "id": 101,
+          "name": "Alto",
+          "series": "Test",
+          "rarity": "C"
+        },
+        {
+          "id": 102,
+          "name": "Brio",
+          "series": "Test",
+          "rarity": "C"
+        },
+        {
+          "id": 103,
+          "name": "Coda",
+          "series": "Test",
+          "rarity": "U"
+        },
+        {
+          "id": 201,
+          "name": "Delta",
+          "series": "Test",
+          "rarity": "R"
+        },
+        {
+          "id": 202,
+          "name": "Echo",
+          "series": "Test",
+          "rarity": "R"
+        },
+        {
+          "id": 301,
+          "name": "Foxtrot",
+          "series": "Test",
+          "rarity": "M"
+        },
+        {
+          "id": 302,
+          "name": "Gamma",
+          "series": "Test",
+          "rarity": "M"
+        }
+      ]
+    }
+  },
+  "accounts/acc-b1763102/storage.json": {
+    "settings": {
+      "masterEnabled": false,
+      "dryRun": false,
+      "autoGamesEnabled": false,
+      "autoSellEnabled": false,
+      "loopIntervalSec": 60
+    },
+    "kmDashboard": {
+      "authenticated": true,
+      "isGuest": false,
+      "me": {
+        "id": "test-bob",
+        "pseudo": "test-bob",
+        "chakra": 197,
+        "freePacks": 2
+      },
+      "duplicates": [
+        {
+          "characterId": 202,
+          "spare": 1,
+          "median7d": 25
+        },
+        {
+          "characterId": 302,
+          "spare": 1,
+          "median7d": 25
+        }
+      ]
+    },
+    "kmOwnedIds": [
+      101,
+      102,
+      103,
+      202,
+      302
+    ],
+    "kmOwnedCounts": {
+      "101": 1,
+      "102": 1,
+      "103": 1,
+      "202": 2,
+      "302": 2
+    },
+    "kmPinnedCards": [
+      202
+    ],
+    "kmWishlist": [
+      201
+    ],
+    "kmJournal": [
+      {
+        "ts": 1767614523000,
+        "message": "Fictif 1"
+      }
+    ]
+  },
+  "gift-ledger.json": [
+    {
+      "fromAccountId": "acc-a1763101",
+      "toAccountId": "acc-b1763102",
+      "netGiftValue": 22,
+      "ts": 1767614520000
+    }
+  ],
+  "trade-history.json": [
+    {
+      "id": "tr-1767614520000-1",
+      "ts": 1767614520000,
+      "kind": "gift",
+      "fromAccountId": "acc-a1763101",
+      "fromAccountName": "A · Démo",
+      "toAccountId": "acc-b1763102",
+      "toAccountName": "B · Démo",
+      "cardId": 103,
+      "cardName": "Coda",
+      "cardRarity": "U",
+      "cardImage": null,
+      "estimatedValue": 25,
+      "counterChakra": 3,
+      "netGiftValue": 22
+    },
+    {
+      "id": "tr-1767614520000-0",
+      "ts": 1767614520000,
+      "kind": "swap",
+      "fromAccountId": "acc-a1763101",
+      "fromAccountName": "A · Démo",
+      "toAccountId": "acc-b1763102",
+      "toAccountName": "B · Démo",
+      "cardId": 101,
+      "cardName": "Alto",
+      "cardRarity": "C",
+      "cardImage": null,
+      "receivedCardId": 102,
+      "receivedCardName": "Brio",
+      "receivedCardRarity": "C",
+      "estimatedValue": 50,
+      "counterChakra": 0,
+      "netGiftValue": 0
+    }
+  ]
+}

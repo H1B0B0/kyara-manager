@@ -92,7 +92,6 @@ export class AccountStore {
   private listeners = new Set<StorageChangeListener>();
   private pendingLocalTimers = new Map<string, NodeJS.Timeout>();
   private localWriteChains = new Map<string, Promise<void>>();
-  private tmpSeq = 0;
 
   constructor(baseDir: string, opts: AccountStoreOptions = {}) {
     this.accountsFile = path.join(baseDir, 'accounts.json');
@@ -195,6 +194,7 @@ export class AccountStore {
       clearTimeout(pendingTimer);
       this.pendingLocalTimers.delete(id);
     }
+    this.localWriteChains.delete(id);
     this.localCache.delete(id);
     this.sessionCache.delete(id);
     const dir = path.join(this.accountsDir, id);
@@ -262,24 +262,40 @@ export class AccountStore {
       if (!snapshot) return;
       const payload = JSON.stringify(snapshot);
       const prev = this.localWriteChains.get(accountId) || Promise.resolve();
-      const next = prev
+      const next: Promise<void> = prev
         .catch(() => undefined)
         .then(async () => {
+          if (this.localWriteChains.get(accountId) !== next) return;
           await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-          const tmp = `${filePath}.${process.pid}.${++this.tmpSeq}.tmp`;
-          await fs.promises.writeFile(tmp, payload, 'utf8');
-          await fs.promises.rename(tmp, filePath);
+          const tmp = `${filePath}.${process.pid}.${++atomicWriteSeq}.tmp`;
+          try {
+            await fs.promises.writeFile(tmp, payload, 'utf8');
+            // A flush, account removal or newer write may have superseded this
+            // payload during I/O. Keep the final check and rename indivisible.
+            if (this.localWriteChains.get(accountId) === next) {
+              fs.renameSync(tmp, filePath);
+              return;
+            }
+          } catch {}
+          await fs.promises.unlink(tmp).catch(() => {});
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (this.localWriteChains.get(accountId) === next) this.localWriteChains.delete(accountId);
+        });
       this.localWriteChains.set(accountId, next);
     }, this.persistDebounceMs);
     this.pendingLocalTimers.set(accountId, timer);
   }
 
   flushPendingWrites(): void {
-    for (const [accountId, timer] of this.pendingLocalTimers.entries()) {
-      clearTimeout(timer);
-      this.pendingLocalTimers.delete(accountId);
+    // The debounce timer has already fired for writes waiting on the filesystem.
+    // Persist their newest state synchronously too, including on update/restart.
+    const pending = new Set([...this.pendingLocalTimers.keys(), ...this.localWriteChains.keys()]);
+    for (const timer of this.pendingLocalTimers.values()) clearTimeout(timer);
+    this.pendingLocalTimers.clear();
+    this.localWriteChains.clear();
+    for (const accountId of pending) {
       const data = this.localCache.get(accountId);
       if (data) {
         try {
