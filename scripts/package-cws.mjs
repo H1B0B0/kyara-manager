@@ -50,7 +50,12 @@ const includeTargets = [
   'sidepanel'
 ];
 
-execFileSync('zip', ['-r', '-q', 'kyara-manager-cws.zip', ...includeTargets, '-x', '*.DS_Store'], {
+// Windows ships bsdtar with ZIP support. Keep the same allow-list on every OS.
+const command = process.platform === 'win32' ? 'tar.exe' : 'zip';
+const args = process.platform === 'win32'
+  ? ['-a', '-cf', 'kyara-manager-cws.zip', '--exclude=*.DS_Store', ...includeTargets]
+  : ['-r', '-q', 'kyara-manager-cws.zip', ...includeTargets, '-x', '*.DS_Store'];
+execFileSync(command, args, {
   cwd: distDir,
   stdio: 'inherit'
 });

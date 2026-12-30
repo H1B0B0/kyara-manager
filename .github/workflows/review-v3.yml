@@ -1,0 +1,92 @@
+name: Kyara V3 review only
+
+on:
+  push:
+    branches:
+      - review/kyara-v3-local
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kyara-v3-review-only
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/review/kyara-v3-local'
+    name: Review ${{ matrix.target }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: extension, os: ubuntu-24.04 }
+          - { target: desktop, os: windows-latest }
+          - { target: desktop, os: macos-latest }
+          - { target: android, os: ubuntu-24.04 }
+    defaults:
+      run:
+        shell: bash
+        working-directory: review-workspace
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: matrix.target == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Stage an isolated version rehearsal
+        working-directory: .
+        run: node scripts/review-v3/prepare.mjs review-workspace
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check extension and migration, package locally
+        if: matrix.target == 'extension'
+        run: |
+          npm run check
+          npm test -- --reporter=default --reporter=junit --outputFile.junit=review-results/extension-tests.xml
+          npm run package:cws
+      - name: Check desktop and migration, build an unpacked directory
+        if: matrix.target == 'desktop'
+        working-directory: review-workspace/desktop
+        run: |
+          npm ci
+          npm run check
+          npm test -- --reporter=default --reporter=junit --outputFile.junit=../review-results/desktop-tests.xml
+          npm run build
+          ./node_modules/.bin/electron-builder --dir --publish never
+      - name: Check both Android variants without signing
+        if: matrix.target == 'android'
+        run: |
+          node mobile/scripts/sync-extension.mjs
+          cd mobile
+          tasks=(:app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:assembleDirectDebug :app:assemblePlayDebug)
+          ./gradlew --dry-run "${tasks[@]}" --console=plain > ../review-results/task-graph.txt
+          if grep -Ei ':validateSigning|:sign[A-Z]|:create.*Keystore' ../review-results/task-graph.txt; then exit 1; fi
+          ./gradlew "${tasks[@]}" --max-workers=2 --console=plain
+      - name: Inspect packaged versions, signatures and embedded files
+        run: python scripts/review-v3/verify.py "${{ matrix.target }}"
+      - name: Collect test results and checksums only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v3-review-${{ matrix.target }}-${{ matrix.os }}-${{ github.sha }}
+          path: |
+            review-workspace/review-results/*.json
+            review-workspace/review-results/*.xml
+            review-workspace/review-results/task-graph.txt
+            review-workspace/mobile/app/build/test-results/test*DebugUnitTest/*.xml
+          if-no-files-found: error
+          retention-days: 7
