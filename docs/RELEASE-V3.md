@@ -52,7 +52,7 @@
 
 - Sous les trophées, Kyara Records affiche les sons et les notes du compte sélectionné. Touche la carte pour écouter tes sons en jeu.
 - Sur les appareils compatibles, le bouton audio de Kyara Live active ou coupe le son du jeu. Les autres comptes restent muets.
-- Dans le cockpit, choisis Auto ou « Booster précis » pour chaque compte. Si le quota du jour est épuisé, le pilote attend sans ouvrir un autre booster.
+- Choisis Auto ou « Booster précis » par compte. Une fois le quota atteint, le pilote attend sans changer de booster.
 - Les échanges automatiques excluent les comptes en pause, en mode manuel ou en simulation.
 
 ### English
@@ -66,5 +66,5 @@
 
 - Debajo de los trofeos, Kyara Records muestra los sonidos y las notas de la cuenta seleccionada. Toca la tarjeta para escuchar los sonidos en el juego.
 - En dispositivos compatibles, puedes silenciar Kyara Live o volver a activar el sonido. Las demás cuentas siguen silenciadas.
-- Elige Auto o «Sobre concreto» para cada cuenta en el panel de control. Si agotas el cupo diario del sobre elegido, el piloto espera sin abrir otro.
+- Elige Auto o «Sobre concreto» por cuenta. Al agotar el cupo diario, el piloto espera sin cambiar de sobre.
 - Los intercambios automáticos excluyen las cuentas en pausa, en modo manual o en simulación.
