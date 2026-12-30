@@ -249,7 +249,7 @@ fun CockpitScreen(
                     }
                 }
                 item {
-                    CockpitSellCard(currentSettings) { patch ->
+                    CockpitSellCard(currentSettings, activeSnap?.stats?.marketListingLimit ?: 10) { patch ->
                         onPatchSettings(selectedId, patch)
                     }
                 }

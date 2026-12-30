@@ -1,4 +1,6 @@
 import { kyaraApi } from './api';
+import { readCollection } from './collection';
+import { readRecordsSummary } from './records';
 import * as cacheModule from './cache';
 import { state, loadSettings } from './state';
 import { recordConfirmedSale, rehydrateStoredBestPulls } from './journal';
@@ -9,6 +11,7 @@ import { updateFloatingHud } from './hud';
 import { fetchArcadeSummary } from './automation/games';
 import { scanMarketDealsInternal, scanProfitableTrades } from './scanner';
 import { computeNetProceeds } from '../lib/analytics/fees';
+import { readMarketLimits } from '../lib/analytics/limits';
 import { evaluateDuplicate } from '../lib/analytics/duplicates';
 import { dashboardCopy } from '../lib/analytics/dashboard-copy';
 import { rankBoostersForCollection } from '../lib/analytics/boosters';
@@ -18,9 +21,17 @@ import { generateDailyWishlist } from '../lib/analytics/wishlist';
 import { yieldIfNeeded } from '../lib/analytics/fees';
 import { DEFAULT_RECYCLE_VALUES, RARITIES, RARITY_PRICE_FLOORS } from '../lib/analytics/constants';
 import { buildUnauthenticatedSnapshot, isGuestKyaraAccount } from './account-auth';
-import type { Rarity } from '../types/kyara';
+import type { Rarity, SoundEvent } from '../types/kyara';
 
 const RARITY_ORDER: Record<string, number> = { M: 5, L: 4, E: 3, R: 2, U: 1, C: 0 };
+
+function readSoundEvent(raw: SoundEvent | undefined): SoundEvent | undefined {
+  if (!raw || typeof raw.id !== 'string' || !raw.id.trim()) return undefined;
+  const { id, end, counterUntil } = raw;
+  if (typeof end !== 'string' || !Number.isFinite(Date.parse(end)) ||
+      typeof counterUntil !== 'string' || !Number.isFinite(Date.parse(counterUntil))) return undefined;
+  return { id, end, counterUntil };
+}
 
 function collectPriorityMissingIds(
   catalogById: Map<number, any>,
@@ -205,17 +216,20 @@ async function buildDashboardSnapshot({
   }
 
   const { ensureCatalog, ensurePackPools, ensureCollectionPrices, runtimeCache } = cacheModule;
-  const [config, collection, myMarket, packs, catalogById, arcade] = await Promise.all([
-    kyaraApi('/config', { auth: false }).catch(() => ({ recycle: DEFAULT_RECYCLE_VALUES })),
+  const configRequest = kyaraApi('/config', { auth: false }).catch(() => ({ recycle: DEFAULT_RECYCLE_VALUES }));
+  const [config, collection, myMarket, packs, catalogById, arcade, sounds] = await Promise.all([
+    configRequest,
     kyaraApi('/me/collection?lean=1'),
     kyaraApi('/me/market'),
     kyaraApi('/packs', { auth: false }).catch(() => []),
-    ensureCatalog(false),
-    fetchArcadeSummary()
+    configRequest.then((cfg) => ensureCatalog(false, cfg?.catalogSize)),
+    fetchArcadeSummary(),
+    readRecordsSummary().catch(() => undefined)
   ]);
   if (!Array.isArray(collection) || !Array.isArray(myMarket?.listings)) {
     throw new Error('Synchronisation incomplète : collection ou annonces indisponibles.');
   }
+  const inventory = readCollection(collection);
   if (accountId !== String(me.id)) {
     accountId = String(me.id);
     state.previousActiveListings.clear();
@@ -271,14 +285,15 @@ async function buildDashboardSnapshot({
   const ownedSet = new Set<number>();
   const ownedCounts: Record<number, number> = {};
   const duplicateEntries: any[] = [];
-  for (const entry of Array.isArray(collection) ? collection : []) {
-    const cid = Number(entry.characterId ?? entry.id);
-    const qty = Number(entry.qty ?? entry.count ?? entry.quantity ?? 1);
-    if (!Number.isFinite(cid) || cid <= 0 || qty <= 0) continue;
+  let totalCards = 0;
+  for (const entry of inventory) {
+    const { characterId: cid, qty } = entry;
     ownedSet.add(cid);
-    if (qty > 1) {
+    totalCards += qty;
+    // Keep ownership, but never offer an unknown card as a common duplicate.
+    if (qty > 1 && RARITIES.includes(catalogById.get(cid)?.rarity)) {
       ownedCounts[cid] = qty;
-      duplicateEntries.push(entry.characterId !== undefined ? entry : { ...entry, characterId: cid });
+      duplicateEntries.push(entry);
     }
   }
   runtimeCache.ownedIds = ownedSet;
@@ -337,18 +352,13 @@ async function buildDashboardSnapshot({
   }
 
   const pinnedSet = new Set<number>((storedMeta?.kmPinnedCards || []).map(Number));
-  for (const entry of Array.isArray(collection) ? collection : []) {
-    if (entry?.pinned) {
-      const cid = Number(entry.characterId ?? entry.id);
-      if (Number.isFinite(cid) && cid > 0) pinnedSet.add(cid);
-    }
-  }
+  for (const entry of inventory) if (entry.pinned) pinnedSet.add(entry.characterId);
 
   let deadline = performance.now() + 50;
   const evaluatedDuplicates: any[] = [];
   for (const entry of duplicateEntries) {
     const cid = Number(entry.characterId ?? entry.id);
-    const card = catalogById.get(cid) || { id: cid, name: `Carte #${cid}`, rarity: 'C', series: '' };
+    const card = catalogById.get(cid);
     const stats = runtimeCache.collectionPrices.get(cid) || {};
     const activeQty = activeQtyByChar.get(cid) || 0;
     const ev = evaluateDuplicate(card, entry, stats, recycleMap, state.currentSettings, activeQty, pinnedSet);
@@ -415,7 +425,7 @@ async function buildDashboardSnapshot({
     state.currentSettings,
     runtimeCache.rarityAvgPrices,
     validRebirth || bootstrap?.rebirth || bootstrap?.renaissance || config?.rebirth || null,
-    { boostersOpened: me.boostersOpened ?? 0, activeListings, collection, recycleMap }
+    { boostersOpened: me.boostersOpened ?? 0, activeListings, collection: inventory, recycleMap }
   );
   const seriesProgress = computeSeriesProgress(
     catalogById,
@@ -438,6 +448,11 @@ async function buildDashboardSnapshot({
   const sellCandidates = evaluatedDuplicates.filter((d) => d.verdict === 'VENDRE' && d.spare > 0);
   const recycleCandidates = evaluatedDuplicates.filter((d) => d.canAutoRecycle && (d.recyclableSpare ?? d.spare) > 0);
 
+  const marketLimits = readMarketLimits(me.marketLimits);
+  const soundEvent = readSoundEvent(config?.soundEvent);
+  const catalogSize = Number.isSafeInteger(config?.catalogSize) && config.catalogSize > 0
+    ? config.catalogSize
+    : catalogById.size;
   const dashboard = {
     updatedAt: Date.now(),
     authenticated: true,
@@ -453,14 +468,16 @@ async function buildDashboardSnapshot({
       nextFreeAt: me.nextFreeAt || null,
       bonusPacks: me.bonusPacks ?? 0,
       grants: me.grants || {},
+      ...(marketLimits ? { marketLimits } : {}),
       pity: me.pity ?? 0,
       goldenIn: me.goldenIn ?? null,
       boostersOpened: me.boostersOpened ?? 0
     },
     collectionStats: {
+      totalCards,
       uniqueOwned: ownedSet.size,
-      catalogSize: catalogById.size || config?.catalogSize || 6736,
-      completionPct: catalogById.size ? Math.round((ownedSet.size / catalogById.size) * 1000) / 10 : 0,
+      catalogSize,
+      completionPct: catalogSize ? Math.min(100, Math.round((ownedSet.size / catalogSize) * 1000) / 10) : 0,
       sellableDuplicatesCount: sellCandidates.reduce((s, d) => s + d.spare, 0),
       sellableNetTotal: sellCandidates.reduce((s, d) => s + d.spare * d.fees.netProceeds, 0),
       recyclableDuplicatesCount: recycleCandidates.reduce((s, d) => s + (d.recyclableSpare ?? d.spare), 0),
@@ -489,6 +506,8 @@ async function buildDashboardSnapshot({
     bestPulls: updatedBestPulls,
     claimableMissions: progress?.claimable ?? 0,
     arcade,
+    ...(soundEvent ? { soundEvent } : {}),
+    ...(sounds ? { sounds } : {}),
     ...(marketWatch ? { marketWatch } : {})
   };
 

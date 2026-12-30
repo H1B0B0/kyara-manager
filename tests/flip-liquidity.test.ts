@@ -74,6 +74,7 @@ describe('Flip: distinguish price estimates from confirmed sales and recheck bef
     { ...base, sales7d: 6 },
     { ...recent, sales7d: 0 },
     { ...recent, median24h: 360, lastPrice: 360 },
+    { ...recent, lowestFixed: 105 },
     { ...recent, lastPrice: null },
   ])('does not spend with absent, failed or unsupported recent stats', async (fresh) => {
     const { executeAutoBuy, buys } = await setup({ ...base, sales7d: 6 }, fresh);

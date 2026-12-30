@@ -22,6 +22,21 @@ describe('fresh card availability', () => {
     const { getCardAvailability } = await import('../src/content/safety');
     expect((await getCardAvailability(1)).spare).toBe(0);
   });
+  it('never exceeds the explicit recyclable allowance, even across reservations', async () => {
+    mockChrome();
+    const { buildCardLedger } = await import('../src/content/safety');
+    const book = buildCardLedger([
+      { characterId: 1, qty: 8, recyclable: 2 },
+      { characterId: 2, qty: 8, recyclable: 0 },
+      { characterId: 3, qty: 2, recyclable: 8 }
+    ], [], []);
+    expect(book.get(1)).toMatchObject({ spare: 7, recyclable: 2 });
+    expect(book.reserve(1, 1, 'recycle')).toBe(true);
+    expect(book.reserve(1, 2, 'recycle')).toBe(false);
+    expect(book.get(1).recyclable).toBe(1);
+    expect(book.get(2).recyclable).toBe(0);
+    expect(book.get(3).recyclable).toBe(1);
+  });
   it('fails closed when fresh collection data is unavailable', async () => {
     mockChrome(); api.mockResolvedValue({ listings: [] });
     const { getCardAvailability } = await import('../src/content/safety');

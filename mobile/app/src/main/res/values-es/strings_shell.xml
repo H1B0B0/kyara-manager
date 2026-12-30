@@ -126,6 +126,7 @@
     <string name="shell_notification_drop_text">%1$s%2$s (%3$s)%4$s</string>
     <string name="shell_notification_update_action">Toca para descargar e instalar Kyara Manager%1$s.</string>
     <string name="shell_update_up_to_date">Kyara Manager Mobile está actualizado (v%1$s).</string>
+    <string name="shell_update_check_failed">No se pudo comprobar la actualización. La versión instalada es la v%1$s.</string>
     <string name="shell_update_unknown_sources">Permite «Instalar apps desconocidas» para Kyara Manager y vuelve a tocar Descargar e instalar.</string>
     <string name="shell_update_download_failed">No se pudo descargar la actualización.</string>
     <string name="shell_update_http_failed">Error al descargar el APK (HTTP %1$d).</string>

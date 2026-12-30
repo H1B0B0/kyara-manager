@@ -96,6 +96,7 @@ export class AccountViewsManager {
   private uiLanguage: SupportedLanguage = 'fr';
   private win: BrowserWindow | null = null;
   private windowVisible = true;
+  private gameMuted = false;
   private cachedAssets: { pageHook: string; contentCss: string; inPageCss: string } | null = null;
 
   constructor(
@@ -186,7 +187,8 @@ export class AccountViewsManager {
   ): void {
     const wcId = wc.id;
     this.contextByWcId.set(wcId, { accountId, role });
-    wc.setAudioMuted(role === 'games');
+    // Both views start hidden. Only the visible account can become audible.
+    wc.setAudioMuted(true);
     wc.setWindowOpenHandler(({ url }) => {
       if (url.startsWith('https://kyara.games/')) {
         void wc.loadURL(url).catch(() => {});
@@ -278,18 +280,31 @@ export class AccountViewsManager {
     return `km-ext://bundle/sidepanel/index.html?mode=full&acc=${encodeURIComponent(accountId)}&uiLang=${this.uiLanguage}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
   }
 
+  private disposeCockpit(): void {
+    const view = this.cockpitView;
+    if (!view) return;
+    this.cockpitView = null;
+    this.cockpitAccountId = null;
+    this.cockpitTab = null;
+    if (!view.webContents.isDestroyed()) {
+      this.contextByWcId.delete(view.webContents.id);
+      view.setVisible(false);
+    }
+    if (this.win && !this.win.isDestroyed()) {
+      try { this.win.contentView.removeChildView(view); } catch {}
+    }
+    if (!view.webContents.isDestroyed()) view.webContents.close();
+  }
+
   private ensureCockpitView(accountId: string, tab?: string): WebContentsView {
     const resolvedTab = tab || null;
     const url = this.buildCockpitUrl(accountId, tab);
-    if (this.cockpitView && !this.cockpitView.webContents.isDestroyed()) {
-      if (this.cockpitAccountId !== accountId || this.cockpitTab !== resolvedTab) {
-        this.cockpitAccountId = accountId;
-        this.cockpitTab = resolvedTab;
-        this.contextByWcId.set(this.cockpitView.webContents.id, { accountId, role: 'cockpit' });
-        void this.cockpitView.webContents.loadURL(url).catch(() => {});
-      }
+    if (this.cockpitView && !this.cockpitView.webContents.isDestroyed()
+      && this.cockpitAccountId === accountId && this.cockpitTab === resolvedTab) {
       return this.cockpitView;
     }
+    // Never rebind a running preload or expose the previous page while a new profile loads.
+    this.disposeCockpit();
     const cv = new WebContentsView({
       webPreferences: {
         preload: this.cockpitPreloadPath,
@@ -330,6 +345,8 @@ export class AccountViewsManager {
       const wc = bundle.mainView.webContents;
       if (wc.isDestroyed()) continue;
       const shouldFreeze = !(this.windowVisible && bundle.mainVisible);
+      const muted = this.gameMuted || shouldFreeze;
+      if (wc.isAudioMuted() !== muted) wc.setAudioMuted(muted);
       if (bundle.bgFrozen !== shouldFreeze) {
         bundle.bgFrozen = shouldFreeze;
         this.applyFreezeState(wc, shouldFreeze, true);
@@ -343,7 +360,12 @@ export class AccountViewsManager {
     bounds: ViewportBounds | null,
     drawer?: CockpitDrawerBounds | null
   ): void {
-    const showLive = Boolean(bounds && bounds.width > 120 && bounds.height > 120 && selectedAccountId && mode !== 'silent');
+    // During an account switch the previous renderer may still have outstanding bounds.
+    if (this.cockpitAccountId !== selectedAccountId) this.disposeCockpit();
+    const showLive = Boolean(bounds && (!bounds.accountId || bounds.accountId === selectedAccountId)
+      && bounds.width > 120 && bounds.height > 120 && selectedAccountId
+      && this.bundles.has(selectedAccountId) && mode !== 'silent');
+    if (showLive) this.gameMuted = bounds?.gameMuted === true;
     const cockpitExpanded = showLive && mode === 'hybrid' && bounds?.cockpitExpanded === true;
     for (const [accId, bundle] of this.bundles.entries()) {
       const isSelected = showLive && !cockpitExpanded && accId === selectedAccountId;
@@ -375,13 +397,15 @@ export class AccountViewsManager {
       });
       cv.setVisible(true);
     } else if (
-      mode === 'silent' &&
+      !bounds &&
       drawer &&
+      drawer.accountId === selectedAccountId &&
+      (!drawer.bounds.accountId || drawer.bounds.accountId === selectedAccountId) &&
       drawer.bounds.width > 120 &&
       drawer.bounds.height > 120 &&
       this.bundles.has(drawer.accountId)
     ) {
-      const cv = this.ensureCockpitView(drawer.accountId, drawer.tab || 'settings');
+      const cv = this.ensureCockpitView(drawer.accountId, drawer.tab);
       cv.setBounds({
         x: Math.round(drawer.bounds.x),
         y: Math.round(drawer.bounds.y),
@@ -433,6 +457,7 @@ export class AccountViewsManager {
   }
 
   removeAccountViews(accountId: string): void {
+    if (this.cockpitAccountId === accountId) this.disposeCockpit();
     this.closeGamesView(accountId);
     const bundle = this.bundles.get(accountId);
     if (!bundle) return;
@@ -447,9 +472,6 @@ export class AccountViewsManager {
     for (const accId of Array.from(this.bundles.keys())) {
       this.removeAccountViews(accId);
     }
-    if (this.cockpitView) {
-      try { this.cockpitView.webContents.close(); } catch {}
-      this.cockpitView = null;
-    }
+    this.disposeCockpit();
   }
 }

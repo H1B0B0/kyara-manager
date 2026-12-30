@@ -1,147 +1,103 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from './motion';
 
-/** Tracks the user's reduced-motion OS preference reactively. */
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState<boolean>(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      : false
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = () => setReduced(mq.matches);
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
-
-  return reduced;
+/** Only the last pointer sample of a frame should trigger a layout read and style writes. */
+export function createFoilTilt(maxDeg: number) {
+  let el: HTMLElement | null = null;
+  let frame: number | null = null;
+  let x = 0;
+  let y = 0;
+  const draw = () => {
+    frame = null;
+    if (!el?.isConnected) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const px = Math.min(1, Math.max(0, (x - rect.left) / rect.width));
+    const py = Math.min(1, Math.max(0, (y - rect.top) / rect.height));
+    el.style.setProperty('--rx', `${((1 - 2 * py) * maxDeg).toFixed(2)}deg`);
+    el.style.setProperty('--ry', `${((2 * px - 1) * maxDeg).toFixed(2)}deg`);
+    el.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+    el.style.setProperty('--foil-o', '1');
+  };
+  const reset = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    if (!el) return;
+    for (const prop of ['--rx', '--ry', '--mx', '--my', '--foil-o']) el.style.removeProperty(prop);
+    el = null;
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'touch') return;
+    if (el !== e.currentTarget) reset();
+    el = e.currentTarget;
+    x = e.clientX;
+    y = e.clientY;
+    if (frame === null) frame = requestAnimationFrame(draw);
+  };
+  return { onPointerMove, onPointerLeave: reset, onPointerCancel: reset };
 }
 
-/**
- * GPU-composited pointer-tracked 3D foil tilt. Writes CSS custom properties
- * (`--rx`, `--ry`, `--mx`, `--my`, `--foil-o`) directly on the element via rAF
- * with zero React re-renders.
- */
-export function useFoilTilt<T extends HTMLElement = HTMLElement>({ maxDeg = 5, enabled = true } = {}) {
-  const ref = useRef<T>(null);
-  const rafRef = useRef<number | null>(null);
+export function useFoilTilt({ maxDeg = 5, enabled = true } = {}) {
   const reduced = useReducedMotion();
   const active = enabled && !reduced;
-
-  useEffect(() => {
-    return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
-
-  const onPointerMove = useCallback(
-    (e: React.PointerEvent<T>) => {
-      if (!active) return;
-      const el = ref.current;
-      if (!el) return;
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      rafRef.current = requestAnimationFrame(() => {
-        const rect = el.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        const px = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-        const py = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-        const ry = (px - 0.5) * 2 * maxDeg;
-        const rx = (0.5 - py) * 2 * maxDeg;
-        el.style.setProperty('--rx', `${rx.toFixed(2)}deg`);
-        el.style.setProperty('--ry', `${ry.toFixed(2)}deg`);
-        el.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
-        el.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
-        el.style.setProperty('--foil-o', '1');
-      });
-    },
-    [active, maxDeg]
-  );
-
-  const onPointerLeave = useCallback(() => {
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    const el = ref.current;
-    if (!el) return;
-    el.style.setProperty('--rx', '0deg');
-    el.style.setProperty('--ry', '0deg');
-    el.style.setProperty('--foil-o', '0');
-  }, []);
-
-  return { ref, onPointerMove, onPointerLeave };
+  const tilt = useMemo(() => active ? createFoilTilt(maxDeg) : null, [active, maxDeg]);
+  useLayoutEffect(() => tilt?.onPointerLeave, [tilt]);
+  return tilt;
 }
 
-/**
- * Smooth rolling odometer counter with positive delta flash. Bypasses animation
- * on initial mount / first sync and under reduced motion.
- */
-export function useAnimatedNumber(target: number, { duration = 420 } = {}) {
-  const reduced = useReducedMotion();
-  const [display, setDisplay] = useState<number>(target);
-  const [delta, setDelta] = useState<number | null>(null);
-  const [isFlashing, setIsFlashing] = useState(false);
-  const prevTargetRef = useRef<number>(target);
-  const displayRef = useRef<number>(target);
-  const mountedRef = useRef(false);
+/** Start at the last displayed number, including when a new update interrupts this one. */
+export function animateNumber(from: number, target: number, duration: number, update: (value: number) => void) {
+  const start = performance.now();
+  let current = from;
+  let frame: number;
+  const step = (now: number) => {
+    const t = Math.max(0, Math.min(1, (now - start) / duration));
+    const next = t === 1 ? target : Math.round(target + (from - target) * (1 - t) ** 5);
+    if (current !== next) {
+      current = next;
+      update(next);
+    }
+    if (current !== target) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
+}
 
-  useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      prevTargetRef.current = target;
-      displayRef.current = target;
-      setDisplay(target);
+/** A missing balance is unsynced, so the first real balance isn't reported as a gain. */
+export function useAnimatedNumber(target: number | null, { duration = 420 } = {}) {
+  const reduced = useReducedMotion();
+  const [display, setDisplay] = useState(target ?? 0);
+  const [delta, setDelta] = useState<number | null>(null);
+  const prevTargetRef = useRef(target);
+  const displayRef = useRef(display);
+
+  useLayoutEffect(() => {
+    const prev = prevTargetRef.current;
+    prevTargetRef.current = target;
+    const update = (value: number) => {
+      displayRef.current = value;
+      setDisplay(value);
+    };
+
+    // An interrupted frame or flash must settle even if only the preference changed.
+    if (reduced || duration <= 0 || target === null || prev === null || prev === target) {
+      update(target ?? 0);
+      setDelta(null);
       return;
     }
 
-    const prev = prevTargetRef.current;
-    prevTargetRef.current = target;
-    if (prev === target) return;
-
-    const diff = target - prev;
-    let flashTimer: number | null = null;
-    if (diff > 0) {
-      setDelta(diff);
-      setIsFlashing(true);
-      flashTimer = window.setTimeout(() => {
-        setIsFlashing(false);
-        setDelta(null);
-      }, 880);
-    } else {
-      setIsFlashing(false);
-      setDelta(null);
-    }
-
-    if (reduced || duration <= 0) {
-      displayRef.current = target;
-      setDisplay(target);
-      return () => {
-        if (flashTimer !== null) window.clearTimeout(flashTimer);
-      };
-    }
-
-    const from = displayRef.current;
-    const start = performance.now();
-    let rafId = 0;
-
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 5);
-      const next = Math.round(from + (target - from) * eased);
-      displayRef.current = next;
-      setDisplay(next);
-      if (t < 1) rafId = requestAnimationFrame(step);
-    };
-
-    rafId = requestAnimationFrame(step);
+    const gain = target - prev;
+    setDelta(gain > 0 ? gain : null);
+    const timer = gain > 0 ? window.setTimeout(() => setDelta(null), 880) : null;
+    const stop = animateNumber(displayRef.current, target, duration, update);
     return () => {
-      cancelAnimationFrame(rafId);
-      if (flashTimer !== null) window.clearTimeout(flashTimer);
+      stop();
+      if (timer !== null) window.clearTimeout(timer);
     };
   }, [target, duration, reduced]);
 
-  return { display, delta, isFlashing };
+  return { display, delta, isFlashing: delta !== null };
 }
 
 function formatCountdownMs(diffMs: number, readyLabel: string): string {
@@ -188,39 +144,23 @@ export function useLiveCountdown(nextFreeAt: number | null, readyLabel = 'Prêt'
   return label;
 }
 
-/**
- * Triggers a brief Material 3 Expressive wave pulse (~1200ms) whenever a numeric
- * metric changes by >= 1 after initial mount, or while `active` is true.
- */
+/** Briefly highlight a metric change, or keep it active during a running operation. */
 export function useProgressPulse(value: number, active = false, durationMs = 1200): boolean {
   const reduced = useReducedMotion();
   const [pulsing, setPulsing] = useState(false);
-  const prevRef = useRef<number | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const prevRef = useRef(value);
 
   useEffect(() => {
-    if (prevRef.current === null) {
-      prevRef.current = value;
+    const changed = Math.abs(value - prevRef.current) >= 1;
+    prevRef.current = value;
+    if (reduced || !changed) {
+      setPulsing(false);
       return;
     }
-    if (!reduced && Math.abs(value - prevRef.current) >= 1) {
-      prevRef.current = value;
-      setPulsing(true);
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(() => {
-        setPulsing(false);
-        timerRef.current = null;
-      }, durationMs);
-    } else {
-      prevRef.current = value;
-    }
+    setPulsing(true);
+    const timer = window.setTimeout(() => setPulsing(false), durationMs);
+    return () => window.clearTimeout(timer);
   }, [value, durationMs, reduced]);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  return !reduced && Boolean(active || pulsing);
+  return !reduced && (active || pulsing);
 }

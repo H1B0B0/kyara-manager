@@ -1,0 +1,38 @@
+.card-thumb {
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  width: 38px;
+  height: 52px;
+  border-radius: 7px;
+  background: var(--raise);
+  color: var(--fg2);
+  font: 600 13px var(--disp);
+}
+.card-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--panel2);
+  object-fit: cover;
+  object-position: center 20%;
+}
+.card-thumb img[hidden] { display: none; }
+.is-missing .card-thumb { opacity: .55; filter: grayscale(.85); }
+.pull-card.km-foil-card, .collection-card-tile.km-foil-card {
+  position: relative;
+  overflow: hidden;
+}
+.pull-card.km-foil-card:hover, .collection-card-tile.km-foil-card:hover {
+  border-color: var(--line2);
+  box-shadow: none;
+}
+.km-foil-card .shiny-tag--mythic {
+  background: var(--acc-soft);
+  color: var(--acc2);
+  border: none;
+  letter-spacing: 0;
+}

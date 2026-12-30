@@ -2,8 +2,11 @@ package com.kyaramanager.mobile
 
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.webview.AccountWebViewPool
 import com.kyaramanager.mobile.webview.BridgeWebViewHooks
 import com.kyaramanager.mobile.webview.ChromeBridge
+import com.kyaramanager.mobile.webview.NativeJsBridge
+import com.kyaramanager.mobile.webview.liveAccountId
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +18,48 @@ import org.junit.rules.TemporaryFolder
 class ChromeBridgeTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Test
+    fun unavailableBridgeReturnsAFailedFutureBeforeTheFirstWebViewAttaches() {
+        val bridge = ChromeBridge(AccountStore(tempFolder.newFolder("unattached-bridge")))
+        assertTrue(bridge.sendToAccountRole("acc-1", "kyara", JSONObject()).isCompletedExceptionally)
+        assertTrue(bridge.runDedicatedGamesFarm("acc-1", JSONObject()).isCompletedExceptionally)
+        bridge.dispose()
+    }
+
+    @Test
+    fun onlyAVisibleForegroundLiveAccountCanPlayAudio() {
+        assertEquals("a", liveAccountId("a", inForeground = true, liveInteractive = true, hostAttached = true))
+        assertEquals("b", liveAccountId("b", true, true, true))
+        assertEquals(null, liveAccountId(null, true, true, true))
+        assertEquals(null, liveAccountId("b", false, true, true))
+        assertEquals(null, liveAccountId("b", true, false, true))
+        assertEquals(null, liveAccountId("b", true, true, false))
+    }
+
+    @Test
+    fun cockpitTabsCreateOpensRecordsOnceInTheOriginatingAccount() {
+        val store = AccountStore(tempFolder.newFolder("records-bridge"))
+        val second = store.createAccount("Other")
+        store.updatePrefs { it.copy(selectedAccountId = "acc-1") }
+        val opened = mutableListOf<Pair<String, String?>>()
+        val bridge = ChromeBridge(store)
+        bridge.attachHooks(object : BridgeWebViewHooks {
+            override fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String) = false
+            override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) = onReady(false)
+            override fun closeGamesView(accountId: String) {}
+            override fun broadcastStorageChanged(accountId: String, area: String, changesJson: String) {}
+            override fun openKyaraUrl(accountId: String, url: String?) { opened.add(accountId to url) }
+            override fun openExternalUrl(url: String) = error("Records must stay inside Kyara Live")
+            override fun openCockpitTab(accountId: String) {}
+            override fun notifyUser(title: String, message: String, idPrefix: String) {}
+            override fun onStateDirty() {}
+        })
+        val js = NativeJsBridge(second.id, bridge, { it.run() }) { _, _ -> }
+        js.tabsCreate(AccountWebViewPool.KYARA_SOUNDS_URL)
+        assertEquals(listOf(second.id to "https://kyara.games/sons"), opened)
+        bridge.dispose()
+    }
 
     @Test
     fun computesStaggerAndArcadeBlockingRulesAccurately() {
@@ -57,6 +102,8 @@ class ChromeBridgeTest {
         val delivered = mutableListOf<Pair<String, String>>()
         val wakeTransitions = mutableListOf<Pair<String, Boolean>>()
         val nowMs = 1_000_000L
+        store.updatePrefs { it.copy(batteryEcoMode = false) }
+        lateinit var gamesReady: (Boolean) -> Unit
         val bridge = ChromeBridge(store, nowProvider = { nowMs })
         bridge.attachHooks(object : BridgeWebViewHooks {
             override fun deliverMessageToAccount(accountId: String, role: String, reqId: String, messageJson: String): Boolean {
@@ -69,7 +116,9 @@ class ChromeBridgeTest {
                 wakeTransitions.add(accountId to active)
             }
 
-            override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) = onReady(false)
+            override fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) {
+                gamesReady = onReady
+            }
             override fun closeGamesView(accountId: String) {}
             override fun broadcastStorageChanged(accountId: String, area: String, changesJson: String) {}
             override fun openKyaraUrl(accountId: String, url: String?) {}
@@ -86,6 +135,9 @@ class ChromeBridgeTest {
 
         // When no authenticated pilot is active, tickScheduler skips everything and returns false
         store.storageSet("acc-1", "local", JSONObject().put("settings", JSONObject().put("masterEnabled", false)))
+        gamesReady(true)
+        assertFalse(bridge.isGamesRunActive("acc-1"))
+        assertTrue(delivered.none { it.second.contains("km:cmd:run-games-farm") })
         assertFalse(bridge.tickScheduler())
         bridge.dispose()
     }

@@ -1,12 +1,14 @@
 import { kyaraApi } from '../api';
 import { ensureCollectionPrices, runtimeCache } from '../cache';
 import { appendJournal } from '../journal';
-import { isInterrupted } from '../safety';
+import { marketOwnedQuantities, remainingAfterPurchase, withMarketPermission } from './market-safety';
 import { hydrateInlineListingPrices } from '../scanner';
 import { state } from '../state';
 import { fulfilled, mapLimit } from '../../lib/concurrency';
 import { OFFICIAL_REBIRTH_1_TARGETS } from '../../lib/analytics/renaissance';
+import { currentListingPrice } from '../../lib/analytics/deals';
 import type { BatchMissingPreview, BatchMissingPreviewItem, Rarity } from '../../types/kyara';
+import { resolveRenaissanceFocus } from '../../types/settings';
 
 export interface BatchBuyRequest {
   rarity: Rarity | 'RENAISSANCE';
@@ -38,21 +40,18 @@ const FATAL_BUY_ERROR_CODES = new Set([
 ]);
 
 function clampParams(req: BatchBuyRequest) {
-  const qty = Math.max(1, Math.min(150, Math.floor(Number(req.qty) || 1)));
-  const maxUnitPrice = Math.max(1, Math.min(5000, Math.floor(Number(req.maxUnitPrice) || 1)));
-  const rawBudget = Number(req.maxTotalBudget);
-  const maxTotalBudget = Number.isFinite(rawBudget) && rawBudget > 0 ? Math.floor(rawBudget) : undefined;
+  if (![req.qty, req.maxUnitPrice].every(value => Number.isSafeInteger(value) && value > 0) ||
+      (req.maxTotalBudget !== undefined && (!Number.isSafeInteger(req.maxTotalBudget) || req.maxTotalBudget <= 0))) {
+    throw new Error('Quantité ou budget du lot invalide.');
+  }
+  const qty = Math.min(150, req.qty);
+  const maxUnitPrice = Math.min(5000, req.maxUnitPrice);
+  const maxTotalBudget = req.maxTotalBudget;
   return { qty, maxUnitPrice, maxTotalBudget };
 }
 
 function buildOwnedSet(rawColl: unknown): Set<number> {
-  if (!Array.isArray(rawColl)) throw new Error('Collection indisponible.');
-  const owned = new Set<number>();
-  for (const e of rawColl) {
-    const cid = Number((e as any)?.characterId ?? (e as any)?.id);
-    if (Number.isFinite(cid) && Number((e as any)?.qty) > 0) owned.add(cid);
-  }
-  return owned;
+  return new Set(marketOwnedQuantities(rawColl).keys());
 }
 
 export async function previewBatchMissingBuy(req: BatchBuyRequest): Promise<BatchMissingPreview> {
@@ -62,7 +61,7 @@ export async function previewBatchMissingBuy(req: BatchBuyRequest): Promise<Batc
   const scannedListings: any[] = [];
   let uniqueMissing: BatchMissingPreviewItem[] = [];
 
-  if (Array.isArray(req.characterIds) && req.characterIds.length > 0) {
+  if (Array.isArray(req.characterIds)) {
     const missingTargetIds = Array.from(
       new Set(req.characterIds.map(Number).filter((id) => Number.isFinite(id) && id > 0 && !ownedSet.has(id)))
     );
@@ -73,8 +72,9 @@ export async function previewBatchMissingBuy(req: BatchBuyRequest): Promise<Batc
       const matched: any[] = [];
       for (const item of items) {
         const price = Number(item?.price);
-        if (!item?.id || item.status !== 'active' || item.isMine) continue;
-        if (item.endsAt && Date.parse(item.endsAt) <= now) continue;
+        if (!item?.id || item.status !== 'active' || item.isMine || item.isSisterAccount) continue;
+        if (item.endsAt != null && !(Date.parse(item.endsAt) > now)) continue;
+        if (Number(item.character?.id ?? item.characterId) !== id) continue;
         if (!Number.isFinite(price) || price <= 0 || price > maxUnitPrice) continue;
         matched.push(item);
         const char = item.character || {};
@@ -100,37 +100,17 @@ export async function previewBatchMissingBuy(req: BatchBuyRequest): Promise<Batc
       .filter((b): b is BatchMissingPreviewItem => Boolean(b))
       .sort((a, b) => a.price - b.price);
   } else {
-    const targetRarities = state.currentSettings.renaissanceTargetRarities;
-    let configuredFocus: Rarity[] =
-      Array.isArray(targetRarities) && targetRarities.length ? [...targetRarities] : ['C', 'U', 'R', 'E'];
-    if (
-      configuredFocus.length === 3 &&
-      configuredFocus.includes('C') &&
-      configuredFocus.includes('U') &&
-      configuredFocus.includes('R') &&
-      !configuredFocus.includes('E')
-    ) {
-      configuredFocus.push('E');
-    }
+    let configuredFocus = resolveRenaissanceFocus(state.currentSettings);
     if (req.rarity === 'RENAISSANCE' && runtimeCache.catalogById && runtimeCache.catalogById.size > 0) {
       const ownedByRarity: Record<Rarity, number> = { C: 0, U: 0, R: 0, E: 0, L: 0, M: 0 };
       for (const [cid, ch] of runtimeCache.catalogById.entries()) {
         const r = (ch?.rarity || 'C') as Rarity;
         if (VALID_RARITIES.has(r) && ownedSet.has(Number(cid))) ownedByRarity[r] += 1;
       }
-      const neededFocus = configuredFocus.filter((r) => {
-        const target = Number(state.currentSettings.renaissanceTargets?.[r]) || OFFICIAL_REBIRTH_1_TARGETS[r];
+      configuredFocus = configuredFocus.filter((r) => {
+        const target = state.currentSettings.renaissanceTargets?.[r] ?? OFFICIAL_REBIRTH_1_TARGETS[r];
         return ownedByRarity[r] < target;
       });
-      if (neededFocus.length > 0) {
-        configuredFocus = neededFocus;
-      } else {
-        const anyIncomplete = (['C', 'U', 'R', 'E', 'L'] as Rarity[]).filter((r) => {
-          const target = Number(state.currentSettings.renaissanceTargets?.[r]) || OFFICIAL_REBIRTH_1_TARGETS[r];
-          return ownedByRarity[r] < target;
-        });
-        if (anyIncomplete.length > 0) configuredFocus = anyIncomplete;
-      }
     }
 
     const allowedRarities: Rarity[] = req.rarity === 'RENAISSANCE' ? configuredFocus : [req.rarity];
@@ -161,11 +141,11 @@ export async function previewBatchMissingBuy(req: BatchBuyRequest): Promise<Batc
     const seenListings = new Set<string>();
     for (const { rarityFilter, items } of fulfilled(settledPages)) {
       for (const item of items) {
-        if (!item?.id || item.status !== 'active' || item.isMine) continue;
+        if (!item?.id || item.status !== 'active' || item.isMine || item.isSisterAccount) continue;
         const lid = String(item.id);
         if (seenListings.has(lid)) continue;
         seenListings.add(lid);
-        if (item.endsAt && Date.parse(item.endsAt) <= now) continue;
+        if (item.endsAt != null && !(Date.parse(item.endsAt) > now)) continue;
         const price = Number(item?.price);
         if (!Number.isFinite(price) || price <= 0 || price > maxUnitPrice) continue;
         const char = item.character || {};
@@ -213,24 +193,28 @@ export async function previewBatchMissingBuy(req: BatchBuyRequest): Promise<Batc
 }
 
 export async function executeBatchMissingBuy(req: BatchBuyRequest): Promise<BatchBuyResult> {
+  return withMarketPermission(canContinue => runBatchMissingBuy(req, canContinue));
+}
+
+async function runBatchMissingBuy(req: BatchBuyRequest, canContinue: () => boolean): Promise<BatchBuyResult> {
   const { qty, maxUnitPrice, maxTotalBudget } = clampParams(req);
   const [bootstrap, rawColl] = await Promise.all([kyaraApi('/me/bootstrap'), kyaraApi('/me/collection?lean=1')]);
   let currentChakra = Number((bootstrap?.me || bootstrap)?.chakra ?? 0);
   const ownedSet = buildOwnedSet(rawColl);
-  const minReserve = req.ignoreReserve
+  const minReserve = req.ignoreReserve === true
     ? 0
-    : Math.max(0, Number(state.currentSettings.autoBuyMinChakraReserve ?? 200));
+    : Number(state.currentSettings.autoBuyMinChakraReserve ?? 200);
+  if (!Number.isSafeInteger(currentChakra) || currentChakra < 0 ||
+      !Number.isSafeInteger(minReserve) || minReserve < 0) throw new Error('Solde ou réserve Chakra invalide.');
 
   const poolQty = Math.min(150, Math.max(qty * 2, 30));
   const preview = await previewBatchMissingBuy({ ...req, qty: poolQty, maxUnitPrice, maxTotalBudget: undefined });
   let candidates = preview.items;
-  if (Array.isArray(req.listingIds) && req.listingIds.length > 0) {
+  if (Array.isArray(req.listingIds)) {
     const orderMap = new Map(req.listingIds.map((id, idx) => [String(id), idx]));
-    candidates = [...preview.items].sort((a, b) => {
-      const ai = orderMap.has(a.listingId) ? orderMap.get(a.listingId)! : Number.MAX_SAFE_INTEGER;
-      const bi = orderMap.has(b.listingId) ? orderMap.get(b.listingId)! : Number.MAX_SAFE_INTEGER;
-      return ai - bi || a.price - b.price;
-    });
+    candidates = preview.items
+      .filter((item) => orderMap.has(item.listingId))
+      .sort((a, b) => orderMap.get(a.listingId)! - orderMap.get(b.listingId)!);
   }
 
   let boughtCount = 0;
@@ -252,23 +236,18 @@ export async function executeBatchMissingBuy(req: BatchBuyRequest): Promise<Batc
 
   for (const item of candidates) {
     if (boughtCount >= qty) break;
-    if (isInterrupted()) { stoppedReason = 'Opération interrompue'; break; }
+    if (!canContinue()) { stoppedReason = 'Opération interrompue'; break; }
     if (ownedSet.has(item.characterId) || item.price > maxUnitPrice) continue;
     if ((stoppedReason = checkBudget(item.price))) break;
 
-    let freshPrice = item.price;
+    let fresh: any;
+    const expected = { ...item, type: 'fixed' };
+    let freshPrice: number;
     try {
-      const fresh = await kyaraApi(`/market/listings/${encodeURIComponent(item.listingId)}`, { auth: true });
-      const rawFreshPrice = fresh?.type === 'auction' ? fresh?.buyoutPrice : (fresh?.price ?? fresh?.buyoutPrice);
-      freshPrice = Number(rawFreshPrice);
-      if (
-        !fresh ||
-        (fresh.status && fresh.status !== 'active') ||
-        fresh.isMine ||
-        !Number.isFinite(freshPrice) ||
-        freshPrice <= 0 ||
-        freshPrice > maxUnitPrice
-      ) {
+      fresh = await kyaraApi(`/market/listings/${encodeURIComponent(item.listingId)}`, { auth: true });
+      if (!canContinue()) { stoppedReason = 'Opération interrompue'; break; }
+      freshPrice = currentListingPrice(fresh, expected);
+      if (freshPrice == null || freshPrice > item.price || freshPrice > maxUnitPrice) {
         failedCount += 1;
         continue;
       }
@@ -290,10 +269,11 @@ export async function executeBatchMissingBuy(req: BatchBuyRequest): Promise<Batc
 
     try {
       const res = await kyaraApi(`/market/listings/${encodeURIComponent(item.listingId)}/buy`, {
-        method: 'POST', withPass: true, priority: 'high'
+        method: 'POST', withPass: true, priority: 'high',
+        canWrite: () => canContinue() && currentListingPrice(fresh, expected) === freshPrice
       });
       boughtCount += 1; totalSpent += freshPrice;
-      currentChakra = Number(res?.user?.chakra ?? currentChakra - freshPrice);
+      currentChakra = remainingAfterPurchase(currentChakra, freshPrice, res?.user?.chakra);
       ownedSet.add(item.characterId); boughtNames.push(item.name);
     } catch (err: any) {
       failedCount += 1;

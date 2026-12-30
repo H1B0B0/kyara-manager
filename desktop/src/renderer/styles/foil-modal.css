@@ -1,164 +1,5 @@
-/* Kyara Manager Desktop — Trophy Showcase, Next Reward Radar & Foil Inspector Modal */
-
-/* --- Vitrine des Trophées (10/10 Open-Canvas Showcase) --- */
-.trophy-showcase {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  padding: 2px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.trophy-showcase__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.trophy-showcase__title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.trophy-showcase__title {
-  margin: 0;
-  font-family: var(--disp);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--fg);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.trophy-showcase__hint {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--raise);
-  color: var(--fg2);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.trophy-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.trophy-card {
-  --trophy-glow: rgba(255, 77, 134, 0.28);
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 3 / 4;
-  width: 100%;
-  padding: 0;
-  border-radius: 13px;
-  border: 2px solid var(--line2);
-  background: #0d0c14;
-  color: #ffffff;
-  text-align: left;
-  transition: transform 0.22s var(--ease-out-quint), box-shadow 0.22s ease;
-}
-
-.trophy-card--M {
-  border-color: transparent;
-  background:
-    linear-gradient(#0d0c14, #0d0c14) padding-box,
-    linear-gradient(135deg, #ff5e9a 0%, #f5c518 28%, #4dd4ff 62%, #b072ff 100%) border-box;
-  box-shadow: 0 8px 20px rgba(255, 94, 154, 0.22), 0 0 18px rgba(77, 212, 255, 0.14);
-}
-
-.trophy-card--L {
-  --trophy-glow: rgba(245, 197, 24, 0.38);
-  border-color: rgba(245, 197, 24, 0.85);
-  box-shadow: 0 8px 20px rgba(245, 197, 24, 0.2);
-}
-
-.trophy-card--E {
-  --trophy-glow: rgba(176, 114, 255, 0.4);
-  border-color: var(--rarity-E);
-}
-
-.trophy-card--R {
-  --trophy-glow: rgba(77, 155, 255, 0.4);
-  border-color: var(--rarity-R);
-}
-
-.trophy-card__art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top center;
-  background: var(--bg);
-  transition: transform 0.3s var(--ease-out-quint);
-}
-.trophy-card__art[hidden], .foil-stage__img[hidden] { display: none; }
-
-.trophy-card:hover .trophy-card__art {
-  transform: scale(1.06);
-}
-
-.trophy-card__placeholder {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 48%, var(--trophy-glow), #0d0c14 80%);
-  display: grid;
-  place-items: center;
-  font-family: var(--mono);
-  font-size: 26px;
-  font-weight: 800;
-  color: var(--gold);
-}
-
-.trophy-card__scrim-top {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 42%;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(6, 6, 11, 0.84) 0%, rgba(6, 6, 11, 0.28) 58%, transparent 100%);
-}
-
-.trophy-card__scrim-bottom {
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 40%;
-  pointer-events: none;
-  background: linear-gradient(0deg, rgba(6, 6, 11, 0.92) 0%, rgba(6, 6, 11, 0.44) 55%, transparent 100%);
-}
-
-.trophy-card__top {
-  position: absolute;
-  top: 7px;
-  left: 8px;
-  right: 7px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 5px;
-  z-index: 2;
-}
-
-.trophy-card__name {
-  flex: 1 1 0;
-  min-width: 0;
-  font-weight: 800;
-  font-size: 11.5px;
-  line-height: 1.2;
-  color: #ffffff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* Rarity marker on the enlarged card. */
+.foil-stage__img[hidden] { display: none; }
 
 .trophy-card__gem {
   display: inline-flex;
@@ -201,70 +42,6 @@
   border-color: rgba(77, 155, 255, 0.75);
   color: #a9d0ff;
 }
-
-.trophy-card__bottom {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 7px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 5px;
-  z-index: 2;
-}
-
-.trophy-card__meta {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: #f5c518;
-  font-weight: 800;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.trophy-card__pack {
-  flex: 1 1 0;
-  min-width: 0;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: rgba(242, 240, 248, 0.86);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* --- Next Reward Radar (Max 3 Compact Chips) --- */
-.reward-radar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.radar-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--line2);
-  background: var(--panel);
-  color: var(--fg2);
-  font-size: 11.5px;
-  font-weight: 600;
-  box-shadow: inset 0 1px 0 var(--rim-top);
-}
-.radar-chip:hover { border-color: var(--line3); background: var(--panel2); color: var(--fg); }
-.radar-chip--gold { border-color: var(--gold-line); background: rgba(245, 184, 46, 0.08); color: #ffe6a6; }
-.radar-chip--hot { border-color: var(--acc-line); background: rgba(255, 70, 50, 0.1); color: #ffd4ce; }
-.radar-chip--ok { border-color: var(--ok-line); background: rgba(46, 229, 157, 0.08); color: #b5f5d9; }
-:root[data-theme='alabaster'] .radar-chip--gold { color: #765000; }
-:root[data-theme='alabaster'] .radar-chip--hot { color: #922b1e; }
-:root[data-theme='alabaster'] .radar-chip--ok { color: #116546; }
-.radar-chip__num { font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
 
 /* --- Floating Frameless 3D Foil Card Inspector --- */
 @keyframes km-foil-card-enter {
@@ -340,7 +117,7 @@
   align-items: center;
   gap: 18px;
   outline: none;
-  animation: km-foil-card-enter 220ms var(--ease-out-quint) both;
+  animation: km-foil-card-enter 220ms var(--ease-out-quint);
 }
 
 .foil-stage-wrap {
@@ -448,8 +225,8 @@
 .foil-stage {
   position: relative;
   z-index: 1;
-  width: 276px;
-  height: 368px;
+  width: min(276px, calc(100vw - 160px), max(180px, (100vh - 220px) * 0.75));
+  aspect-ratio: 3 / 4;
   border-radius: 18px;
   overflow: hidden;
   border: 2px solid rgba(255, 255, 255, 0.24);
@@ -563,7 +340,9 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
   display: block;
+  animation: km-fade-in 140ms ease-out;
 }
 
 .foil-stage__fallback {
@@ -584,6 +363,7 @@
   pointer-events: none;
   mix-blend-mode: color-dodge;
   opacity: calc(0.28 + var(--foil-o, 0) * 0.48);
+  transition: opacity 160ms ease;
   background: linear-gradient(
     118deg,
     transparent 12%,
@@ -598,7 +378,7 @@
 }
 
 .foil-scene--legendary .foil-stage__holo {
-  background: linear-gradient(
+  background-image: linear-gradient(
     118deg,
     transparent 16%,
     rgba(245, 184, 46, 0.44) 45%,
@@ -624,10 +404,7 @@
     transparent
   );
   transform: translate3d(-160%, 0, 0) skewX(-22deg);
-}
-
-.foil-stage.is-sheen-burst .foil-stage__sheen {
-  animation: km-foil-burst 880ms var(--ease-out-quint) 1;
+  animation: km-foil-burst 680ms ease-out;
 }
 
 .foil-stage__glare {

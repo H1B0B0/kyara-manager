@@ -42,8 +42,6 @@ describe('Desktop v1.3 UX helpers', () => {
       onTabChange: vi.fn(),
       onToggleTheme: vi.fn(),
       onAddAccount: vi.fn(),
-      onResumeAll: vi.fn(),
-      onPauseAll: vi.fn(),
       onToggleMiniMode: vi.fn(),
       onToggleSound: vi.fn(),
       onOpenCommandPalette: vi.fn(),

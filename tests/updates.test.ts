@@ -10,7 +10,7 @@ describe('update lifecycle', () => {
     chrome.tabs.query.mockResolvedValue([{ id: 1 }]);
     chrome.tabs.sendMessage.mockResolvedValue({ ok: true, busy: true });
     const { updateAvailable, applyPendingUpdate } = await import('../src/background/updates');
-    await updateAvailable('1.4.3');
+    await updateAvailable('2.4.3');
     expect(data.kmUpdate.status).toBe('waiting');
     expect(chrome.runtime.reload).not.toHaveBeenCalled();
     chrome.tabs.sendMessage.mockResolvedValue({ ok: true, busy: false });
@@ -31,12 +31,65 @@ describe('update lifecycle', () => {
   it('deduplicates a simultaneous event and manual update check', async () => {
     vi.useFakeTimers();
     const { chrome } = mockChrome();
-    chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'update_available', version: '1.4.3' } as any);
+    chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'update_available', version: '2.4.3' } as any);
     const { checkForUpdate, updateAvailable } = await import('../src/background/updates');
-    const a = checkForUpdate(); const b = updateAvailable('1.4.3');
+    const a = checkForUpdate(); const b = updateAvailable('2.4.3');
     await vi.advanceTimersByTimeAsync(2000); await Promise.all([a, b]);
     expect(chrome.runtime.reload).toHaveBeenCalledTimes(1);
   });
+  it('keeps a staged update when a previous check returns no_update while a tab is busy', async () => {
+    const { chrome, data } = mockChrome();
+    chrome.tabs.query.mockResolvedValue([{ id: 1 }]);
+    chrome.tabs.sendMessage.mockResolvedValue({ busy: true });
+    const { checkForUpdate, updateAvailable } = await import('../src/background/updates');
+    chrome.runtime.requestUpdateCheck.mockImplementationOnce(async () => {
+      await updateAvailable('2.9.0');
+      return { status: 'no_update' };
+    });
+    await checkForUpdate();
+    expect(data.kmUpdate).toMatchObject({ status: 'waiting', availableVersion: '2.9.0', cwsReady: true });
+    expect(chrome.runtime.reload).not.toHaveBeenCalled();
+  });
+
+  it('keeps waiting without preparing tabs or reloading until Chrome stages a newer package', async () => {
+    vi.useFakeTimers();
+    const { chrome, data } = mockChrome();
+    chrome.runtime.requestUpdateCheck.mockResolvedValue({ status: 'update_available', version: '2.9.0' } as any);
+    const { checkForUpdate, updateAvailable, applyPendingUpdate } = await import('../src/background/updates');
+    const check = checkForUpdate();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await check;
+    await applyPendingUpdate();
+    expect(data.kmUpdate).toMatchObject({ status: 'waiting', cwsReady: false });
+    expect(chrome.tabs.query).not.toHaveBeenCalled();
+    expect(chrome.runtime.reload).not.toHaveBeenCalled();
+    const staged = updateAvailable('2.9.0');
+    await vi.advanceTimersByTimeAsync(2000);
+    await staged;
+    expect(chrome.runtime.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects stale Chrome events and a persisted installation that has already completed', async () => {
+    const { chrome, data } = mockChrome({
+      kmUpdate: { source: 'cws', status: 'installing', availableVersion: '2.3.2', cwsReady: true }
+    });
+    const { updateAvailable, applyPendingUpdate } = await import('../src/background/updates');
+    await updateAvailable('1.4.3');
+    await applyPendingUpdate();
+    expect(chrome.runtime.reload).not.toHaveBeenCalled();
+    expect(data.kmUpdate.status).toBe('idle');
+  });
+
+  it.each(['mobile-v3.0.0', 'desktop-v3.0.0', 'v3.0.0-beta', 'v3.0.0extra'])('ignores a non-extension release %s', async (tag_name) => {
+    const { data } = mockChrome();
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ tag_name }) })));
+    try {
+      const { pollForUpdateSilently } = await import('../src/background/updates');
+      await pollForUpdateSilently(true);
+      expect(data.kmUpdate.availableVersion).toBeUndefined();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('polls GitHub releases silently and supports dismissing available updates', async () => {
     const fetchSpy = vi.fn(async () => ({
       ok: true,

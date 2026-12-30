@@ -1,0 +1,97 @@
+.setup-view {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: clamp(16px, 5vh, 48px) 20px;
+  overflow: auto;
+}
+
+.setup-card {
+  margin: auto;
+  width: min(100%, 464px);
+  padding: 38px clamp(22px, 4vw, 42px) 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  font-family: var(--body);
+  color: var(--fg);
+  text-align: center;
+}
+
+.setup-card__deck {
+  position: relative;
+  isolation: isolate;
+  width: 58px;
+  height: 74px;
+  margin: 0 auto 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: #211e23;
+}
+.setup-card__deck::before,
+.setup-card__deck::after {
+  content: '';
+  position: absolute;
+  inset: 3px 0 -3px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  transform-origin: center bottom;
+  transform: translateX(-12px) rotate(-17deg);
+}
+.setup-card__deck::after { transform: translateX(12px) rotate(17deg); }
+.setup-card__deck img {
+  width: 56px;
+  height: 72px;
+  object-fit: contain;
+  border-radius: 9px;
+  background: inherit;
+}
+
+.setup-card h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.24;
+  letter-spacing: -0.035em;
+}
+.setup-card p {
+  margin: 12px 0 0;
+  color: var(--fg2);
+  font-size: 14px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.setup-card__connect {
+  margin-top: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 650;
+  font-size: 14px;
+  background: var(--acc2);
+  color: var(--bg);
+  transition: filter 120ms ease, transform 120ms ease;
+}
+.setup-card__connect:hover { filter: brightness(1.05); }
+@media (prefers-reduced-motion: no-preference) {
+  .setup-card__connect:active { transform: scale(0.99); }
+}
+.setup-card p.setup-card__note {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  font-size: 12.5px;
+}
+.setup-card__note svg { flex: none; }

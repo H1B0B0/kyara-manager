@@ -1,4 +1,5 @@
 import { kyaraApi } from '../api';
+import { journalSoundDrops } from '../records';
 import { state } from '../state';
 import { isMiniGameRoute, runSpaPilotTask } from '../operations';
 import { recordCumulativeMetric, appendJournal, recordBestPulls } from '../journal';
@@ -85,12 +86,14 @@ export async function fallbackApiOpenBooster(
   try {
     if (countToOpen <= 1) {
       const single = await kyaraApi(`/packs/${encodeURIComponent(packId)}/open`, {
-        method: 'POST', withPass: true, priority: 'high', extraHeaders: { 'x-request-id': reqId }, body: { maxChakra: 0 }
+        method: 'POST', withPass: true, priority: 'high', canWrite: canOpen,
+        extraHeaders: { 'x-request-id': reqId }, body: { maxChakra: 0 }
       });
       if (single) results = [single];
     } else {
       const many = await kyaraApi(`/packs/${encodeURIComponent(packId)}/open-many`, {
-        method: 'POST', withPass: true, priority: 'high', extraHeaders: { 'x-request-id': reqId }, body: { count: Math.min(10, countToOpen), maxChakra: 0 }
+        method: 'POST', withPass: true, priority: 'high', canWrite: canOpen,
+        extraHeaders: { 'x-request-id': reqId }, body: { count: Math.min(10, countToOpen), maxChakra: 0 }
       });
       results = Array.isArray(many?.results) ? many.results : [];
     }
@@ -98,7 +101,8 @@ export async function fallbackApiOpenBooster(
     state.isLiveOpening = prevLiveOpening;
   }
 
-  const pulledCards = results.flatMap((r: any) => r.cards || []);
+  const pulledCards = results.flatMap((r: any) => Array.isArray(r?.cards) ? r.cards : []);
+  await journalSoundDrops(results).catch(() => {});
   const newCardsCount = results.length > 0 ? await recordOpenedPulls(pulledCards, results.length, packName, false, reqId) : 0;
   return { openedCount: results.length, newCardsCount };
 }
@@ -287,12 +291,7 @@ async function runLiveBoosterOpeningFlow(
     openBtn.click();
 
     const stageReached = await waitForElement('.reveal, .summary', { timeoutMs: 14000 });
-    if (!stageReached) {
-      const capturedPull = state.lastPullEvents.some((e) => !e.consumed && e.at >= pullTimestampBefore);
-      if (!capturedPull) {
-        return await fallbackApiOpenBooster(packId, packName, requestedCount, canOpen);
-      }
-    }
+    // The V3 animation may hide the reveal stage. A submitted click must never be replayed.
 
     const revealStart = Date.now();
     let lastStepAttr: string | null = null;
@@ -348,7 +347,9 @@ async function runLiveBoosterOpeningFlow(
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
     }
 
-    const pullEntry = state.lastPullEvents.find((e) => !e.consumed && e.at >= pullTimestampBefore) || null;
+    const pullEntry = state.lastPullEvents.find((e) =>
+      !e.consumed && e.at >= pullTimestampBefore && (!e.packId || e.packId === packId)
+    ) || null;
     if (pullEntry) pullEntry.consumed = true;
     const recentPull = pullEntry?.detail || null;
     const pullId = pullEntry?.pullId || (typeof recentPull?.__kmPullId === 'string' ? recentPull.__kmPullId : undefined);
@@ -360,6 +361,7 @@ async function runLiveBoosterOpeningFlow(
       return { openedCount: 0, newCardsCount: 0 };
     }
 
+    await journalSoundDrops(results).catch(() => {});
     const newCardsCount = await recordOpenedPulls(pulledCards, openedCount, packName, true, pullId);
     await refreshDashboardSnapshot({ forcePrices: false }).catch(() => null);
 
@@ -374,7 +376,7 @@ async function runLiveBoosterOpeningFlow(
 
 export async function executeAutoOpenBoosters(
   dashboard: any,
-  options?: { backgroundOnly?: boolean }
+  options?: { backgroundOnly?: boolean; canContinue?: () => boolean }
 ): Promise<{ openedCount: number; newCardsCount: number; targetPack?: any; deferredForGame?: boolean }> {
   let boosters = dashboard?.boosters;
   let openedCount = 0;
@@ -391,7 +393,8 @@ export async function executeAutoOpenBoosters(
   ): Promise<{ openedCount: number; newCardsCount: number; deferredForGame?: boolean }> => {
     // Carry the current preference through async navigation and every API fallback.
     // Manual openings omit this guard and remain explicitly authorized.
-    const canOpen = () => packId !== 'daily' || canAutoOpenDaily();
+    const canOpen = () => !state.disposed && !state.updatePending &&
+      (options?.canContinue?.() ?? true) && (packId !== 'daily' || canAutoOpenDaily());
     if (!canOpen()) return { openedCount: 0, newCardsCount: 0 };
     if (Boolean(options?.backgroundOnly) || isBackgroundBoosterContext() || state.isGamesRunning || isMiniGameRoute()) {
       try {

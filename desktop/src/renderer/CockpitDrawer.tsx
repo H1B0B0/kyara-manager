@@ -1,7 +1,9 @@
 import { useDesktopLocale } from './locale';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ExternalLink, Maximize2, Minimize2, SlidersHorizontal, X } from 'lucide-react';
 import type { AccountSnapshot, CockpitDrawerBounds } from '../shared/types';
+import { useReducedMotion } from './motion';
+import { observeNativeBounds } from './native-bounds';
 
 interface CockpitDrawerProps {
   account: AccountSnapshot;
@@ -25,16 +27,26 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
 }) => {
   const { t } = useDesktopLocale();
   const hostRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(false);
-  const [drawerReady, setDrawerReady] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  );
+  const reduced = useReducedMotion();
+  const [drawerReady, setDrawerReady] = useState(reduced);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (drawerReady) return;
-    const t = window.setTimeout(() => setDrawerReady(true), 220);
-    return () => window.clearTimeout(t);
-  }, [drawerReady]);
+    // Native surfaces cannot follow a CSS transform. Wait for this exact entrance or its cancellation.
+    const entrance = drawerRef.current?.getAnimations().find(
+      (animation) => animation instanceof CSSAnimation && animation.animationName === 'km-drawer-in'
+    );
+    if (!entrance || reduced) {
+      setDrawerReady(true);
+      return;
+    }
+    let active = true;
+    const finish = () => { if (active) setDrawerReady(true); };
+    void entrance.finished.then(finish, finish);
+    return () => { active = false; };
+  }, [drawerReady, reduced]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -44,42 +56,24 @@ export const CockpitDrawer: React.FC<CockpitDrawerProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [modalOpen, onClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => () => onDrawerBounds(null), [onDrawerBounds]);
+  useLayoutEffect(() => {
     const el = hostRef.current;
     if (!el || modalOpen || !drawerReady) {
       onDrawerBounds(null);
       return;
     }
-    const pushBounds = () => {
-      const r = el.getBoundingClientRect();
-      if (r.width <= 120 || r.height <= 120) {
-        onDrawerBounds(null);
-        return;
-      }
-      onDrawerBounds({
-        accountId: account.account.id,
-        tab: 'settings',
-        bounds: { x: r.left, y: r.top, width: r.width, height: r.height }
-      });
-    };
-    pushBounds();
-    const obs = new ResizeObserver(pushBounds);
-    obs.observe(el);
-    window.addEventListener('resize', pushBounds);
-    return () => {
-      obs.disconnect();
-      window.removeEventListener('resize', pushBounds);
-      onDrawerBounds(null);
-    };
+    return observeNativeBounds(el, (bounds) => {
+      onDrawerBounds(bounds ? { accountId: account.account.id, tab: 'settings', bounds } : null);
+    });
   }, [account.account.id, drawerReady, expanded, modalOpen, onDrawerBounds]);
 
   return (
     <aside
+      ref={drawerRef}
+      data-entering={!drawerReady || undefined}
       className={`cockpit-drawer${expanded ? ' cockpit-drawer--expanded' : ''}`}
       aria-label={t('content.drawer.accountSettings')}
-      onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) setDrawerReady(true);
-      }}
     >
       <div className="cockpit-drawer__head">
         <div className="cockpit-drawer__title-row">

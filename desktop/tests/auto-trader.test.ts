@@ -29,7 +29,7 @@ function makeSnap(
 ): AccountSnapshot {
   return {
     account: { id, name, mode: opts.mode || 'silent', createdAt: 1 },
-    settings: { dryRun: Boolean(opts.dryRun) },
+    settings: { masterEnabled: true, dryRun: Boolean(opts.dryRun) },
     dashboard: {
       authenticated: true,
       me: { id: userId, chakra: opts.chakra ?? 400 },
@@ -71,6 +71,86 @@ const DEFAULT_CFG: AutoTradeConfig = {
 };
 
 describe('AutoTraderService', () => {
+  it('skips paused profiles on the timer and stops an in-flight offer even after a rapid resume', async () => {
+    const a = makeSnap('a', 'uid-a', 'A', [101], { 101: 2 });
+    const b = makeSnap('b', 'uid-b', 'B', [102], { 102: 2 });
+    const calls: string[] = [];
+    const service = new AutoTraderService({
+      baseDir: makeTempDir(), getConfig: () => DEFAULT_CFG, getSnapshots: () => [a, b],
+      getCatalog: () => CATALOG, onStateChanged: () => {},
+      sendCommand: async (_id, cmd) => {
+        calls.push(cmd.type);
+        service.interruptCycle();
+        return { ok: true, tradeId: 'fixture' };
+      }
+    });
+    b.settings.masterEnabled = false;
+    await service.runCycle();
+    expect(calls).toEqual([]);
+    b.settings.masterEnabled = true;
+    expect(await service.runCycle()).toMatchObject({ completedTotal: 0 });
+    expect(calls).toEqual(['km:cmd:trade-create']);
+  });
+
+  it.each(['guest', 'logged-out', 'unsynced', 'manual', 'simulation', 'duplicate', 'empty', 'invalid'])(
+    'blocks manual and scheduled transfers for %s profiles or options',
+    async (reason) => {
+      const a = makeSnap('a', 'uid-a', 'A', [101], { 101: 2 });
+      const b = makeSnap('b', reason === 'duplicate' ? 'uid-a' : 'uid-b', 'B', [102], { 102: 2 });
+      if (reason === 'guest') b.isGuest = true;
+      if (reason === 'logged-out') b.dashboard!.authenticated = false;
+      if (reason === 'unsynced') b.ownedIds = [];
+      if (reason === 'manual') b.account.mode = 'manual';
+      if (reason === 'simulation') b.settings.dryRun = true;
+      const rarities = reason === 'empty' ? [] : reason === 'invalid' ? ['unknown'] : ['M'];
+      const calls: string[] = [];
+      const service = new AutoTraderService({
+        baseDir: makeTempDir(), getConfig: () => ({ ...DEFAULT_CFG, rarities }),
+        getSnapshots: () => [a, b], getCatalog: () => CATALOG, onStateChanged: () => {},
+        sendCommand: async (_id, cmd) => { calls.push(cmd.type); return { ok: true }; }
+      });
+      expect(service.getStatus()).toMatchObject({ pendingSwaps: 0, pendingGifts: 0 });
+      await service.runCycle();
+      await service.runCycle({ manual: true });
+      expect(calls).toEqual([]);
+    }
+  );
+
+  it.each(['receiver', 'sender', 'manual', 'rarity', 'gifts', 'disabled', 'rejected'])(
+    'checks the latest account and options before accepting an offer (%s changes)',
+    async (reason) => {
+      const a = makeSnap('a', 'uid-a', 'A', [101], { 101: 2 });
+      const b = makeSnap('b', 'uid-b', 'B', [102], { 102: reason === 'gifts' ? 1 : 2 });
+      const config = { ...DEFAULT_CFG };
+      const calls: string[] = [];
+      const service = new AutoTraderService({
+        baseDir: makeTempDir(), getConfig: () => config, getSnapshots: () => [a, b],
+        getCatalog: () => CATALOG, onStateChanged: () => {},
+        sendCommand: async (id, cmd) => {
+          calls.push(id + ':' + cmd.type);
+          if (cmd.type === 'km:cmd:trade-create') {
+            if (reason === 'receiver') b.dashboard!.me.id = 'other';
+            if (reason === 'sender') a.dashboard!.me.id = 'other';
+            if (reason === 'manual') b.account.mode = 'manual';
+            if (reason === 'rarity') config.rarities = ['C', 'U', 'R', 'E'];
+            if (reason === 'gifts') config.allowGifts = false;
+            if (reason === 'disabled') config.enabled = false;
+            return { ok: true, tradeId: 'offer' };
+          }
+          if (cmd.type === 'km:cmd:trade-accept') throw new Error('unavailable');
+          return { ok: true };
+        }
+      });
+      const result = await service.runCycle();
+      expect(result).toMatchObject({ completedTotal: 0, quotaUsed48h: 0, recentHistory: [] });
+      expect(calls).toEqual([
+        'a:km:cmd:trade-create',
+        ...(reason === 'rejected' ? ['b:km:cmd:trade-accept'] : []),
+        ...(reason === 'sender' ? [] : ['a:km:cmd:trade-cancel'])
+      ]);
+    }
+  );
+
   it('executes 1-for-1 swaps and 1-Chakra gifts end-to-end and persists the 48h gift ledger', async () => {
     const dir = makeTempDir();
     const calls: Array<{ acc: string; cmd: any }> = [];

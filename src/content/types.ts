@@ -14,8 +14,12 @@ export interface KyaraApiOptions {
   auth?: boolean;
   /** High-priority writes (listings, boosters) jump ahead of bulk writes such as mass recycling. */
   priority?: 'high' | 'normal';
+  /** Recheck a pending action after the shared write queue and before every retry. */
+  canWrite?: () => boolean;
   /** Require a direct read for the final safety check before a speculative purchase. */
   bypassSharedMarketCache?: boolean;
+  /** Skip a desktop cache entry when the server advertises fresher data. */
+  acceptCachedResponse?: (data: unknown) => boolean;
 }
 
 export interface CatalogItem {
@@ -44,6 +48,7 @@ export interface PriceInfo {
 export interface RuntimeCache {
   catalogById: Map<number, CatalogItem> | null;
   catalogAt: number;
+  catalogSizeHint?: number;
   packPools: Record<string, number[]>;
   packPoolsAt: number;
   collectionPrices: Map<number, PriceInfo>;

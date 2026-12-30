@@ -95,6 +95,7 @@ class ChromeBridge(
         store.storageGet(accountId, area, keysSpec)
 
     fun handleStorageSet(accountId: String, area: String, items: JSONObject) {
+        if (store.getAccount(accountId) == null) return
         if (area != "local") {
             store.storageSet(accountId, area, items)
             return
@@ -110,10 +111,10 @@ class ChromeBridge(
                 dashboard?.optBoolean("authenticated", true) == false
             val newlyPaused = requiresSignIn && pauseAccountForReconnectLocked(accountId, previous)
             var recovered = false
-            if (dashboard != null && (pausedAt > 0 || requiresSignIn)) {
+            if (pausedAt > 0 || requiresSignIn) {
                 val expectedId = previous.optJSONObject("kmDashboard")?.optJSONObject("me")?.optString("id").orEmpty()
-                val checkedId = dashboard.optJSONObject("me")?.optString("id").orEmpty()
-                val verified = !requiresSignIn && checkedSession?.optString("result") == "verified" &&
+                val checkedId = dashboard?.optJSONObject("me")?.optString("id").orEmpty()
+                val verified = dashboard != null && !requiresSignIn && checkedSession?.optString("result") == "verified" &&
                     checkedSession.optLong("startedAt", 0) >= pausedAt &&
                     dashboard.optBoolean("authenticated", false) && !dashboard.optBoolean("isGuest", false) &&
                     checkedId.isNotBlank() && (expectedId.isBlank() || checkedId == expectedId)
@@ -163,9 +164,10 @@ class ChromeBridge(
     }
 
     fun handleSyncSiteAuth(accountId: String, authJson: String) {
+        if (store.getAccount(accountId) == null) return
         val parsed = runCatching { JSONObject(authJson) }.getOrNull() ?: return
         val cookie = hooks?.readAccountCookie(accountId).orEmpty()
-        if (cookie.isNotBlank()) parsed.put("cookie", cookie)
+        if (cookie.isNotBlank()) parsed.put("cookie", cookie) else parsed.remove("cookie")
         val existing = store.storageGet(accountId, "local", "kmNativeAuth").optJSONObject("kmNativeAuth")
         val same = existing != null &&
             existing.optString("token") == parsed.optString("token") &&
@@ -187,13 +189,18 @@ class ChromeBridge(
         }
     }
 
+    // CompletableFuture.failedFuture is unavailable on Android 8–11.
+    private fun detachedBridgeFailure() = CompletableFuture<String?>().apply {
+        completeExceptionally(IllegalStateException("Pont WebView non attaché."))
+    }
+
     fun sendToAccountRole(
         accountId: String,
         role: String,
         message: JSONObject,
         timeoutMs: Long = 120_000L
     ): CompletableFuture<String?> {
-        val h = hooks ?: return CompletableFuture.failedFuture(IllegalStateException("Pont WebView non attaché."))
+        val h = hooks ?: return detachedBridgeFailure()
         val reqId = UUID.randomUUID().toString()
         val future = CompletableFuture<String?>()
         pendingRpcs[reqId] = future
@@ -219,7 +226,7 @@ class ChromeBridge(
     }
 
     fun runDedicatedGamesFarm(accountId: String, message: JSONObject): CompletableFuture<String?> {
-        val h = hooks ?: return CompletableFuture.failedFuture(IllegalStateException("Pont WebView non attaché."))
+        val h = hooks ?: return detachedBridgeFailure()
         val result = CompletableFuture<String?>()
         gamesActiveCounts.merge(accountId, 1, Int::plus)
         h.onStateDirty()
@@ -228,6 +235,13 @@ class ChromeBridge(
             if (!ready) {
                 finishGamesRun(accountId)
                 result.completeExceptionally(IllegalStateException("Impossible d'ouvrir la vue Mini-Jeux."))
+                return@ensureGamesView
+            }
+            // The page can finish loading several seconds after the pilot was paused.
+            if (message.opt("manual") == false && !canRunScheduledGames(accountId)) {
+                finishGamesRun(accountId)
+                if (!isGamesRunActive(accountId)) h.closeGamesView(accountId)
+                result.complete("""{"ok":true,"skipped":true,"reason":"interrupted"}""")
                 return@ensureGamesView
             }
             sendToAccountRole(accountId, "games", message, 240_000L).whenComplete { resStr, err ->
@@ -247,6 +261,18 @@ class ChromeBridge(
             }
         }
         return result
+    }
+
+    private fun canRunScheduledGames(accountId: String): Boolean {
+        val account = store.getAccount(accountId) ?: return false
+        if (account.mode == AccountMode.MANUAL || store.getPrefs().batteryEcoMode) return false
+        val local = store.storageGet(accountId, "local", listOf("settings", "kmDashboard", AccountStore.ANDROID_SESSION_PAUSED_AT))
+        val settings = local.optJSONObject("settings") ?: return false
+        val dashboard = local.optJSONObject("kmDashboard") ?: return false
+        return local.optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0) <= 0 &&
+            settings.optBoolean("masterEnabled") && settings.optBoolean("autoGamesEnabled", true) &&
+            settings.optBoolean("autoGamesDedicatedTab", true) && dashboard.optBoolean("authenticated") &&
+            !dashboard.optBoolean("isGuest") && !isArcadeDoneOrBlocked(dashboard.optJSONObject("arcade"))
     }
 
     private fun finishGamesRun(accountId: String) {
@@ -373,15 +399,7 @@ class ChromeBridge(
         val canRunGamesWebView = hooks?.hasAttachedWebViewHost() ?: true
         for (i in active.indices) {
             val acc = active[i]
-            val stored = store.storageGet(acc.id, "local", listOf("settings", "kmDashboard"))
-            val settings = stored.optJSONObject("settings")
-            val dashboard = stored.optJSONObject("kmDashboard")
-            val gamesEnabled = canRunGamesWebView &&
-                !prefs.batteryEcoMode &&
-                (settings?.optBoolean("autoGamesEnabled", true) ?: true) &&
-                (settings?.optBoolean("autoGamesDedicatedTab", true) ?: true)
-            val arcade = dashboard?.optJSONObject("arcade")
-            if (!gamesEnabled || isArcadeDoneOrBlocked(arcade)) {
+            if (!canRunGamesWebView || !canRunScheduledGames(acc.id)) {
                 if (!isGamesRunActive(acc.id)) hooks?.closeGamesView(acc.id)
                 continue
             }

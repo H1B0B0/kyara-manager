@@ -99,6 +99,7 @@ export interface KyaraSettings {
   language: Language;
   renaissanceFocusEnabled?: boolean;
   renaissanceTargetRarities?: Rarity[];
+  renaissanceTargetRaritiesExplicit?: boolean;
   renaissanceTargets?: Partial<Record<Rarity, number>>;
   batchBuyDefaultMaxPrice?: Partial<Record<Rarity, number>>;
 }
@@ -204,6 +205,19 @@ export function resolvePatientRotationMinutes(settings: Partial<KyaraSettings>):
     : DEFAULT_SETTINGS.autoSellPatientRotationMinutes;
 }
 
+// The old C/U/R default included Epics after migration. Keep that visible in
+// the panel and distinguish it from a player explicitly deselecting E today.
+export function resolveRenaissanceFocus(settings: Partial<KyaraSettings>): Rarity[] {
+  const raw = Array.isArray(settings.renaissanceTargetRarities)
+    ? settings.renaissanceTargetRarities.filter((r): r is Rarity => VALID_RARITIES.includes(r))
+    : [];
+  const focus = [...new Set(raw)];
+  if (!focus.length) return [...DEFAULT_SETTINGS.renaissanceTargetRarities!];
+  if (!settings.renaissanceTargetRaritiesExplicit && focus.length === 3 &&
+      focus.includes('C') && focus.includes('U') && focus.includes('R')) focus.push('E');
+  return focus;
+}
+
 // Public UI keys are canonical; legacy keys remain synchronized for compatibility.
 export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettings {
   const settings = { ...DEFAULT_SETTINGS, ...raw };
@@ -246,11 +260,8 @@ export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettin
     cleanMaxRecycleNet[r] = Math.max(1, Math.min(5000, Math.round(val)));
   }
   settings.autoRecycleMaxNetByRarity = cleanMaxRecycleNet;
-  settings.renaissanceFocusEnabled = Boolean(settings.renaissanceFocusEnabled ?? false);
-  const rawFocus = Array.isArray(settings.renaissanceTargetRarities)
-    ? settings.renaissanceTargetRarities.filter((r): r is Rarity => VALID_RARITIES.includes(r))
-    : [];
-  settings.renaissanceTargetRarities = rawFocus.length > 0 ? Array.from(new Set(rawFocus)) : [...(DEFAULT_SETTINGS.renaissanceTargetRarities as Rarity[])];
+  settings.renaissanceFocusEnabled = settings.renaissanceFocusEnabled === true;
+  settings.renaissanceTargetRarities = resolveRenaissanceFocus(settings);
 
   const rawTargets =
     settings.renaissanceTargets && typeof settings.renaissanceTargets === 'object' && !Array.isArray(settings.renaissanceTargets)
@@ -342,6 +353,7 @@ export function normalizeSettings(raw: Partial<KyaraSettings> = {}): KyaraSettin
 
 export function mergeSettings(current: Partial<KyaraSettings>, patch: Partial<KyaraSettings>): KyaraSettings {
   const synced = { ...patch };
+  if (Array.isArray(patch.renaissanceTargetRarities)) synced.renaissanceTargetRaritiesExplicit = true;
   for (const [canonical, legacy] of [
     ['autoBoosterEnabled', 'autoOpenEnabled'],
     ['autoClaimMissionsEnabled', 'autoClaimMissions'],

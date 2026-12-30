@@ -2,23 +2,40 @@ import { Rarity, MarketDeal } from '../../types/kyara';
 import { KyaraSettings, DEFAULT_SETTINGS } from '../../types/settings';
 import { computeNetProceeds } from './fees';
 
+interface ExpectedListing {
+  listingId: string;
+  characterId?: number;
+  rarity?: Rarity;
+  type?: string;
+}
+
+/** Recheck the exact listing, including expiry while it waited for the write queue. */
+export function currentListingPrice(listing: any, expected?: ExpectedListing): number | null {
+  if (!listing || listing.status !== 'active' || listing.isMine || listing.isSisterAccount) return null;
+  if (listing.endsAt != null && !(Date.parse(listing.endsAt) > Date.now())) return null;
+  if (expected) {
+    if (!expected.listingId || String(listing.id) !== String(expected.listingId)) return null;
+    if (expected.type && expected.type !== listing.type) return null;
+    // Older detail responses carry the listing ID but omit the nested character.
+    const id = listing.character?.id ?? listing.characterId;
+    if (expected.characterId != null && id != null && Number(id) !== expected.characterId) return null;
+    const rarity = listing.character?.rarity ?? listing.rarity;
+    if (expected.rarity && rarity && expected.rarity !== rarity) return null;
+  }
+  const raw = listing.type === 'fixed' ? listing.price : listing.type === 'auction' ? listing.buyoutPrice : null;
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  const price = Number(raw);
+  return Number.isSafeInteger(price) && price > 0 ? price : null;
+}
+
 export function evaluateDeal(
   listing: any,
   arg2: any = null,
   arg3: any = null,
   arg4: any = null
 ): MarketDeal | null {
-  if (!listing || listing.status !== 'active' || listing.isMine || listing.isSisterAccount) return null;
-  const endsAtMs = listing.endsAt ? Date.parse(listing.endsAt) : Infinity;
-  if (Number.isFinite(endsAtMs) && endsAtMs <= Date.now()) return null;
-
-  const buyPrice =
-    listing.type === 'fixed'
-      ? Number(listing.price)
-      : Number.isFinite(listing.buyoutPrice) && Number(listing.buyoutPrice) > 0
-        ? Number(listing.buyoutPrice)
-        : null;
-  if (!Number.isFinite(buyPrice) || buyPrice === null || buyPrice <= 0) return null;
+  const buyPrice = currentListingPrice(listing);
+  if (buyPrice === null) return null;
 
   // Determine parameters: evaluateDeal(listing, ownedSet, settings) vs evaluateDeal(listing, marketStats, ownedSet, settings)
   const isDirectCall = arg2 instanceof Set || Array.isArray(arg2) || arg2 === null;
@@ -28,7 +45,8 @@ export function evaluateDeal(
 
   const char = listing.character || {};
   const rawCharId = Number(char.id ?? listing.characterId);
-  const characterId = Number.isFinite(rawCharId) ? rawCharId : 0;
+  if (!Number.isSafeInteger(rawCharId) || rawCharId <= 0) return null;
+  const characterId = rawCharId;
   const rarity = (char.rarity || 'C') as Rarity;
   const focusRarities =
     Array.isArray(settings.renaissanceTargetRarities) && settings.renaissanceTargetRarities.length

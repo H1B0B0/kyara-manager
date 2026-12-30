@@ -135,7 +135,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
         rarity: card.rarity,
         budgetChakra: Math.max(2, Math.round(card.estimatedPrice || 10))
       });
-      if (res?.ok) added += 1;
+      if (res?.ok && !res.alreadyAdded) added += 1;
     }
     onToast(t('panelMarketCardsFromAddedToTheWishlist', { p1: added, p2: s.series }));
     onRefresh();
@@ -168,7 +168,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({
     setBuyingId(deal.listingId);
     onToast(t('panelMarketPurchasing', { p1: deal.name }));
     const res = await sendCommand({
-      type: 'km:cmd:buy-listing', listingId: deal.listingId, price: deal.buyPrice, name: deal.name
+      type: 'km:cmd:buy-listing', listingId: deal.listingId, characterId: deal.characterId, price: deal.buyPrice, name: deal.name
     });
     setBuyingId(null);
     if (res?.ok) {

@@ -62,6 +62,7 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
   const [maxUnitPrice, setMaxUnitPrice] = useState<number>(() => getDefaultMaxPrice(initialRarity || 'RENAISSANCE', settings));
   const [customPriceEdited, setCustomPriceEdited] = useState(false);
   const [maxTotalBudget, setMaxTotalBudget] = useState<string>('');
+  const [useReserve, setUseReserve] = useState(false);
   const [preview, setPreview] = useState<BatchMissingPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [buying, setBuying] = useState(false);
@@ -93,12 +94,14 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
   }, [seriesContext]);
 
   const minReserve = settings.autoBuyMinChakraReserve ?? settings.autoMarketReserveChakra ?? 200;
-  const spendable = Math.max(0, userChakra - minReserve);
+  const protectedReserve = useReserve ? 0 : minReserve;
+  const spendable = Math.max(0, userChakra - protectedReserve);
 
   const parsedBudget = useMemo(() => {
     const num = Number(maxTotalBudget.trim());
-    return maxTotalBudget.trim() && Number.isFinite(num) && num > 0 ? Math.floor(num) : undefined;
+    return maxTotalBudget.trim() && Number.isSafeInteger(num) && num > 0 ? num : undefined;
   }, [maxTotalBudget]);
+  const invalidBudget = Boolean(maxTotalBudget.trim() && !parsedBudget);
 
   const handleSelectRarity = (next: Rarity | 'RENAISSANCE') => {
     setRarity(next);
@@ -134,9 +137,9 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
         rarity,
         maxUnitPrice,
         qty,
-        maxTotalBudget: parsedBudget,
+        maxTotalBudget: preview ? Math.min(parsedBudget ?? preview.totalCost, preview.totalCost) : parsedBudget,
         listingIds: preview?.items.map((item) => item.listingId),
-        ignoreReserve: true,
+        ignoreReserve: useReserve,
         ...(seriesContext?.characterIds?.length ? { characterIds: seriesContext.characterIds } : {})
       } as any) as Promise<any>);
       if (res?.ok) {
@@ -151,10 +154,10 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
         setPreview(null);
         onRefresh();
       } else onToast(res?.error || t('panelBatchBuyCouldNotBuyTheBatch'));
-    } finally { setBuying(false); }
+    } finally { setBuying(false); setUseReserve(false); }
   };
 
-  const canBuy = !buying && !previewing && (preview ? preview.items.length > 0 : qty > 0);
+  const canBuy = !invalidBudget && !buying && !previewing && (preview ? preview.items.length > 0 : qty > 0);
 
   return (
     <div className="card card--compact batch-buy-panel">
@@ -238,12 +241,18 @@ export const BatchBuyPanel: React.FC<BatchBuyPanelProps> = ({
       </div>
 
       <div className="batch-budget-info font-mono">
-        {t('panelBatchBuyBalance')} <strong>{userChakra} ◆</strong> {t('panelBatchBuyProtectedReserve')} {minReserve} {t('panelBatchBuyAvailable')}{' '}
+        {t('panelBatchBuyBalance')} <strong>{userChakra} ◆</strong> {t('panelBatchBuyProtectedReserve')} {protectedReserve} {t('panelBatchBuyAvailable')}{' '}
         <strong className={spendable > 0 ? 'text-gain' : ''}>{spendable} ◆</strong>
       </div>
+      {minReserve > 0 && (
+        <label className="check-row">
+          <input type="checkbox" checked={useReserve} disabled={buying} onChange={(e) => setUseReserve(e.target.checked)} />
+          <span>{t('panelBatchBuyUseReserve')}</span>
+        </label>
+      )}
 
       <div className="batch-actions">
-        <button type="button" onClick={handlePreview} disabled={previewing || buying} className="btn btn--ghost btn--sm">
+        <button type="button" onClick={handlePreview} disabled={invalidBudget || previewing || buying} className="btn btn--ghost btn--sm">
           <SearchIcon />
           <span>{previewing ? t('panelBatchBuySearching') : t('panelBatchBuyPreviewBatch')}</span>
         </button>

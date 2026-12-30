@@ -46,6 +46,12 @@ class MobileUpdateCoordinator(
             }
             mainHandler.post {
                 val strings = localized()
+                if (info.checkFailed) {
+                    if (!silent) uiState.value = uiState.value.copy(
+                        statusBanner = strings.getString(R.string.shell_update_check_failed, BuildConfig.VERSION_NAME)
+                    )
+                    return@post
+                }
                 val msg = if (!info.hasUpdate && !silent) {
                     strings.getString(R.string.shell_update_up_to_date, BuildConfig.VERSION_NAME)
                 } else {
@@ -71,27 +77,32 @@ class MobileUpdateCoordinator(
     fun downloadAndInstall() {
         if (!isSelfUpdateAllowed(appContext)) return
         val upd = uiState.value.updateInfo ?: return
+        if (!upd.hasUpdate || UpdateChecker.compareSemver(upd.latestVersion, BuildConfig.VERSION_NAME) <= 0) return
         val dlUrl = upd.downloadUrl ?: return
         if (downloadJob?.isActive == true || uiState.value.downloadProgress != null) return
 
-        apkSelfUpdater.findCachedApk(upd.apkSizeBytes)?.let { cachedFile ->
-            if (handleInstallOutcome(apkSelfUpdater.triggerInstall(cachedFile), updateModalError = true)) {
-                return
-            }
-        }
-
         uiState.value = uiState.value.copy(downloadProgress = 0, updateError = null)
         downloadJob = scope.launch {
-            val res = apkSelfUpdater.downloadApk(
+            // PackageManager reads the APK manifest even for a cached download.
+            // Keep it off the main thread and ignore stale callbacks after cancellation.
+            val job = coroutineContext[Job]
+            val cached = runCatching { apkSelfUpdater.findCachedApk(upd.latestVersion, upd.apkSizeBytes) }.getOrNull()
+            if (!isActive) return@launch
+            val res = if (cached != null) Result.success(cached) else apkSelfUpdater.downloadApk(
                 url = dlUrl,
+                expectedVersion = upd.latestVersion,
                 expectedBytes = upd.apkSizeBytes,
                 isCancelled = { !isActive }
             ) { pct ->
-                mainHandler.post { uiState.value = uiState.value.copy(downloadProgress = pct) }
+                mainHandler.post {
+                    if (downloadJob === job) uiState.value = uiState.value.copy(downloadProgress = pct)
+                }
             }
             mainHandler.post {
+                if (downloadJob !== job) return@post
                 downloadJob = null
                 uiState.value = uiState.value.copy(downloadProgress = null)
+                if (uiState.value.updateInfo?.latestVersion != upd.latestVersion) return@post
                 res.onSuccess { file ->
                     handleInstallOutcome(apkSelfUpdater.triggerInstall(file), updateModalError = true)
                 }.onFailure { err ->

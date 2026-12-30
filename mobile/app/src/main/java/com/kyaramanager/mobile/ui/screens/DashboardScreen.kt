@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -126,6 +127,7 @@ fun DashboardScreen(
     onCycleMode: (String, AccountMode) -> Unit,
     onSyncAccount: (String) -> Unit,
     onOpenKyara: (String) -> Unit,
+    onOpenSounds: (String) -> Unit,
     onOpenCockpit: (String) -> Unit,
     onDeleteAccount: (String) -> Unit,
     onRequestAddAccount: () -> Unit,
@@ -158,6 +160,8 @@ fun DashboardScreen(
         )
     }
     val targetSnap = scopedSnapshots.firstOrNull { !it.needsLogin } ?: scopedSnapshots.firstOrNull()
+    val recordsSnap = scopedSnapshots.firstOrNull { !it.needsLogin && it.account.id == state.selectedAccountId }
+        ?: targetSnap?.takeUnless { it.needsLogin }
     val scopedPulls = remember(state.pulls, scopeKey, isAllScope) {
         val base = if (isAllScope) state.pulls else state.pulls.filter { it.accountId == scopeKey }
         base.take(10)
@@ -320,6 +324,14 @@ fun DashboardScreen(
                     onCardClick = { idx -> previewPullIndex = idx }
                 )
             }
+
+            if (recordsSnap != null) {
+                item {
+                    KyaraRecordsCard(recordsSnap, showAccount = isAllScope) {
+                        onOpenSounds(recordsSnap.account.id)
+                    }
+                }
+            }
         }
         }
 
@@ -369,6 +381,53 @@ fun DashboardScreen(
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun KyaraRecordsCard(snap: AccountSnapshot, showAccount: Boolean, onOpen: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val sounds = snap.stats.sounds
+    val title = stringResource(R.string.screen_kyara_records)
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        color = cs.surfaceContainer.copy(alpha = 0.82f),
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        shape = RoundedCornerShape(BentoRadius)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = cs.primary)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (showAccount) "$title · ${snap.account.name}" else title,
+                    color = cs.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (sounds == null) stringResource(R.string.screen_records_open)
+                        else stringResource(R.string.screen_records_progress, sounds.owned, sounds.total, sounds.notes),
+                    color = cs.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (sounds != null && sounds.total > 0) {
+                    ExpressiveWavyProgressIndicator(
+                        progress = (sounds.owned.toFloat() / sounds.total).coerceIn(0f, 1f),
+                        color = cs.primary,
+                        trackColor = cs.outlineVariant,
+                        animateWave = false,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = cs.onSurfaceVariant)
         }
     }
 }

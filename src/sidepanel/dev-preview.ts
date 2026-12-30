@@ -5,6 +5,7 @@ import type {
   SeriesProgress, BuyOrderOpportunity
 } from '../types/kyara';
 import { DEFAULT_SETTINGS, type KyaraSettings } from '../types/settings';
+import { version } from '../../package.json';
 import type { CumulativeStats, HourlyChakraBucket, JournalItem } from '../types/journal';
 import { DEFAULT_CUMULATIVE_STATS } from './hooks/useJournal';
 
@@ -180,6 +181,15 @@ const renOwnedState: Record<Rarity, number> = { C: 1120, U: 890, R: 410, E: 210,
 const mockRenaissance = buildRenaissance(renOwnedState, {}, ['C', 'R'], true);
 
 const mockDashboard: DashboardState & { marketWatch?: any } = {
+  sounds: {
+    owned: 453, total: 3376, notes: 75, chance: 0.2, drops: true, counter: true,
+    end: new Date(now + 12 * 86400000).toISOString(), counterUntil: new Date(now + 15 * 86400000).toISOString(),
+    tiers: {
+      C: { owned: 340, total: 2025, price: 30, duplicateNotes: 5 },
+      R: { owned: 88, total: 1013, price: 60, duplicateNotes: 10 },
+      L: { owned: 25, total: 338, price: 120, duplicateNotes: 20 }
+    }
+  },
   authenticated: true, me: mockMe, collectionStats: mockCollectionStats, duplicates: mockDuplicates, activeListings: mockActiveListings,
   deals: mockDeals, trades: mockTrades, boosters: mockBoosters, wishlist: mockWishlist, wishlistSuggestions: mockWishlistSuggestions,
   bestPulls: mockBestPulls, pinnedCards: [1001], renaissance: mockRenaissance, seriesProgress: mockSeriesProgress,
@@ -191,7 +201,7 @@ const store: Record<string, any> = {
   kmDashboard: mockDashboard, 'km:dashboard': mockDashboard, settings: mockSettings, kmSettings: mockSettings, 'km:settings': mockSettings,
   kmCumulativeStats: mockCumulativeStats, 'km:cumulative_stats': mockCumulativeStats, kmJournal: mockJournal, 'km:activity_journal': mockJournal,
   kmWishlist: mockWishlist, 'km:wishlist': mockWishlist, kmBestPulls: mockBestPulls, 'km:best_pulls': mockBestPulls,
-  kmPinnedCards: [1001], kmUpdate: { status: 'idle', currentVersion: '2.8.13', cwsInstall: true, cwsUrl: 'https://chromewebstore.google.com/detail/kyara-manager' }
+  kmPinnedCards: [1001], kmUpdate: { status: 'idle', currentVersion: version, cwsInstall: true, cwsUrl: 'https://chromewebstore.google.com/detail/kyara-manager' }
 };
 
 const storageListeners = new Set<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void>();
@@ -298,7 +308,12 @@ function handleMessage(cmd: any): any {
     return { ok: true, isPinned: set.has(cmd.characterId), dashboard: store.kmDashboard };
   }
   if (type === 'km:cmd:wishlist-add') {
-    const wishlist = [...(store.kmWishlist || []), { characterId: cmd.characterId, name: cmd.name, series: cmd.series || 'Kyara', rarity: cmd.rarity || 'E', budgetChakra: cmd.budgetChakra || 30, lowestMarketPrice: null, bestListingId: null, addedAt: Date.now() }];
+    const wishlist = [...(store.kmWishlist || [])];
+    const index = wishlist.findIndex((wish) => wish.characterId === cmd.characterId);
+    if (index >= 0 && cmd.autoBuy == null) return { ok: true, wishlist, alreadyAdded: true };
+    const wish = { characterId: cmd.characterId, name: cmd.name, series: cmd.series || 'Kyara', rarity: cmd.rarity || 'E', budgetChakra: cmd.budgetChakra || 30, autoBuy: cmd.autoBuy === true, lowestMarketPrice: null, bestListingId: null, addedAt: wishlist[index]?.addedAt ?? Date.now() };
+    if (index >= 0) wishlist[index] = wish;
+    else wishlist.push(wish);
     notifyStorage({ kmWishlist: wishlist, kmDashboard: { ...store.kmDashboard, wishlist } });
     return { ok: true, wishlist };
   }
@@ -377,9 +392,9 @@ function handleMessage(cmd: any): any {
   if (type === 'km:cmd:focus-games-tab') return { ok: true, tabId: null };
   if (type === 'km:cmd:reset-roi') { notifyStorage({ kmCumulativeStats: { ...DEFAULT_CUMULATIVE_STATS, startedAt: Date.now() } }); return { ok: true }; }
   const cwsUrl = 'https://chromewebstore.google.com/detail/kyara-manager';
-  if (type === 'km:update-check') { notifyStorage({ kmUpdate: { status: 'available', currentVersion: '2.8.13', availableVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl } }); return { ok: true, kmUpdate: store.kmUpdate }; }
+  if (type === 'km:update-check') { notifyStorage({ kmUpdate: { status: 'available', currentVersion: version, availableVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl } }); return { ok: true, kmUpdate: store.kmUpdate }; }
   if (type === 'km:update-apply') {
-    notifyStorage({ kmUpdate: { status: 'installing', currentVersion: '2.8.13', availableVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl } });
+    notifyStorage({ kmUpdate: { status: 'installing', currentVersion: version, availableVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl } });
     setTimeout(() => { if (store.kmUpdate?.status === 'installing') notifyStorage({ kmUpdate: { status: 'updated', currentVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl } }); }, 1600);
     return { ok: true, kmUpdate: store.kmUpdate };
   }
@@ -389,11 +404,11 @@ function handleMessage(cmd: any): any {
 
 function installChromeMock() {
   if (typeof window !== 'undefined' && window.location.search.includes('kmUpdate=available')) {
-    store.kmUpdate = { status: 'available', currentVersion: '2.8.13', availableVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl: 'https://chromewebstore.google.com/detail/kyara-manager' };
+    store.kmUpdate = { status: 'available', currentVersion: version, availableVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl: 'https://chromewebstore.google.com/detail/kyara-manager' };
   }
   (globalThis as any).chrome = {
     runtime: {
-      lastError: null, getManifest: () => ({ version: '2.8.26', name: 'Kyara Manager', side_panel: { default_path: 'sidepanel/index.html' } }), getURL: (p: string) => p,
+      lastError: null, getManifest: () => ({ version, name: 'Kyara Manager', side_panel: { default_path: 'sidepanel/index.html' } }), getURL: (p: string) => p,
       sendMessage: (cmd: any, cb?: (res: any) => void) => { const res = handleMessage(cmd); if (cb) setTimeout(() => cb(res), 15); return Promise.resolve(res); },
       onMessage: { addListener: () => {}, removeListener: () => {} }
     },
@@ -464,7 +479,7 @@ function mountPreviewStudioBar() {
   const btnUpd = document.createElement('button'); btnUpd.style.cssText = btnStyle(false); btnUpd.innerText = 'Pop-up Maj';
   btnUpd.onclick = () => {
     const isAvail = ['available', 'waiting', 'installing', 'updated'].includes(store.kmUpdate?.status);
-    notifyStorage({ kmUpdate: isAvail ? { status: 'idle', currentVersion: '2.8.13', cwsInstall: true } : { status: 'available', currentVersion: '2.8.13', availableVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl: 'https://chromewebstore.google.com/detail/kyara-manager' } });
+    notifyStorage({ kmUpdate: isAvail ? { status: 'idle', currentVersion: version, cwsInstall: true } : { status: 'available', currentVersion: version, availableVersion: '2.9.0', source: 'cws', cwsInstall: true, cwsUrl: 'https://chromewebstore.google.com/detail/kyara-manager' } });
     btnUpd.style.cssText = btnStyle(!isAvail);
   };
   const simulateStep = () => {

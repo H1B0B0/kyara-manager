@@ -18,6 +18,8 @@ export async function navigateSpaTo(targetPath: string, options?: SpaNavigateOpt
 
   const currentPath = typeof location !== 'undefined' ? location.pathname : '';
   if (currentPath === targetPath) return true;
+  // Keep the user's Records session intact while automatic tasks are running.
+  if (/^\/sons\/?$/.test(currentPath) && (effectiveOwner === 'games' || effectiveOwner === 'boosters')) return false;
   const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(targetPath) : targetPath;
   const existingLink = document.querySelector(`a[href="${escaped}"]`) as HTMLAnchorElement | null;
   if (existingLink) {

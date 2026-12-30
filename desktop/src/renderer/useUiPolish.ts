@@ -49,26 +49,29 @@ export function useDialogA11y(onClose: () => void, active = true) {
   return containerRef;
 }
 
-/** Measures active tab and updates CSS vars (--ind-x, --ind-w, --ind-opacity) for the GPU vernier bar. */
-export function useSlidingTabIndicator<T extends string>(activeKey: T) {
-  const navRef = useRef<HTMLDivElement>(null);
+/** Keep a single selection pill aligned when labels, font metrics or window size change. */
+export function useSlidingTabIndicator(activeKey: string | null) {
+  const navRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
     const nav = navRef.current;
-    if (!nav) return;
+    if (!nav || !activeKey) return;
+    const tabs = nav.querySelectorAll<HTMLElement>('[role="tab"]');
+    const btn = nav.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (!btn) return;
     const update = () => {
-      const btn = nav.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      if (!btn) {
-        nav.style.setProperty('--ind-opacity', '0');
-        return;
+      const { offsetLeft: left, offsetWidth: width } = btn;
+      nav.style.setProperty('--ind-x', `${left}px`);
+      nav.style.setProperty('--ind-w', `${width}px`);
+      nav.dataset.indicator = 'ready';
+      if (left < nav.scrollLeft || left + width > nav.scrollLeft + nav.clientWidth) {
+        btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
-      nav.style.setProperty('--ind-x', `${btn.offsetLeft}px`);
-      nav.style.setProperty('--ind-w', `${btn.offsetWidth}`);
-      nav.style.setProperty('--ind-opacity', '1');
     };
     update();
     const obs = new ResizeObserver(update);
     obs.observe(nav);
+    tabs.forEach((tab) => obs.observe(tab));
     return () => obs.disconnect();
   }, [activeKey]);
 

@@ -114,10 +114,10 @@ async function executeCycle(manual: boolean): Promise<any> {
     if (canContinue() && settings.autoBoosterEnabled) {
       openingTasks.push({
         label: 'Ouverture des boosters',
-        run: (blockLiveBoosterNav
-          ? executeAutoOpenBoosters(dashboard, { backgroundOnly: true })
-          : executeAutoOpenBoosters(dashboard)
-        ).then((res) => {
+        run: executeAutoOpenBoosters(dashboard, {
+          backgroundOnly: blockLiveBoosterNav,
+          canContinue: () => canContinue() && state.currentSettings.autoBoosterEnabled
+        }).then((res) => {
           summary.opened = res.openedCount;
           dirty ||= res.openedCount > 0;
         })

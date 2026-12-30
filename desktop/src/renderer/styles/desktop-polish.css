@@ -328,16 +328,23 @@
 @keyframes km-stagger-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
+    translate: 0 5px;
   }
 }
 
 .km-stagger-item {
-  animation: km-stagger-in 190ms var(--ease-out-quint) calc(min(var(--stagger-i, 0), 6) * 35ms) both;
+  /* Foil tilt owns transform, including while cards are entering. */
+  animation: km-stagger-in 180ms var(--ease-out-quint) calc(min(var(--stagger-i, 0), 4) * 22ms) backwards;
+}
+
+.km-panel-enter[data-tab-dir] {
+  animation-duration: 200ms;
+  animation-fill-mode: backwards;
+}
+
+/* A tab change already moves the entire panel. Avoid a second stagger on its cards. */
+.km-panel-enter[data-tab-dir] .km-stagger-item {
+  animation: none;
 }
 
 .acc-chevron {
@@ -372,18 +379,13 @@
   color: var(--fg);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .drop-toast,
-  .drop-toast::after,
-  .km-stagger-item {
-    animation: none !important;
-  }
-  .acc-chevron,
-  .btn,
+@media (prefers-reduced-motion: no-preference) {
+  /* The shared spring overshoots near 100%, briefly making a partial meter look full. */
   .bento-progress-fill,
   .bento-ring-value,
+  .update-progress-fill,
   .pity-bar__fill {
-    transition: none;
+    transition-duration: 320ms;
+    transition-timing-function: var(--ease-out-quint);
   }
-  .btn:active:not(:disabled) { transform: none; }
 }

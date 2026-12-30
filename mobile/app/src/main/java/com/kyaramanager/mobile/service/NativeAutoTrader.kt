@@ -10,6 +10,9 @@ import com.kyaramanager.mobile.core.MobileAutoTradeConfig
 import com.kyaramanager.mobile.core.MobileAutoTradeStatus
 import com.kyaramanager.mobile.core.MobileGiftLedgerEntry
 import com.kyaramanager.mobile.core.MobileTradeHistoryEntry
+import com.kyaramanager.mobile.core.cardNumber
+import com.kyaramanager.mobile.core.invalidatesNativePlan
+import com.kyaramanager.mobile.core.isCurrentListing
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -140,19 +143,35 @@ class NativeAutoTrader(
         if (!running.compareAndSet(false, true)) return getStatus()
         invalidateCache()
         val strings = stringsProvider()
+        val interrupted = AtomicBoolean(false)
+        val candidates = store.getAccounts().filter { it.mode != AccountMode.MANUAL }
+        val unsubscribe = store.addStorageListener { accountId, area, changes ->
+            if (area == "local" && candidates.any { it.id == accountId } && changes.invalidatesNativePlan())
+                interrupted.set(true)
+        }
         try {
             val cfg = autoTradeStore.getConfig()
             if (!manual && !cfg.enabled) return getStatus()
-            val accounts = store.getAccounts().filter {
-                store.storageGet(it.id, "local", AccountStore.ANDROID_SESSION_PAUSED_AT)
-                    .optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0) <= 0
+            val accounts = candidates.filter { account ->
+                val local = store.storageGet(account.id, "local", listOf("kmDashboard", "settings", AccountStore.ANDROID_SESSION_PAUSED_AT))
+                val dash = local.optJSONObject("kmDashboard")
+                local.optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0) <= 0 &&
+                    (manual || local.optJSONObject("settings")?.optBoolean("masterEnabled") == true) &&
+                    dash?.optBoolean("authenticated") == true && !dash.optBoolean("isGuest") &&
+                    local.optJSONObject("settings")?.optBoolean("dryRun") != true
+            }
+            fun authorized(): Boolean {
+                // Every config update replaces the immutable instance, including an off/on sequence.
+                return !interrupted.get() && autoTradeStore.getConfig() === cfg &&
+                    accounts.all { store.getAccount(it.id)?.mode == it.mode }
             }
             if (accounts.size < 2) {
                 if (manual) lastMessage = strings.needTwoAccounts
                 return getStatus()
             }
 
-            hydrateMissingStates(accounts)
+            syncCollections(accounts, onlyMissing = true, ::authorized)
+            if (!authorized()) return getStatus()
             var catalog = loadCatalogCached()
             if (catalog.isEmpty()) catalog = fetchAndCacheCatalog(accounts.first().id)
 
@@ -171,10 +190,11 @@ class NativeAutoTrader(
             val batch = (plan.swaps.map { it as Any } + plan.gifts.map { it as Any }).take(cfg.maxTradesPerCycle)
 
             for (item in batch) {
+                if (!authorized()) break
                 if (item is NativePlannedSwap) {
                     val a = byId[item.accountAId] ?: continue
                     val b = byId[item.accountBId] ?: continue
-                    val err = executeSwap(a, b, item, strings)
+                    val err = executeSwap(a, b, item, strings, ::authorized)
                     if (err == null) {
                         doneCount++
                         recordSwap(a, b, item)
@@ -184,7 +204,7 @@ class NativeAutoTrader(
                 } else if (item is NativePlannedGift) {
                     val from = byId[item.fromAccountId] ?: continue
                     val to = byId[item.toAccountId] ?: continue
-                    val err = executeGift(from, to, item, strings)
+                    val err = executeGift(from, to, item, strings, ::authorized)
                     if (err == null) {
                         doneCount++
                         recordGift(from, to, item)
@@ -197,7 +217,7 @@ class NativeAutoTrader(
 
             lastMessage = when {
                 doneCount > 0 -> {
-                    refreshTouchedAccounts(accounts)
+                    syncCollections(accounts, onlyMissing = false, ::authorized)
                     strings.executed(doneCount)
                 }
                 !lastError.isNullOrBlank() -> strings.interrupted(lastError)
@@ -207,6 +227,7 @@ class NativeAutoTrader(
             invalidateCache()
             return getStatus()
         } finally {
+            unsubscribe()
             running.set(false)
             invalidateCache()
         }
@@ -264,7 +285,7 @@ class NativeAutoTrader(
         NativeKyaraPlanner.appendJournal(store, to.accountId, "info", msg, ts)
     }
 
-    private fun executeSwap(a: NativeAccountTradeState, b: NativeAccountTradeState, s: NativePlannedSwap, strings: AutoTraderStrings): String? {
+    private fun executeSwap(a: NativeAccountTradeState, b: NativeAccountTradeState, s: NativePlannedSwap, strings: AutoTraderStrings, authorized: () -> Boolean): String? {
         val toId = s.accountBUserId ?: return strings.errRecipient
         val body = JSONObject()
             .put("toUserId", toId)
@@ -274,15 +295,16 @@ class NativeAutoTrader(
         val tradeId = created.optJSONObject("trade")?.optString("id")?.ifBlank { null }
             ?: created.optString("id").ifBlank { null }
             ?: return strings.errMissingId
+        if (!authorized()) return strings.waiting
         val accepted = postJson(b.authObj, "/trades/$tradeId/accept", JSONObject())
         if (accepted == null) {
-            runCatching { postJson(a.authObj, "/trades/$tradeId/cancel", JSONObject()) }
+            if (authorized()) postJson(a.authObj, "/trades/$tradeId/cancel", JSONObject())
             return strings.errAcceptSwap
         }
         return null
     }
 
-    private fun executeGift(from: NativeAccountTradeState, to: NativeAccountTradeState, g: NativePlannedGift, strings: AutoTraderStrings): String? {
+    private fun executeGift(from: NativeAccountTradeState, to: NativeAccountTradeState, g: NativePlannedGift, strings: AutoTraderStrings, authorized: () -> Boolean): String? {
         val toId = g.toUserId ?: return strings.errRecipient
         val body = JSONObject()
             .put("toUserId", toId)
@@ -292,9 +314,10 @@ class NativeAutoTrader(
         val tradeId = created.optJSONObject("trade")?.optString("id")?.ifBlank { null }
             ?: created.optString("id").ifBlank { null }
             ?: return strings.errMissingId
+        if (!authorized()) return strings.waiting
         val accepted = postJson(to.authObj, "/trades/$tradeId/accept", JSONObject())
         if (accepted == null) {
-            runCatching { postJson(from.authObj, "/trades/$tradeId/cancel", JSONObject()) }
+            if (authorized()) postJson(from.authObj, "/trades/$tradeId/cancel", JSONObject())
             return strings.errAcceptGift
         }
         return null
@@ -320,22 +343,16 @@ class NativeAutoTrader(
         }
     }
 
-    private fun hydrateMissingStates(accounts: List<AccountRecord>) {
+    private fun syncCollections(accounts: List<AccountRecord>, onlyMissing: Boolean, authorized: () -> Boolean) {
         for (acc in accounts) {
-            if (acc.mode == AccountMode.MANUAL) continue
+            if (!authorized()) return
             val raw = store.storageGet(acc.id, "local", listOf("kmNativeAuth", "kmOwnedIds"))
             val auth = raw.optJSONObject("kmNativeAuth") ?: continue
             val owned = raw.optJSONArray("kmOwnedIds")
-            if (owned == null || owned.length() == 0) {
-                getArray(auth, "/me/collection?lean=1")?.let { NativeKyaraEngine.syncOwnedFromCollection(store, acc.id, it) }
-            }
-        }
-    }
-
-    private fun refreshTouchedAccounts(accounts: List<AccountRecord>) {
-        for (acc in accounts) {
-            val auth = store.storageGet(acc.id, "local", "kmNativeAuth").optJSONObject("kmNativeAuth") ?: continue
-            getArray(auth, "/me/collection?lean=1")?.let { NativeKyaraEngine.syncOwnedFromCollection(store, acc.id, it) }
+            if (onlyMissing && owned != null && owned.length() > 0) continue
+            val collection = getArray(auth, "/me/collection?lean=1") ?: continue
+            if (!authorized()) return
+            NativeKyaraEngine.syncOwnedFromCollection(store, acc.id, collection)
         }
     }
 
@@ -365,7 +382,7 @@ class NativeAutoTrader(
                     id = id,
                     name = o.optString("name").ifBlank { "Card #$id" },
                     series = o.optString("series", "Kyara"),
-                    rarity = o.optString("rarity", "C").uppercase(),
+                    rarity = o.optString("rarity").uppercase(),
                     image = o.optString("image").ifBlank { null }
                 )
             )
@@ -387,7 +404,7 @@ class NativeAutoTrader(
             val img = c.optString("image").ifBlank { c.optString("imageUrl") }.takeIf { it.startsWith("https://") }
             val name = c.optString("name").ifBlank { "Carte #$id" }
             val series = c.optString("series", "")
-            val rar = c.optString("rarity", "C").uppercase()
+            val rar = c.optString("rarity").uppercase()
             slim.put(JSONObject().put("id", id).put("name", name).put("series", series).put("rarity", rar).apply {
                 if (img != null) put("image", img)
             })
@@ -416,31 +433,47 @@ class NativeAutoTrader(
     private fun buildStates(accounts: List<AccountRecord>, catalog: List<NativeCatalogCard>): List<NativeAccountTradeState> {
         val catalogSeries = catalog.associate { it.id to it.series.ifBlank { "Autre" } }
         return accounts.filter { it.mode != AccountMode.MANUAL }.mapNotNull { acc ->
-            val raw = store.storageGet(acc.id, "local", listOf("settings", "kmDashboard", "kmOwnedIds", "kmOwnedCounts", "kmNativeAuth"))
+            val raw = store.storageGet(acc.id, "local", listOf("settings", "kmDashboard", "kmOwnedIds", "kmOwnedCounts", "kmPinnedCards", "kmNativeAuth", AccountStore.ANDROID_SESSION_PAUSED_AT))
             if (raw.optJSONObject("settings")?.optBoolean("dryRun", false) == true) return@mapNotNull null
+            if (raw.optLong(AccountStore.ANDROID_SESSION_PAUSED_AT, 0L) > 0) return@mapNotNull null
             val dash = raw.optJSONObject("kmDashboard")
-            if (dash?.optBoolean("isGuest", false) == true) return@mapNotNull null
-            val me = dash?.optJSONObject("me")
+            if (dash?.optBoolean("authenticated") != true || dash.optBoolean("isGuest")) return@mapNotNull null
+            val me = dash.optJSONObject("me") ?: return@mapNotNull null
+            val userId = me.optString("id").takeIf { !me.isNull("id") && it.isNotBlank() } ?: return@mapNotNull null
             val owned = mutableSetOf<Int>()
             raw.optJSONArray("kmOwnedIds")?.let { arr ->
                 for (i in 0 until arr.length()) arr.optInt(i, 0).takeIf { it > 0 }?.let { owned.add(it) }
             }
             val spares = mutableMapOf<Int, Int>()
-            raw.optJSONObject("kmOwnedCounts")?.let { counts ->
+            val ownedCounts = raw.optJSONObject("kmOwnedCounts")
+            ownedCounts?.let { counts ->
                 val it = counts.keys()
                 while (it.hasNext()) {
                     val k = it.next()
                     val cid = k.toIntOrNull() ?: continue
-                    val q = counts.optInt(k, 0)
-                    if (cid > 0 && q > 1) spares[cid] = q - 1
+                    val q = counts.cardNumber(k) ?: continue
+                    if (cid in owned && q > 1) spares[cid] = q - 1
                 }
             }
-            dash?.optJSONArray("duplicates")?.let { dups ->
+            // A stale dashboard can reduce an allowance, never restore a duplicate lost at Renaissance.
+            dash.optJSONArray("duplicates")?.let { dups ->
                 for (i in 0 until dups.length()) {
                     val d = dups.optJSONObject(i) ?: continue
-                    val cid = d.optInt("characterId", 0)
-                    val sp = d.optInt("spare", 0)
-                    if (cid > 0 && sp > 0) spares[cid] = max(spares[cid] ?: 0, sp)
+                    val cid = d.cardNumber("characterId") ?: continue
+                    if (cid !in owned) continue
+                    val spare = d.cardNumber("spare")
+                    if (d.optBoolean("pinned") || spare == 0) spares.remove(cid)
+                    else if (spare != null && ownedCounts == null) spares[cid] = spare
+                    else if (spare != null && cid in spares) spares[cid] = minOf(spares.getValue(cid), spare)
+                }
+            }
+            raw.optJSONArray("kmPinnedCards")?.let { pins ->
+                for (i in 0 until pins.length()) spares.remove(pins.optInt(i))
+            }
+            dash.optJSONArray("activeListings")?.let { listings ->
+                for (i in 0 until listings.length()) {
+                    val row = listings.optJSONObject(i) ?: continue
+                    if (row.isCurrentListing(nowProvider(), alreadyFiltered = true)) spares.remove(row.optInt("characterId"))
                 }
             }
             val seriesOwned = mutableMapOf<String, Int>()
@@ -448,8 +481,8 @@ class NativeAutoTrader(
                 val s = catalogSeries[cid] ?: "Autre"
                 seriesOwned[s] = (seriesOwned[s] ?: 0) + 1
             }
-            NativeAccountTradeState(acc.id, acc.name, me?.optString("id")?.ifBlank { null }, me?.optInt("chakra", 0) ?: 0, owned, spares, seriesOwned, raw.optJSONObject("kmNativeAuth"))
-        }
+            NativeAccountTradeState(acc.id, acc.name, userId, me.optInt("chakra", 0), owned, spares, seriesOwned, raw.optJSONObject("kmNativeAuth"))
+        }.distinctBy { it.userId }
     }
 
     private fun postJson(auth: JSONObject?, path: String, body: JSONObject): JSONObject? = runCatching {

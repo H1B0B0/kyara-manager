@@ -114,6 +114,6 @@ export function evaluateWishlistMatch(
     isUnderBudget,
     canAfford,
     savings,
-    shouldAutoBuy: Boolean(wishItem.autoBuy && isUnderBudget && canAfford)
+    shouldAutoBuy: wishItem.autoBuy === true && Number.isSafeInteger(maxBudget) && isUnderBudget && canAfford
   };
 }

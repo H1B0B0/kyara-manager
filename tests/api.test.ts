@@ -21,6 +21,27 @@ describe('API write safety', () => {
     await expect(kyaraApi('/buy', { method: 'POST' })).rejects.toThrow('busy');
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+  it('checks permission after a write has waited for its slot', async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    const { kyaraApi } = await import('../src/content/api');
+    let allowed = true;
+    const pending = kyaraApi('/market/listings/a/buy', { method: 'POST', canWrite: () => allowed });
+    allowed = false;
+    await expect(pending).rejects.toThrow('annulée');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('checks permission again before retrying a rate-limited write', async () => {
+    let allowed = true;
+    const fetcher = vi.fn(async () => {
+      allowed = false;
+      return new Response('{}', { status: 429, headers: { 'Retry-After': '0' } });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const { kyaraApi } = await import('../src/content/api');
+    await expect(kyaraApi('/market/listings/a/buy', { method: 'POST', canWrite: () => allowed })).rejects.toThrow('annulée');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it('still retries safe reads and sends an abort signal', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 503 })).mockResolvedValueOnce(new Response('{"ok":true}'));
     vi.stubGlobal('fetch', fetcher);
@@ -34,6 +55,37 @@ describe('API write safety', () => {
     const { kyaraApi } = await import('../src/content/api');
     await expect(kyaraApi('/me')).rejects.toThrow('rechargée');
   });
+  it('refreshes the desktop hub if its catalog predates the advertised catalog size', async () => {
+    const old = [{ id: 1, name: 'Old', rarity: 'C' }];
+    const current = [...old, { id: 2, name: 'New', rarity: 'R' }];
+    const hub = {
+      getSharedCache: vi.fn(async () => ({ hit: true, data: old })),
+      putSharedCache: vi.fn()
+    };
+    vi.stubGlobal('__kmDesktopHub', hub);
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(current)));
+    vi.stubGlobal('fetch', fetcher);
+    const { ensureCatalog } = await import('../src/content/cache');
+    expect((await ensureCatalog(false, 1)).size).toBe(1);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect((await ensureCatalog(false, 2)).size).toBe(2);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(hub.putSharedCache).toHaveBeenCalledWith('/characters', current);
+  });
+  it('does not pass private V3 data through the shared desktop cache', async () => {
+    const hub = { getSharedCache: vi.fn(), putSharedCache: vi.fn() };
+    vi.stubGlobal('__kmDesktopHub', hub);
+    const fetcher = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetcher);
+    const { kyaraApi } = await import('../src/content/api');
+    for (const endpoint of ['/me/sounds', '/me/collection?lean=1', '/me/bootstrap', '/me/market']) {
+      await kyaraApi(endpoint);
+    }
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(hub.getSharedCache).not.toHaveBeenCalled();
+    expect(hub.putSharedCache).not.toHaveBeenCalled();
+  });
+
   it('lets high-priority writes jump ahead of queued bulk writes', async () => {
     const { waitForWriteSlot } = await import('../src/content/api');
     const order: string[] = [];

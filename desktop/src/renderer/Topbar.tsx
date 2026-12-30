@@ -8,20 +8,19 @@ import {
   Layers,
   LayoutDashboard,
   Moon,
-  Pause,
   PictureInPicture2,
-  Play,
   Plus,
   Search,
   Settings,
   Sun,
-  Volume2,
-  VolumeX
+  Bell,
+  BellOff
 } from 'lucide-react';
 import type { UpdaterStatus } from '../shared/types';
 import type { SilentTab } from './SilentDashboard';
 import { UpdateTopbarPill } from './UpdateOverlay';
 import { DesktopReleaseNotes } from './DesktopReleaseNotes';
+import { useSlidingTabIndicator } from './useUiPolish';
 
 export type DesktopTheme = 'kyara' | 'alabaster';
 
@@ -39,8 +38,6 @@ interface TopbarProps {
   onTabChange: (tab: SilentTab) => void;
   onToggleTheme: () => void;
   onAddAccount: () => void;
-  onResumeAll: () => void;
-  onPauseAll: () => void;
   onToggleMiniMode: () => void;
   onToggleSound: () => void;
   onOpenCommandPalette: () => void;
@@ -52,7 +49,7 @@ interface TopbarProps {
 
 const TAB_ORDER: SilentTab[] = ['accounts', 'collections', 'activity', 'economy'];
 
-/** 10/10 Frosted glass top command bar with centered pill navigation and theme toggle. */
+/** Main navigation and app-wide controls. */
 export const Topbar: React.FC<TopbarProps> = ({
   appVersion,
   accountsCount,
@@ -67,8 +64,6 @@ export const Topbar: React.FC<TopbarProps> = ({
   onTabChange,
   onToggleTheme,
   onAddAccount,
-  onResumeAll,
-  onPauseAll,
   onToggleMiniMode,
   onToggleSound,
   onOpenCommandPalette,
@@ -79,28 +74,29 @@ export const Topbar: React.FC<TopbarProps> = ({
 }) => {
   const { t } = useDesktopLocale();
   const isMulti = accountsCount >= 2;
+  const tabsRef = useSlidingTabIndicator(showTabs ? activeTab : null);
   const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.userAgent);
 
   const tabs: Array<{ id: SilentTab; label: string; icon: React.ReactNode }> = [
     {
       id: 'accounts',
       label: isMulti ? t('top.accountsMany') : t('top.account'),
-      icon: <LayoutDashboard size={13.5} aria-hidden="true" />
+      icon: <LayoutDashboard size={16} aria-hidden="true" />
     },
     {
       id: 'collections',
       label: isMulti ? t('top.collections') : t('top.collection'),
-      icon: <Layers size={13.5} aria-hidden="true" />
+      icon: <Layers size={16} aria-hidden="true" />
     },
     {
       id: 'activity',
       label: t('top.activity'),
-      icon: <Activity size={13.5} aria-hidden="true" />
+      icon: <Activity size={16} aria-hidden="true" />
     },
     {
       id: 'economy',
       label: t('top.economy'),
-      icon: <BarChart3 size={13.5} aria-hidden="true" />
+      icon: <BarChart3 size={16} aria-hidden="true" />
     }
   ];
 
@@ -122,12 +118,13 @@ export const Topbar: React.FC<TopbarProps> = ({
     <header className="topbar">
       <div className="topbar__brand">
         <img className="brand-badge" src={brandIcon} alt="" />
-        <span className="topbar__title">Kyara Desktop</span>
+        <span className="topbar__title">Kyara Manager</span>
         <DesktopReleaseNotes installedVersion={appVersion} onOpenChange={onReleaseNotesOpenChange} />
       </div>
 
       {showTabs && (
         <nav
+          ref={tabsRef}
           className="topbar-tabs"
           role="tablist"
           aria-label={t('top.tabs')}
@@ -158,7 +155,7 @@ export const Topbar: React.FC<TopbarProps> = ({
       )}
 
       <div className="topbar__controls">
-        {!isOnboarding && (
+        {!isOnboarding && !isMulti && (
           <span
             className={`topbar-active-pill ${activeCount === 0 ? 'is-paused' : ''}`}
             title={isMulti ? t('top.autoActive') : t('top.autoStatus')}
@@ -166,19 +163,6 @@ export const Topbar: React.FC<TopbarProps> = ({
             <span className="topbar-active-pill__dot" aria-hidden="true" />
             {isMulti ? t('sidebar.activeCount', { active: activeCount, total: accountsCount }) : activeCount > 0 ? t('common.active') : t('top.paused')}
           </span>
-        )}
-
-        {isMulti && (
-          <button
-            type="button"
-            className="btn btn--sm btn--subtle topbar-action"
-            onClick={activeCount > 0 ? onPauseAll : onResumeAll}
-            title={activeCount > 0 ? t('top.pauseAll') : t('top.resumeAll')}
-            aria-label={activeCount > 0 ? t('top.pauseAll') : t('top.resumeAll')}
-          >
-            {activeCount > 0 ? <Pause size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
-            <span>{activeCount > 0 ? t('top.pause') : t('top.resume')}</span>
-          </button>
         )}
 
         {accountsCount === 1 && !isOnboarding && (
@@ -195,7 +179,7 @@ export const Topbar: React.FC<TopbarProps> = ({
             title={t('top.palette')}
             aria-label={t('top.search', { shortcut: isMac ? '⌘K' : 'Ctrl+K' })}
           >
-            <Search size={12} aria-hidden="true" />
+            <Search size={15} aria-hidden="true" />
             <kbd className="cmd-kbd">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
         )}
@@ -208,7 +192,7 @@ export const Topbar: React.FC<TopbarProps> = ({
             aria-label={t('top.mini')}
             title={t('top.miniHint', { shortcut: isMac ? '⌘M' : 'Ctrl+M' })}
           >
-            <PictureInPicture2 size={13} aria-hidden="true" />
+            <PictureInPicture2 size={16} aria-hidden="true" />
           </button>
         )}
 
@@ -219,7 +203,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           aria-label={theme === 'kyara' ? t('top.toLight') : t('top.toDark')}
           title={theme === 'kyara' ? t('top.themeDark') : t('top.themeLight')}
         >
-          {theme === 'kyara' ? <Sun size={13.5} aria-hidden="true" /> : <Moon size={13.5} aria-hidden="true" />}
+          {theme === 'kyara' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
         </button>
 
         {!isOnboarding && (
@@ -230,7 +214,7 @@ export const Topbar: React.FC<TopbarProps> = ({
             aria-label={soundEnabled ? t('top.mute') : t('top.unmute')}
             title={soundEnabled ? t('top.soundOn') : t('top.soundOff')}
           >
-            {soundEnabled ? <Volume2 size={13.5} aria-hidden="true" /> : <VolumeX size={13.5} aria-hidden="true" />}
+            {soundEnabled ? <Bell size={16} aria-hidden="true" /> : <BellOff size={16} aria-hidden="true" />}
           </button>
         )}
 
@@ -241,7 +225,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           title={t('top.quickGuide')}
           aria-label={t('common.help')}
         >
-          <HelpCircle size={13.5} aria-hidden="true" />
+          <HelpCircle size={16} aria-hidden="true" />
         </button>
 
         <button
@@ -251,7 +235,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           aria-label={t('common.preferences')}
           title={t('top.preferencesHint')}
         >
-          <Settings size={13} aria-hidden="true" />
+          <Settings size={16} aria-hidden="true" />
           <span>{t('common.preferences')}</span>
           {discordEnabled && <span className="dot-badge" title={t('top.discordOn')} />}
         </button>

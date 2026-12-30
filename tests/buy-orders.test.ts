@@ -51,6 +51,29 @@ describe('passive buy orders', () => {
     ]);
   });
 
+  it('counts active and pending orders against the account limit, then checks again before writing', async () => {
+    const me = { chakra: 1000, marketLimits: { buyOrders: 3 } };
+    const buyOrders = [
+      { characterId: 7, status: 'active' }, { characterId: 8, status: 'pending' }, { characterId: 9, status: 'cancelled' }
+    ];
+    mocks.api.mockImplementation(async (path: string) => {
+      if (path === '/me/bootstrap') return { me };
+      if (path === '/me/market') return { buyOrders };
+      if (path.startsWith('/market/prices/')) return { median7d: 100 };
+      if (path === '/market/buy-orders') return { user: { chakra: 950 } };
+      return [];
+    });
+    const { scanBuyOrderOpportunities, placeBatchBuyOrders, placeBuyOrder } = await setup({ dryRun: false });
+    const wishlist = [1, 2, 7].map((characterId) => ({ characterId, budgetChakra: 100, rarity: 'R' }));
+    expect(await scanBuyOrderOpportunities({ me, wishlist })).toHaveLength(1);
+    const batch = await placeBatchBuyOrders([{ characterId: 1, price: 50 }, { characterId: 2, price: 50 }]);
+    expect(batch).toMatchObject({ placedIds: [1], stoppedByLimit: true, totalLocked: 50 });
+    buyOrders.push({ characterId: 1, status: 'active' });
+    expect(await scanBuyOrderOpportunities({ me, wishlist })).toEqual([]);
+    expect((await placeBuyOrder(2, 50)).ok).toBe(false);
+    expect(mocks.api.mock.calls.filter(([path]) => path === '/market/buy-orders')).toHaveLength(1);
+  });
+
   it('omits orders when the market cap or wishlist budget is below the minimum', async () => {
     mocks.api.mockImplementation(async (path: string) => {
       if (path.startsWith('/market/prices/')) return { median7d: 100 };

@@ -5,6 +5,7 @@ import { appendJournal } from '../journal';
 import { evaluateDuplicate } from '../../lib/analytics/duplicates';
 import { DEFAULT_RECYCLE_VALUES } from '../../lib/analytics/constants';
 import { computeNetProceeds } from '../../lib/analytics/fees';
+import { resolveListingLimit } from '../../lib/analytics/limits';
 import { estimateSaleProbability } from '../../lib/analytics/market-depth';
 import { createLimiter } from '../../lib/concurrency';
 import type { Rarity } from '../../types/kyara';
@@ -82,8 +83,14 @@ function evaluateDuplicateFromCache(
 }
 
 export async function executeAutoSell(dashboard: any, ledger?: CardLedger, options: SellOptions = {}): Promise<SellResult> {
-  const settings = options.mode ? { ...state.currentSettings, autoSellMode: options.mode } : state.currentSettings;
   const result: SellResult = { listedCount: 0, slotsAvailable: 0, repriced: 0, recycledCopies: 0 };
+  const maxSlots = resolveListingLimit(state.currentSettings, dashboard?.me);
+  if (maxSlots === 0) return result;
+  const settings = {
+    ...state.currentSettings,
+    autoSellMaxListings: maxSlots,
+    autoSellMode: options.mode ?? state.currentSettings.autoSellMode
+  };
   const book = ledger ?? (await loadCardLedger());
   const hints = await loadRepriceHints();
   const recycleMap = runtimeCache.recycleMap || { ...DEFAULT_RECYCLE_VALUES };
@@ -106,7 +113,6 @@ export async function executeAutoSell(dashboard: any, ledger?: CardLedger, optio
     }
   }
 
-  const maxSlots = Math.max(1, Math.min(10, Number(settings.autoSellMaxListings ?? 10)));
   let slots = Math.max(0, maxSlots - book.listings.length);
   result.slotsAvailable = slots;
   if (slots <= 0) return result;

@@ -8,6 +8,7 @@ import { setupMessageListener } from './messages';
 import { setupOverlayListeners } from './overlay';
 import { setupInPageEnhancer } from './in-page-enhancer';
 import { recordBestPulls } from './journal';
+import { journalSoundDrops } from './records';
 import { normalizeSettings } from '../types/settings';
 import { setLanguage } from '../lib/i18n';
 
@@ -68,9 +69,11 @@ function initKyaraManager(): void {
     });
     if (state.lastPullEvents.length > 20) state.lastPullEvents.shift();
 
-    const cards = detail.cards || detail.results?.flatMap((r: any) => r.cards || []) || [];
+    const results = Array.isArray(detail.results) ? detail.results : [detail];
+    const cards = results.flatMap((r: any) => Array.isArray(r?.cards) ? r.cards : []);
     if (cards.length > 0 && !state.isLiveOpening) {
       state.lastManualPullAt = Date.now();
+      void journalSoundDrops(results).catch(() => {});
       void resolvePackDisplayName(packId, detail)
         .then((packName) => recordBestPulls(cards, packName, { pullId: pullId || undefined, packId, isManual: true }))
         .catch(() => {});

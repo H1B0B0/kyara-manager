@@ -158,9 +158,13 @@ object CockpitWebViewHelper {
         return allowed.any { h == it || h.endsWith(".$it") }
     }
 
-    fun handlePopupWindow(view: WebView, resultMsg: android.os.Message?): Boolean {
+    fun handlePopupWindow(view: WebView, resultMsg: android.os.Message?, bindProfile: (WebView) -> Boolean): Boolean {
         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
         val popup = WebView(view.context).apply {
+            if (!bindProfile(this)) {
+                destroy()
+                return false
+            }
             settings.javaScriptEnabled = true
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
@@ -176,13 +180,13 @@ object CockpitWebViewHelper {
     }
 
     fun readKyaraCookie(accountId: String, isPrimary: Boolean, multiProfileSupported: Boolean): String {
-        if (!isPrimary && multiProfileSupported) {
-            val profileCookie = runCatching {
+        if (!isPrimary) {
+            if (!multiProfileSupported) return ""
+            return runCatching {
                 ProfileStore.getInstance().getProfile("kyara-profile-$accountId")
                     ?.cookieManager
                     ?.getCookie("https://kyara.games")
-            }.getOrNull()
-            if (!profileCookie.isNullOrBlank()) return profileCookie
+            }.getOrNull().orEmpty()
         }
         return runCatching { CookieManager.getInstance().getCookie("https://kyara.games") }.getOrNull().orEmpty()
     }

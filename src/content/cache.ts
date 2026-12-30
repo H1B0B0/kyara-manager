@@ -1,7 +1,7 @@
 import { RuntimeCache, CatalogItem } from './types';
 import { kyaraApi } from './api';
 import { mapLimit } from '../lib/concurrency';
-import { DEFAULT_RECYCLE_VALUES } from '../lib/analytics/constants';
+import { DEFAULT_RECYCLE_VALUES, RARITIES } from '../lib/analytics/constants';
 
 export const CATALOG_TTL_MS = 12 * 3600 * 1000;
 export const PACK_POOLS_TTL_MS = 12 * 3600 * 1000;
@@ -29,44 +29,57 @@ export const runtimeCache: RuntimeCache = {
   recycleMap: { ...DEFAULT_RECYCLE_VALUES }
 };
 
-export async function ensureCatalog(force = false): Promise<Map<number, CatalogItem>> {
+export async function ensureCatalog(force = false, catalogSize?: number): Promise<Map<number, CatalogItem>> {
   const now = Date.now();
-  if (!force && runtimeCache.catalogById && now - runtimeCache.catalogAt < CATALOG_TTL_MS) {
+  const expectedSize = Number.isSafeInteger(catalogSize) && catalogSize > 0 ? catalogSize : undefined;
+  const matchesSize = (size: number, hint?: number) => !expectedSize || size === expectedSize || hint === expectedSize;
+  if (!force && runtimeCache.catalogById && now - runtimeCache.catalogAt < CATALOG_TTL_MS &&
+      matchesSize(runtimeCache.catalogById.size, runtimeCache.catalogSizeHint)) {
     return runtimeCache.catalogById;
   }
   try {
     const { kmCatalogCache } = (await chrome.storage.local.get('kmCatalogCache')) as { kmCatalogCache?: any };
-    if (!force && kmCatalogCache?.list?.length && now - kmCatalogCache.at < CATALOG_TTL_MS) {
+    if (!force && kmCatalogCache?.list?.length && now - kmCatalogCache.at < CATALOG_TTL_MS &&
+        matchesSize(kmCatalogCache.list.length, kmCatalogCache.sizeHint)) {
       const map = new Map<number, CatalogItem>();
       for (const c of kmCatalogCache.list) {
         map.set(Number(c.id), c);
       }
       runtimeCache.catalogById = map;
       runtimeCache.catalogAt = kmCatalogCache.at;
+      runtimeCache.catalogSizeHint = kmCatalogCache.sizeHint;
       return map;
     }
   } catch {}
 
-  const raw = await kyaraApi('/characters', { auth: false });
-  const slim: CatalogItem[] = (Array.isArray(raw) ? raw : []).map((c: any) => ({
-    id: Number(c.id),
-    name: c.name,
-    series: c.series || '',
-    rarity: c.rarity || 'C',
-    rank: c.rank ?? 999999,
-    ...(typeof (c.image || c.imageUrl) === 'string' && /^https:\/\//i.test(c.image || c.imageUrl)
-      ? { image: c.image || c.imageUrl }
-      : {})
-  }));
+  const raw = await kyaraApi('/characters', {
+    auth: false,
+    acceptCachedResponse: (data) => !force && Array.isArray(data) && data.length > 0 && matchesSize(data.length)
+  });
+  const slim: CatalogItem[] = (Array.isArray(raw) ? raw : [])
+    .filter((c: any) => Number.isSafeInteger(Number(c?.id)) && Number(c.id) > 0 && RARITIES.includes(c.rarity))
+    .map((c: any) => ({
+      id: Number(c.id),
+      name: c.name,
+      series: c.series || '',
+      rarity: c.rarity,
+      rank: c.rank ?? 999999,
+      ...(typeof (c.image || c.imageUrl) === 'string' && /^https:\/\//i.test(c.image || c.imageUrl)
+        ? { image: c.image || c.imageUrl }
+        : {})
+    }));
+  if (!slim.length) throw new Error('Synchronisation incomplète : catalogue de cartes indisponible.');
   const map = new Map<number, CatalogItem>();
   for (const c of slim) {
     map.set(c.id, c);
   }
   runtimeCache.catalogById = map;
   runtimeCache.catalogAt = now;
+  // Avoid repeated fetches if the published size and the supported catalog differ.
+  runtimeCache.catalogSizeHint = expectedSize;
   await chrome.storage.local
     .set({
-      kmCatalogCache: { at: now, list: slim }
+      kmCatalogCache: { at: now, list: slim, sizeHint: expectedSize }
     })
     .catch(() => {});
   return map;
@@ -74,53 +87,55 @@ export async function ensureCatalog(force = false): Promise<Map<number, CatalogI
 
 export async function ensurePackPools(packs: any[], force = false): Promise<Record<string, number[]>> {
   const now = Date.now();
-  if (
-    !force &&
-    Object.keys(runtimeCache.packPools).length > 0 &&
-    now - runtimeCache.packPoolsAt < PACK_POOLS_TTL_MS
-  ) {
-    return runtimeCache.packPools;
+  const packIds = [...new Set((Array.isArray(packs) ? packs : []).filter((p) => p?.id).map((p) => String(p.id)))];
+  if (!packIds.length) return {};
+  if (!force && (!runtimeCache.packPoolsAt || now - runtimeCache.packPoolsAt >= PACK_POOLS_TTL_MS)) {
+    try {
+      const { kmPackPoolsCache } = (await chrome.storage.local.get('kmPackPoolsCache')) as { kmPackPoolsCache?: any };
+      if (kmPackPoolsCache?.pools && now - kmPackPoolsCache.at < PACK_POOLS_TTL_MS) {
+        runtimeCache.packPools = kmPackPoolsCache.pools;
+        runtimeCache.packPoolsAt = kmPackPoolsCache.at;
+      }
+    } catch {}
   }
-  try {
-    const { kmPackPoolsCache } = (await chrome.storage.local.get('kmPackPoolsCache')) as { kmPackPoolsCache?: any };
-    if (!force && kmPackPoolsCache?.pools && now - kmPackPoolsCache.at < PACK_POOLS_TTL_MS) {
-      runtimeCache.packPools = kmPackPoolsCache.pools;
-      runtimeCache.packPoolsAt = kmPackPoolsCache.at;
-      return runtimeCache.packPools;
-    }
-  } catch {}
 
-  const pools: Record<string, number[]> = {};
-  const validPacks = (Array.isArray(packs) ? packs : []).filter((p) => p?.id);
+  // A new release may introduce packs while the previous pools are still fresh.
+  const fresh = !force && runtimeCache.packPoolsAt > 0 && now - runtimeCache.packPoolsAt < PACK_POOLS_TTL_MS;
+  const pools: Record<string, number[]> = fresh ? { ...runtimeCache.packPools } : {};
+  const missing = packIds.filter((id) => !Array.isArray(pools[id]));
+  if (!missing.length) return runtimeCache.packPools;
   const batchSize = 6;
-  for (let i = 0; i < validPacks.length; i += batchSize) {
-    const batch = validPacks.slice(i, i + batchSize);
+  for (let i = 0; i < missing.length; i += batchSize) {
+    const batch = missing.slice(i, i + batchSize);
     await Promise.all(
-      batch.map(async (pack) => {
+      batch.map(async (id) => {
         try {
-          const data = await kyaraApi(`/packs/${encodeURIComponent(pack.id)}/characters`, { auth: false });
+          const data = await kyaraApi(`/packs/${encodeURIComponent(id)}/characters`, { auth: false });
           const rawList = Array.isArray(data)
             ? data
             : Array.isArray(data?.characters)
               ? data.characters
               : Array.isArray(data?.items)
                 ? data.items
-                : [];
-          pools[pack.id] = rawList
-            .map((entry: any) => Number(entry && typeof entry === 'object' ? (entry.id ?? entry.characterId) : entry))
-            .filter(Number.isFinite);
+                : null;
+          if (!rawList) return;
+          const ids: number[] = rawList.map((entry: any) =>
+            Number(entry && typeof entry === 'object' ? (entry.id ?? entry.characterId) : entry)
+          );
+          pools[id] = [...new Set(ids.filter((cid) => Number.isSafeInteger(cid) && cid > 0))];
         } catch {
-          pools[pack.id] = [];
+          // Keep this ID absent so a temporary failure is retried on the next refresh.
         }
       })
     );
   }
 
   runtimeCache.packPools = pools;
-  runtimeCache.packPoolsAt = now;
+  // New arrivals must not extend the lifetime of the old pools.
+  if (!fresh) runtimeCache.packPoolsAt = now;
   await chrome.storage.local
     .set({
-      kmPackPoolsCache: { at: now, pools }
+      kmPackPoolsCache: { at: runtimeCache.packPoolsAt, pools }
     })
     .catch(() => {});
   return pools;

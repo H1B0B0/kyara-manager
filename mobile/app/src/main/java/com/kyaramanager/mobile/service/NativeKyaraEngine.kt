@@ -1,6 +1,11 @@
 package com.kyaramanager.mobile.service
 
+import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.core.collectionId
+import com.kyaramanager.mobile.core.collectionQuantity
+import com.kyaramanager.mobile.core.countField
+import com.kyaramanager.mobile.core.invalidatesNativePlan
 import com.kyaramanager.mobile.webview.MobileSharedHub
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -8,8 +13,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
 
 private data class NativeAuthCreds(
@@ -17,11 +24,13 @@ private data class NativeAuthCreds(
     val deviceId: String,
     val pass: String,
     val cookie: String,
-    val userAgent: String
+    val userAgent: String,
+    val ensureActive: () -> Unit
 )
 
 private class RateLimitPauseException(val retryAfterMs: Long) : RuntimeException("HTTP 429/503")
 private class NativeSessionExpiredException : RuntimeException("session_sign_in_required")
+private class NativeCycleStopped : RuntimeException()
 
 /**
  * Pure Kotlin OkHttp headless cycle engine used when MainActivity is swiped from Recents
@@ -35,6 +44,26 @@ class NativeKyaraEngine(
     private val onMythicWaiting: (String) -> Boolean = { false }
 ) {
     fun runCycle(accountId: String): JSONObject {
+        // A pause followed by an immediate restart must still invalidate the old plan.
+        val stopped = AtomicBoolean(false)
+        val unsubscribe = store.addStorageListener { account, area, changes ->
+            if (account == accountId && area == "local" &&
+                (changes.invalidatesNativePlan() || "kmSisterNeededIds" in changes)) stopped.set(true)
+        }
+        return try {
+            runActiveCycle(accountId) {
+                val mode = store.getAccount(accountId)?.mode
+                if (stopped.get() || mode == null || mode == AccountMode.MANUAL) throw NativeCycleStopped()
+            }
+        } catch (_: NativeCycleStopped) {
+            JSONObject().put("ok", true).put("skipped", true).put("reason", "interrupted").put("native", true)
+        } finally {
+            unsubscribe()
+        }
+    }
+
+    private fun runActiveCycle(accountId: String, ensureActive: () -> Unit): JSONObject {
+        ensureActive()
         val now = nowProvider()
         if (sharedHub.getCooldownRemainingMs(now) > 0L) {
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "cooldown").put("native", true)
@@ -49,30 +78,37 @@ class NativeKyaraEngine(
             return JSONObject().put("ok", true).put("skipped", true).put("reason", "master_off").put("native", true)
         }
 
-        val auth = readAuthCreds(stored.optJSONObject("kmNativeAuth"))
+        val auth = readAuthCreds(stored.optJSONObject("kmNativeAuth"), ensureActive)
             ?: return JSONObject().put("ok", false).put("error", "no_native_auth").put("native", true)
 
         var cachedDash = stored.optJSONObject("kmDashboard")
+        if (cachedDash?.optBoolean("authenticated", true) == false || cachedDash?.optBoolean("isGuest") == true) {
+            return JSONObject().put("ok", true).put("skipped", true).put("reason", "session_sign_in_required").put("native", true)
+        }
         val dryRun = settings.optBoolean("dryRun", false)
         var openedTotal = 0
         var recycledTotal = 0
         var claimedMissions = false
 
         try {
-            var bootstrap = apiJson(auth, "/me/bootstrap", "GET", null)
-                ?: return JSONObject().put("ok", false).put("error", "bootstrap_failed").put("native", true)
-            val me = bootstrap.optJSONObject("me") ?: bootstrap
-            if (isGuestUser(me)) {
-                val error = if (me.optBoolean("isGuest") || me.optBoolean("guest") || me.optBoolean("anonymous"))
-                    "session_sign_in_required" else "guest_session"
-                return JSONObject().put("ok", false).put("error", error).put("native", true)
+            var profileId = cachedDash?.optJSONObject("me")?.optString("id").orEmpty()
+            fun refreshBootstrap(): JSONObject {
+                val data = apiJson(auth, "/me/bootstrap", "GET", null) ?: error("bootstrap_failed")
+                val me = data.optJSONObject("me") ?: data
+                if (isGuestUser(me)) {
+                    if (me.optBoolean("isGuest") || me.optBoolean("guest") || me.optBoolean("anonymous")) {
+                        throw NativeSessionExpiredException()
+                    }
+                    error("guest_session")
+                }
+                val freshId = me.optString("id").trim()
+                if (me.isNull("id") || freshId.isEmpty()) error("bootstrap_failed")
+                if (profileId.isNotBlank() && freshId != profileId) throw NativeSessionExpiredException()
+                profileId = freshId
+                NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, data, nowProvider())
+                return data
             }
-
-            if (me.optString("id").isBlank()) {
-                return JSONObject().put("ok", false).put("error", "bootstrap_failed").put("native", true)
-            }
-
-            NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, bootstrap, nowProvider())
+            var bootstrap = refreshBootstrap()
             cachedDash = store.storageGet(accountId, "local", "kmDashboard").optJSONObject("kmDashboard") ?: cachedDash
 
             var mythicWaitNotified = stored.optBoolean(MYTHIC_WAIT_NOTIFIED, false)
@@ -93,8 +129,7 @@ class NativeKyaraEngine(
                     val count = openPackNative(accountId, auth, dailyPlan, dryRun)
                     if (count > 0) {
                         openedTotal += count
-                        bootstrap = apiJson(auth, "/me/bootstrap", "GET", null) ?: bootstrap
-                        NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, bootstrap, nowProvider())
+                        bootstrap = refreshBootstrap()
                         cachedDash = store.storageGet(accountId, "local", "kmDashboard").optJSONObject("kmDashboard") ?: cachedDash
                     }
                 }
@@ -104,8 +139,7 @@ class NativeKyaraEngine(
                     val count = openPackNative(accountId, auth, packPlan, dryRun)
                     if (count > 0) {
                         openedTotal += count
-                        bootstrap = apiJson(auth, "/me/bootstrap", "GET", null) ?: bootstrap
-                        NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, bootstrap, nowProvider())
+                        bootstrap = refreshBootstrap()
                     }
                 }
                 if (!dryRun && !mythicWaitNotified &&
@@ -121,8 +155,7 @@ class NativeKyaraEngine(
 
             // Stage 2: Missions & Advent Calendar (Dec seasonal)
             if (settings.optBoolean("autoClaimMissionsEnabled", settings.optBoolean("autoClaimMissions", true))) {
-                val claimable = bootstrap.optJSONObject("progress")?.optInt("claimable", 0)
-                    ?: cachedDash?.optInt("claimableMissions", 0) ?: 0
+                val claimable = bootstrap.optJSONObject("progress")?.countField("claimable") ?: 0
                 if (claimable > 0) {
                     claimedMissions = claimMissionsNative(accountId, auth, claimable, dryRun)
                 }
@@ -141,10 +174,9 @@ class NativeKyaraEngine(
             }
 
             if ((openedTotal > 0 || claimedMissions || claimedAdvent || recycledTotal > 0) && !dryRun) {
-                apiJson(auth, "/me/bootstrap", "GET", null)?.let {
-                    NativeKyaraPlanner.syncBootstrapSnapshot(store, accountId, it, nowProvider())
-                }
+                refreshBootstrap()
             }
+            ensureActive()
             store.storageSet(accountId, "local", JSONObject().put("kmLastAutoCycleAt", nowProvider()))
 
             return JSONObject()
@@ -157,6 +189,8 @@ class NativeKyaraEngine(
                         .put("recycledCopies", recycledTotal)
                         .put("claimed", claimedMissions || claimedAdvent)
                 )
+        } catch (stop: NativeCycleStopped) {
+            throw stop
         } catch (_: NativeSessionExpiredException) {
             return JSONObject().put("ok", false).put("error", "session_sign_in_required").put("native", true)
         } catch (_: RateLimitPauseException) {
@@ -166,7 +200,7 @@ class NativeKyaraEngine(
         }
     }
 
-    private fun readAuthCreds(obj: JSONObject?): NativeAuthCreds? {
+    private fun readAuthCreds(obj: JSONObject?, ensureActive: () -> Unit): NativeAuthCreds? {
         if (obj == null) return null
         val token = obj.optString("token").trim()
         val cookie = obj.optString("cookie").trim()
@@ -174,7 +208,7 @@ class NativeKyaraEngine(
         val passExp = obj.optLong("passExpiresAt", 0L)
         val pass = if (passExp > nowProvider()) obj.optString("pass").trim() else ""
         val ua = obj.optString("userAgent").ifBlank { DEFAULT_USER_AGENT }
-        return NativeAuthCreds(token, obj.optString("deviceId").trim(), pass, cookie, ua)
+        return NativeAuthCreds(token, obj.optString("deviceId").trim(), pass, cookie, ua, ensureActive)
     }
 
     private fun openPackNative(accountId: String, auth: NativeAuthCreds, plan: NativeBoosterPlan, dryRun: Boolean): Int {
@@ -212,11 +246,28 @@ class NativeKyaraEngine(
         if (count <= 0) return 0
 
         val allCards = mutableListOf<JSONObject>()
+        val soundDrops = mutableListOf<String>()
         var newCards = 0
         var mythics = 0
         var legendaries = 0
         for (i in 0 until results.length()) {
-            val cards = results.optJSONObject(i)?.optJSONArray("cards") ?: continue
+            val result = results.optJSONObject(i) ?: continue
+            // Records are a separate reward. They must never count as cards or trigger card alerts.
+            result.optJSONObject("sound")?.let { drop ->
+                val sound = drop.optJSONObject("sound") ?: return@let
+                if ((sound.countField("id") ?: 0) <= 0 || sound.optString("rarity") !in setOf("C", "R", "L")) return@let
+                val title = (sound.opt("title") as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return@let
+                val artist = (sound.opt("artist") as? String)?.trim() ?: return@let
+                val notes = drop.countField("notes") ?: return@let
+                val isNew = drop.opt("isNew") as? Boolean ?: return@let
+                soundDrops += buildString {
+                    append("♪ ").append(title)
+                    if (artist.isNotEmpty()) append(" — ").append(artist)
+                    if (isNew) append(" ★")
+                    if (notes > 0) append(" (+").append(notes).append(" notes)")
+                }
+            }
+            val cards = result.optJSONArray("cards") ?: continue
             for (j in 0 until cards.length()) {
                 val c = cards.optJSONObject(j) ?: continue
                 allCards.add(c)
@@ -229,7 +280,8 @@ class NativeKyaraEngine(
         }
         val ts = nowProvider()
         NativeKyaraPlanner.incrementCumulativeStats(store, accountId, ts, boosters = count, newCards = newCards, mythics = mythics, legendaries = legendaries)
-        NativeKyaraPlanner.appendJournal(store, accountId, "open", "Booster « ${plan.packName} » x$count ouvert en veille : $newCards nouveau(x) perso(s)", ts)
+        val summary = "Booster « ${plan.packName} » x$count ouvert en veille : $newCards nouveau(x) perso(s)"
+        NativeKyaraPlanner.appendJournal(store, accountId, "open", (listOf(summary) + soundDrops).joinToString(" · "), ts)
         NativeKyaraPlanner.recordBestPulls(store, accountId, allCards, plan.packName, reqId, ts)
         return count
     }
@@ -239,9 +291,9 @@ class NativeKyaraEngine(
             NativeKyaraPlanner.appendJournal(store, accountId, "claim", "[SIMULATION] Réclamerait $claimable récompense(s) de mission", nowProvider())
             return false
         }
-        val res = runCatching {
+        val res = optionalRequest {
             apiJson(auth, "/me/progress/claim", "POST", JSONObject().put("kind", "all"))
-        }.getOrNull() ?: return false
+        } ?: return false
         val gained = res.optJSONObject("gained")
         val chakra = gained?.optInt("chakra", 0) ?: 0
         val packs = gained?.optInt("bonusPacks", 0) ?: 0
@@ -260,7 +312,7 @@ class NativeKyaraEngine(
         val cachedNext = cache.optLong("nextAt", 0L)
         if ((cachedEnd > 0L && now > cachedEnd) || (cachedNext > 0L && now < cachedNext)) return false
 
-        val data = runCatching { apiJson(auth, "/me/advent", "GET", null) }.getOrNull() ?: return false
+        val data = optionalRequest { apiJson(auth, "/me/advent", "GET", null) } ?: return false
         val advent = data.optJSONObject("advent") ?: return false
         val endsAt = parseIsoMs(advent.optString("endsAt"))
         var nextAt = parseIsoMs(advent.optString("nextAt"))
@@ -293,7 +345,7 @@ class NativeKyaraEngine(
                 NativeKyaraPlanner.appendJournal(store, accountId, "claim", "[SIMULATION] Ouvrirait la case #$day du Calendrier de l'Avent", nowProvider())
                 continue
             }
-            val res = runCatching { apiJson(auth, "/me/advent/claim", "POST", JSONObject().put("day", day)) }.getOrNull() ?: continue
+            val res = optionalRequest { apiJson(auth, "/me/advent/claim", "POST", JSONObject().put("day", day)) } ?: continue
             val giftText = NativeKyaraPlanner.formatAdventGift(res.optJSONObject("gift") ?: door.optJSONObject("gift"))
             NativeKyaraPlanner.appendJournal(store, accountId, "claim", "Calendrier de l'Avent (Jour $day) : $giftText", nowProvider())
             claimed = true
@@ -318,9 +370,9 @@ class NativeKyaraEngine(
         pinnedArray: JSONArray?
     ): Int {
         val collection = apiArray(auth, "/me/collection?lean=1") ?: return 0
-        syncOwnedFromCollection(store, accountId, collection)
+        if (!syncOwnedFromCollection(store, accountId, collection)) return 0
         val market = apiJson(auth, "/me/market", "GET", null)
-        val listings = market?.optJSONArray("listings") ?: JSONArray()
+        val listings = market?.optJSONArray("listings") ?: return 0
         val pinned = mutableSetOf<Int>()
         if (pinnedArray != null) {
             for (i in 0 until pinnedArray.length()) {
@@ -328,14 +380,14 @@ class NativeKyaraEngine(
                 if (cid > 0) pinned.add(cid)
             }
         }
-        val candidates = selectSafeRecycleCandidates(collection, listings, cachedDash, pinned, settings)
+        val candidates = NativeKyaraPlanner.selectSafeRecycleCandidates(collection, listings, cachedDash, pinned, settings, nowProvider())
         var recycledTotal = 0
         for (cand in candidates.take(12)) {
             if (sharedHub.getCooldownRemainingMs(nowProvider()) > 0L) break
             Thread.sleep(450L)
-            val res = runCatching {
+            val res = optionalRequest {
                 apiJson(auth, "/me/collection/${cand.characterId}/recycle", "POST", JSONObject().put("qty", cand.qty))
-            }.getOrNull() ?: continue
+            } ?: continue
             val gained = res.optInt("gained", 0)
             recycledTotal += cand.qty
             val ts = nowProvider()
@@ -344,6 +396,15 @@ class NativeKyaraEngine(
             NativeKyaraPlanner.appendJournal(store, accountId, "recycle", "Recyclé : ${cand.name} [${cand.rarity}] x${cand.qty} (+$gained ◆)$reason", ts)
         }
         return recycledTotal
+    }
+
+    // Optional endpoints may be unavailable, but interruptions and rate limits must end the cycle.
+    private inline fun optionalRequest(block: () -> JSONObject?): JSONObject? = try {
+        block()
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalStateException) {
+        null
     }
 
     private fun apiJson(
@@ -388,14 +449,16 @@ class NativeKyaraEngine(
             builder.get()
         }
 
+        auth.ensureActive()
         httpClient.newCall(builder.build()).execute().use { resp ->
             val rawText = resp.body?.string().orEmpty()
+            if (method == "GET") auth.ensureActive()
             if (resp.code == 429 || resp.code == 503) {
                 val backoffMs = parseRetryAfterMs(resp.header("Retry-After")) ?: 20_000L
                 sharedHub.reportCooldown(nowProvider() + min(60_000L, backoffMs))
                 throw RateLimitPauseException(backoffMs)
             }
-            if (resp.code == 401 && method == "GET" && path == "/me/bootstrap") {
+            if (resp.code == 401) {
                 throw NativeSessionExpiredException()
             }
             if (!resp.isSuccessful) {
@@ -436,21 +499,21 @@ class NativeKyaraEngine(
             return if (sec != null && sec >= 0.0) (sec * 1000.0).toLong() else null
         }
 
-        fun syncOwnedFromCollection(store: AccountStore, accountId: String, collection: JSONArray) {
+        fun syncOwnedFromCollection(store: AccountStore, accountId: String, collection: JSONArray): Boolean {
             val ownedIds = JSONArray()
             val ownedCounts = JSONObject()
+            val seen = mutableSetOf<Int>()
             for (i in 0 until collection.length()) {
-                val entry = collection.optJSONObject(i) ?: continue
-                val cid = entry.optInt("characterId", entry.optInt("id", 0))
-                val qty = entry.optInt("qty", entry.optInt("count", 0))
-                if (cid > 0 && qty > 0) {
-                    ownedIds.put(cid)
-                    ownedCounts.put(cid.toString(), qty)
-                }
+                val entry = collection.optJSONObject(i) ?: return false
+                val cid = entry.collectionId() ?: return false
+                if (!seen.add(cid)) return false
+                val qty = entry.collectionQuantity() ?: return false
+                if (qty > 0) ownedIds.put(cid)
+                if (qty > 1) ownedCounts.put(cid.toString(), qty)
             }
-            if (ownedIds.length() > 0) {
-                store.storageSet(accountId, "local", JSONObject().put("kmOwnedIds", ownedIds).put("kmOwnedCounts", ownedCounts))
-            }
+            // A valid empty collection after Renaissance must clear stale ownership and duplicates.
+            store.storageSet(accountId, "local", JSONObject().put("kmOwnedIds", ownedIds).put("kmOwnedCounts", ownedCounts))
+            return true
         }
 
         fun selectNativeBoosterPlan(

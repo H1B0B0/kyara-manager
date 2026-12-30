@@ -4,7 +4,7 @@ import { BarChart3, Flame, Gem, Layers, Sparkles, TrendingUp } from 'lucide-reac
 import type { AccountSnapshot } from '../shared/types';
 import type { InspectableCard } from './CardFoilModal';
 import { buildEconomyReport } from './economy-analytics';
-import { normalizeKyaraAssetUrl } from './dashboard-metrics';
+import { CardThumbnail } from './CardThumbnail';
 import { useFoilTilt } from './useGameFeel';
 
 interface EconomyPanelProps {
@@ -12,35 +12,22 @@ interface EconomyPanelProps {
   onInspectCard?: (card: InspectableCard) => void;
 }
 
-const HallCard: React.FC<{ item: InspectableCard; idx: number; onInspectCard?: (c: InspectableCard) => void }> = ({
+const HallCard: React.FC<{ item: InspectableCard; onInspectCard?: (c: InspectableCard) => void }> = ({
   item,
-  idx,
   onInspectCard
 }) => {
   const { t, locale } = useDesktopLocale();
-  const isMythic = item.rarity === 'M';
-  const tilt = useFoilTilt<HTMLButtonElement>({ maxDeg: 5 });
-  const imgUrl = normalizeKyaraAssetUrl(item.image);
+  const tilt = useFoilTilt();
 
   return (
     <button
-      ref={tilt.ref}
+      {...tilt}
       type="button"
-      className={`pull-card km-foil-card ${isMythic ? 'pull-card--mythic' : 'pull-card--legendary km-foil-card--legendary'}`}
-      style={{
-        textAlign: 'left',
-        color: 'var(--fg)',
-        ...(isMythic ? { '--shiny-delay': `${(idx % 4) * 1.1}s` } : {})
-      } as React.CSSProperties}
-      onPointerMove={tilt.onPointerMove}
-      onPointerLeave={tilt.onPointerLeave}
+      className="pull-card km-foil-card"
+      style={{ textAlign: 'left', color: 'var(--fg)' }}
       onClick={() => onInspectCard?.(item)}
     >
-      {imgUrl ? (
-        <img src={imgUrl} alt={item.name} width={38} height={52} loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />
-      ) : (
-        <div className="collection-card-tile__placeholder">{item.rarity}</div>
-      )}
+      <CardThumbnail name={item.name} image={item.image} />
       <div className="pull-card__info">
         <div className="pull-card__name">
           <span className={`rarity-dot rarity-dot--${item.rarity}`} aria-hidden="true" />
@@ -178,8 +165,8 @@ export const EconomyPanel: React.FC<EconomyPanelProps> = ({ accounts, onInspectC
             <div style={{ color: 'var(--mut)', fontSize: 12 }}>{t('content.economy.noRarePulls')}</div>
           ) : (
             <div className="hall-grid">
-              {report.hallOfFame.map((item, idx) => (
-                <HallCard key={item.key} item={item} idx={idx} onInspectCard={onInspectCard} />
+              {report.hallOfFame.map((item) => (
+                <HallCard key={item.key} item={item} onInspectCard={onInspectCard} />
               ))}
             </div>
           )}

@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { version as desktopVersion } from '../../package.json';
+import { version as extensionVersion } from '../../../manifest.json';
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain, net, protocol, screen, shell } from 'electron';
 import { pathToFileURL } from 'node:url';
@@ -73,6 +75,9 @@ async function boot(): Promise<void> {
   }
 
   const { desktopRoot, extensionDir, preloadDir, rendererHtml } = resolvePaths();
+  // Development shells can report Electron's own version. The embedded panel
+  // always runs the extension packaged alongside this build.
+  const appVersion = app.isPackaged ? app.getVersion() : desktopVersion;
   registerExtensionProtocol(extensionDir);
 
   const userData = app.getPath('userData');
@@ -181,8 +186,16 @@ async function boot(): Promise<void> {
     onStateChanged: () => schedulePushState()
   });
 
+  store.onStorageChanged((_id, area, changes) => {
+    if (area !== 'local') return;
+    const settings = changes.settings;
+    if (settings && (settings.newValue?.masterEnabled !== true || settings.newValue?.dryRun === true)) {
+      autoTrader.interruptCycle();
+    }
+  });
+
   const updater = new DesktopUpdater({
-    currentVersion: app.getVersion(),
+    currentVersion: appVersion,
     isPackaged: app.isPackaged,
     getLanguage: () => currentUiLanguage,
     onBeforeInstallQuit: () => {
@@ -205,7 +218,7 @@ async function boot(): Promise<void> {
   });
 
   const buildPayload = (): DesktopStatePayload => ({
-    appVersion: app.getVersion(),
+    appVersion,
     accounts: store.getAccounts().map((a) => buildSnapshot(a.id)).filter((s): s is AccountSnapshot => Boolean(s)),
     config: store.getConfig(),
     updater: updater.getStatus(),
@@ -217,7 +230,7 @@ async function boot(): Promise<void> {
   const syncLayout = () => {
     const cfg = store.getConfig();
     const sel = cfg.selectedAccountId ? store.getAccount(cfg.selectedAccountId) : store.getAccounts()[0];
-    views.layoutViewport(sel?.id || null, miniMode ? 'silent' : sel?.mode || 'silent', currentBounds, miniMode ? null : currentCockpitDrawer);
+    views.layoutViewport(sel?.id || null, sel?.mode || 'silent', miniMode ? null : currentBounds, miniMode ? null : currentCockpitDrawer);
   };
 
   let applyMiniMode = (_enabled: boolean) => false;
@@ -256,7 +269,8 @@ async function boot(): Promise<void> {
     openKyaraUrlForAccount: (accId, url) => {
       if (miniMode) applyMiniMode(false);
       const acc = store.getAccount(accId);
-      if (acc && acc.mode === 'silent') store.updateAccount(accId, { mode: 'hybrid' });
+      if (!acc) return;
+      if (acc.mode === 'silent') store.updateAccount(accId, { mode: 'hybrid' });
       store.updateConfig({ selectedAccountId: accId });
       if (url) views.navigateAccount(accId, url);
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -265,6 +279,7 @@ async function boot(): Promise<void> {
         mainWindow.focus();
       }
       pushStateNow();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('km:desktop:open-game');
     },
     openExternalUrl: (url) => { if (/^https?:/i.test(url)) void shell.openExternal(url); },
     notify: (title, msg) => powerTray.showNotification(title, msg),
@@ -274,16 +289,24 @@ async function boot(): Promise<void> {
   // Preload & Chrome shim IPC
   ipcMain.on('km:preload:get-context', (ev) => {
     const ctx = views.getContextByWebContentsId(ev.sender.id);
-    ev.returnValue = ctx ? { ...ctx, extensionDir, version: app.getVersion() } : null;
+    ev.returnValue = ctx ? { ...ctx, extensionDir, version: extensionVersion } : null;
   });
-  ipcMain.handle('km:chrome:storage-get', (_e, p) => bridge.handleStorageGet(p.accountId, p.area, p.keys));
-  ipcMain.handle('km:chrome:storage-set', (_e, p) => bridge.handleStorageSet(p.accountId, p.area, p.items));
-  ipcMain.handle('km:chrome:storage-remove', (_e, p) => bridge.handleStorageRemove(p.accountId, p.area, p.keys));
-  ipcMain.handle('km:chrome:runtime-send-message', (_e, p) => bridge.handleRuntimeMessage(p.accountId, p.role, p.message));
+  const accountContext = (senderId: number, accountId: string) => {
+    const ctx = views.getContextByWebContentsId(senderId);
+    if (!ctx || ctx.accountId !== accountId || !store.getAccount(accountId)) throw new Error('Invalid account context');
+    return ctx;
+  };
+  ipcMain.handle('km:chrome:storage-get', (ev, p) => bridge.handleStorageGet(accountContext(ev.sender.id, p.accountId).accountId, p.area, p.keys));
+  ipcMain.handle('km:chrome:storage-set', (ev, p) => bridge.handleStorageSet(accountContext(ev.sender.id, p.accountId).accountId, p.area, p.items));
+  ipcMain.handle('km:chrome:storage-remove', (ev, p) => bridge.handleStorageRemove(accountContext(ev.sender.id, p.accountId).accountId, p.area, p.keys));
+  ipcMain.handle('km:chrome:runtime-send-message', (ev, p) => {
+    const { accountId, role } = accountContext(ev.sender.id, p.accountId);
+    return bridge.handleRuntimeMessage(accountId, role, p.message);
+  });
   ipcMain.on('km:chrome:runtime-reply', (_e, p) => bridge.resolveReply(p.reqId, p.response, p.error));
-  ipcMain.handle('km:chrome:tabs-create', (_e, p) => bridge.handleTabsCreate(p.accountId, p.url));
-  ipcMain.handle('km:hub:get-cache', (_e, p) => sharedHub.get(p.accountId, p.path));
-  ipcMain.handle('km:hub:put-cache', (_e, p) => sharedHub.put(p.accountId, p.path, p.data));
+  ipcMain.handle('km:chrome:tabs-create', (ev, p) => bridge.handleTabsCreate(accountContext(ev.sender.id, p.accountId).accountId, p.url));
+  ipcMain.handle('km:hub:get-cache', (ev, p) => sharedHub.get(accountContext(ev.sender.id, p.accountId).accountId, p.path));
+  ipcMain.handle('km:hub:put-cache', (ev, p) => sharedHub.put(accountContext(ev.sender.id, p.accountId).accountId, p.path, p.data));
 
   const patchSettings = (accId: string, patch: Record<string, any>) => {
     const cur = store.storageGet(accId, 'local', 'settings').settings || {};
@@ -325,6 +348,7 @@ async function boot(): Promise<void> {
     return ok;
   });
   ipcMain.handle('km:desktop:select-account', (_e, p) => {
+    if (!store.getAccount(p.id)) return;
     store.updateConfig({ selectedAccountId: p.id });
     pushStateNow();
   });
@@ -411,7 +435,7 @@ async function boot(): Promise<void> {
     process.platform === 'darwin' && Boolean(app.getLoginItemSettings?.()?.wasOpenedAsHidden);
   const showOnLaunch =
     !app.isPackaged ||
-    shouldShowDesktopOnLaunch(userData, app.getVersion(), process.platform, process.argv, wasOpenedAsHidden);
+    shouldShowDesktopOnLaunch(userData, appVersion, process.platform, process.argv, wasOpenedAsHidden);
 
   const savedBounds = store.getConfig().windowBounds;
   let initialWidth = 1440;
@@ -502,6 +526,7 @@ async function boot(): Promise<void> {
     if (!mainWindow || mainWindow.isDestroyed()) return miniMode;
     if (miniMode) {
       savedNormalBounds = mainWindow.getBounds();
+      currentBounds = null;
       currentCockpitDrawer = null;
       mainWindow.setMinimumSize(320, 420);
       mainWindow.setSize(368, 560);

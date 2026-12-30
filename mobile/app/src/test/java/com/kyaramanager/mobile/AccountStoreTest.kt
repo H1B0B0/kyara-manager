@@ -2,10 +2,13 @@ package com.kyaramanager.mobile
 
 import com.kyaramanager.mobile.core.AccountMode
 import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.core.SoundCollection
+import com.kyaramanager.mobile.service.NativeKyaraPlanner
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,12 +31,14 @@ class AccountStoreTest {
         assertFalse(prefs.keepWakeLock)
         assertTrue(prefs.localDropAlerts)
         assertFalse(prefs.localMarketAlerts)
+        assertFalse(prefs.kyaraAudioMuted)
         assertFalse(prefs.dynamicColor)
         assertTrue(prefs.dynamicBackground)
 
-        store.updatePrefs { it.copy(localMarketAlerts = true, dynamicColor = true, dynamicBackground = false) }
+        store.updatePrefs { it.copy(localMarketAlerts = true, kyaraAudioMuted = true, dynamicColor = true, dynamicBackground = false) }
         val reloadedPrefs = AccountStore(tempFolder.root.resolve("store1")).getPrefs()
         assertTrue(reloadedPrefs.localMarketAlerts)
+        assertTrue(reloadedPrefs.kyaraAudioMuted)
         assertTrue(reloadedPrefs.dynamicColor)
         assertFalse(reloadedPrefs.dynamicBackground)
 
@@ -126,6 +131,44 @@ class AccountStoreTest {
         val exported = JSONObject(store.exportAccountMigrationJson("acc-1"))
         assertEquals("km-extension-migration-v1", exported.getString("format"))
         assertNotNull(exported.getJSONArray("pinnedCards"))
+    }
+
+    @Test
+    fun keepsRecordsSeparateFromCardsAndAppliesTheProfilesMarketLimit() {
+        val store = AccountStore(tempFolder.newFolder("records"))
+        val account = "acc-1"
+        val dash = JSONObject("""{
+            "authenticated":true,
+            "me":{"id":"primary","marketLimits":{"listings":15}},
+            "collectionStats":{"uniqueOwned":12,"catalogSize":230},
+            "sounds":{"owned":0,"total":0,"notes":0}
+        }""")
+        store.storageSet(account, "local", JSONObject()
+            .put("settings", JSONObject().put("autoSellMaxListings", 13))
+            .put("kmDashboard", dash))
+        val empty = store.readSummaryStats(account)
+        assertEquals(SoundCollection(0, 0, 0), empty.sounds)
+        assertEquals(15, empty.marketListingLimit)
+        assertEquals(13, empty.marketMax)
+
+        dash.put("sounds", JSONObject("""{"owned":4,"total":27,"notes":83}"""))
+        store.storageSet(account, "local", JSONObject().put("kmDashboard", dash))
+        NativeKyaraPlanner.syncBootstrapSnapshot(store, account,
+            JSONObject("""{"me":{"id":"primary","marketLimits":{"listings":6}}}"""), 1234L)
+        val refreshed = store.readSummaryStats(account)
+        assertEquals(SoundCollection(4, 27, 83), refreshed.sounds)
+        assertEquals(12, refreshed.ownedCount)
+        assertEquals(230, refreshed.totalCatalog)
+        assertEquals(6, refreshed.marketMax)
+        NativeKyaraPlanner.syncBootstrapSnapshot(store, account, JSONObject("""{"me":{"id":"new-owner"}}"""), 1235L)
+        assertNull(store.readSummaryStats(account).sounds)
+        assertEquals(10, store.readSummaryStats(account).marketListingLimit)
+        val second = store.createAccount("Other")
+        assertNull(store.readSummaryStats(second.id).sounds)
+        assertEquals(10, store.readSummaryStats(second.id).marketListingLimit)
+        store.storageSet(second.id, "local", JSONObject().put("kmDashboard",
+            JSONObject("""{"sounds":{"owned":3,"notes":-1}}""")))
+        assertNull(store.readSummaryStats(second.id).sounds)
     }
 
     @Test

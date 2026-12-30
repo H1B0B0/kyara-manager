@@ -124,6 +124,23 @@ describe('GitHub issue #17 — preserve the daily pack when reserve use is off',
     expect(mocks.api).toHaveBeenCalledWith('/packs/daily/open', expect.objectContaining({ body: { maxChakra: 0 } }));
   });
 
+  it('stops a second pack after a pause while retaining the confirmed daily reward', async () => {
+    const { state } = await import('../src/content/state');
+    state.currentSettings = { ...DEFAULT_SETTINGS, masterEnabled: true, autoOpenUseBonusPacks: true, autoOpenDailyPack: true };
+    const { executeAutoOpenBoosters } = await import('../src/content/automation/live-opening');
+    const regular = { ...cachedDaily, packId: 'standard', usesFreePacks: true };
+    mocks.refresh.mockImplementationOnce(async () => {
+      state.currentSettings.masterEnabled = false;
+      return { me: { freePacks: 1 }, boosters: { all: [regular], recommendedNew: regular } };
+    });
+    const result = await executeAutoOpenBoosters(dailyDashboard(), {
+      backgroundOnly: true, canContinue: () => state.currentSettings.masterEnabled
+    });
+    expect(result.openedCount).toBe(1);
+    expect(mocks.api).toHaveBeenCalledTimes(1);
+    expect(mocks.api.mock.calls[0][1].canWrite()).toBe(false);
+  });
+
   it('cancels the API fallback when reserve use is disabled during live navigation', async () => {
     const { state } = await import('../src/content/state');
     state.currentSettings = { ...DEFAULT_SETTINGS, autoOpenUseBonusPacks: true };

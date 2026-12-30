@@ -1,8 +1,9 @@
 import { useDesktopLocale } from './locale';
 import React, { useMemo } from 'react';
 import brandIcon from '../../../icons/icon-48.png';
-import { Maximize2, Pause, Play, Sparkles } from 'lucide-react';
+import { ChevronRight, Clock3, LogIn, Maximize2, Pause, Play, Sparkles } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
+import type { InspectableCard } from './CardFoilModal';
 import { extractAccountMetrics, MYTHIC_PITY_CAP, normalizeKyaraAssetUrl } from './dashboard-metrics';
 import { useAnimatedNumber, useLiveCountdown } from './useGameFeel';
 
@@ -13,152 +14,191 @@ interface MiniCompanionViewProps {
   onPauseAll: () => void;
   onResumeAll: () => void;
   onToggleAccountMaster: (id: string, next: boolean) => void;
+  onConnectAccount: (id: string) => void;
+  onInspectCard: (card: InspectableCard) => void;
 }
 
 const MiniAccountRow: React.FC<{
   snap: AccountSnapshot;
   onToggleMaster: (id: string, next: boolean) => void;
-}> = ({ snap, onToggleMaster }) => {
+  onConnect: (id: string) => void;
+}> = ({ snap, onToggleMaster, onConnect }) => {
   const { t, locale } = useDesktopLocale();
   const m = extractAccountMetrics(snap);
+  const { id, name, mode } = snap.account;
+  const needsLogin = snap.needsLogin || snap.isGuest;
   const isOn = Boolean(snap.settings?.masterEnabled);
-  const chakraAnim = useAnimatedNumber(m.chakra);
-  const countdown = useLiveCountdown(m.nextFreeAt, t('content.radar.ready'));
+  const synced = m.synced && !needsLogin;
+  const sounds = snap.dashboard?.sounds;
+  const chakra = useAnimatedNumber(synced ? m.chakra : null);
+  const countdown = useLiveCountdown(
+    synced && m.freePacks < m.freePacksMax ? m.nextFreeAt : null, t('content.radar.ready')
+  );
 
   return (
-    <div className="mini-card">
+    <article className="mini-card" aria-label={name}>
       <div className="mini-card__head">
-        <span className="mini-card__title">
-          <span className={`status-dot ${snap.needsLogin ? 'login' : isOn ? 'on' : ''}`} />
-          <span className="mini-card__name">{snap.account.name}</span>
-          {m.renaissanceCount > 0 && <span className="acc-rebirth-pill">✦ R{m.renaissanceCount}</span>}
-        </span>
-
-        {snap.needsLogin ? (
-          <span className="pill pill--warn" style={{ padding: '2px 7px', fontSize: 10 }}>{t('content.mini.signIn')}</span>
+        <h2 title={name}>{name}</h2>
+        {m.renaissanceCount > 0 && synced && <span className="mini-rank">R{m.renaissanceCount}</span>}
+        {needsLogin ? (
+          <button type="button" className="mini-connect" aria-label={t('connection.connect', { name })} onClick={() => onConnect(id)}>
+            <LogIn size={14} aria-hidden="true" /> {t('content.mini.signIn')}
+          </button>
+        ) : mode === 'manual' ? (
+          <span className="mini-manual">{t('sidebar.manual')}</span>
         ) : (
           <button
             type="button"
-            className={`pill ${isOn ? 'pill--ok' : ''}`}
-            style={{ padding: '2px 8px', fontSize: 10.5 }}
-            onClick={() => onToggleMaster(snap.account.id, !isOn)}
+            className="mini-switch"
+            role="switch"
+            aria-checked={isOn}
+            aria-label={t('content.mini.toggle', { name })}
+            onClick={() => onToggleMaster(id, !isOn)}
           >
-            {isOn ? t('content.mini.active') : t('content.mini.paused')}
+            {snap.settings?.dryRun ? t('content.mini.simulation') : t('content.mini.auto')}
+            <span aria-hidden="true" />
           </button>
         )}
       </div>
-
-      <div className="mini-card__stats">
-        <div className="mini-stat">
-          <span className="mini-stat__lbl">Chakra</span>
-          <b className="mini-stat__val" style={{ color: 'var(--gold)' }}>
-            {m.synced ? `${chakraAnim.display.toLocaleString(locale)} ◆` : '—'}
-          </b>
-        </div>
-        <div className="mini-stat">
-          <span className="mini-stat__lbl">{t('content.mini.packs')}</span>
-          <b className="mini-stat__val" style={m.freePacks > 0 ? { color: 'var(--ok)' } : undefined}>
-            {m.synced ? `${m.freePacks}/${m.freePacksMax}${m.bonusPacks > 0 ? ` +${m.bonusPacks}` : ''}` : '—'}
-          </b>
-          {m.synced && (countdown || m.isGoldenReady) && (
-            <span style={{ fontSize: 9.5, color: m.isGoldenReady ? 'var(--gold)' : 'var(--mut)' }}>
-              {m.isGoldenReady ? t('content.mini.goldenReady') : countdown}
-            </span>
+      {synced ? (
+        <>
+          <dl className="mini-card__stats">
+            <div>
+              <dt>Chakra</dt>
+              <dd>{chakra.display.toLocaleString(locale)}</dd>
+            </div>
+            <div>
+              <dt>{t('content.mini.packs')}</dt>
+              <dd>{m.freePacks}<span> / {m.freePacksMax}</span>{m.bonusPacks > 0 && <span> +{m.bonusPacks}</span>}</dd>
+            </div>
+            {Number.isFinite(sounds?.owned) && (
+              <div title={t('game.sounds')}>
+                <dt>{t('content.mini.sounds')}</dt>
+                <dd>{sounds.owned.toLocaleString(locale)}</dd>
+              </div>
+            )}
+          </dl>
+          <div className="mini-progress" title={t('content.account.pityHint')}>
+            <span>{t('content.mini.pity')}</span>
+            <div
+              className="mini-meter"
+              role="progressbar"
+              aria-label={t('content.account.pityAccount', { name })}
+              aria-valuenow={Math.min(m.pity, MYTHIC_PITY_CAP)}
+              aria-valuemin={0}
+              aria-valuemax={MYTHIC_PITY_CAP}
+            >
+              <span style={{ transform: `scaleX(${Math.min(1, m.pity / MYTHIC_PITY_CAP)})` }} />
+            </div>
+            <span>{m.pity} / {MYTHIC_PITY_CAP}</span>
+          </div>
+          {(m.isGoldenReady || countdown) && (
+            <div className="mini-card__timer">
+              {m.isGoldenReady && <span><Sparkles size={13} aria-hidden="true" /> {t('content.mini.goldenReady')}</span>}
+              {countdown && <span><Clock3 size={13} aria-hidden="true" /> {t('content.mini.next', { time: countdown })}</span>}
+            </div>
           )}
-        </div>
-        <div className="mini-stat">
-          <span className="mini-stat__lbl">{t('content.mini.pity')}</span>
-          <b className="mini-stat__val" style={{ color: m.isPityNear ? 'var(--gold)' : 'var(--fg)' }}>
-            {m.synced ? `${m.pity}/${MYTHIC_PITY_CAP}` : '—'}
-          </b>
-        </div>
-      </div>
-
-      <div className="pity-bar" aria-hidden="true">
-        <div
-          className={`pity-bar__fill is-${m.pityHeat}`}
-          style={{ '--pity-scale': m.synced ? m.pityPct / 100 : 0 } as React.CSSProperties}
-        />
-      </div>
-    </div>
+        </>
+      ) : (
+        <p className="mini-message">
+          {needsLogin ? t('sidebar.login') : snap.lastError ? t('content.mini.unavailable') : t('content.summary.syncPending')}
+        </p>
+      )}
+    </article>
   );
 };
 
-/** Compact always-on-top obsidian companion widget for second-screen monitoring. */
+function latestRarePull(accounts: AccountSnapshot[]): InspectableCard | null {
+  let latest: InspectableCard | null = null;
+  let latestTime = -1;
+  for (const snap of accounts) {
+    if (snap.isGuest || snap.needsLogin) continue;
+    const pulls = snap.bestPulls.length ? snap.bestPulls : snap.dashboard?.bestPulls || [];
+    for (const pull of pulls) {
+      if (pull?.isManual || (pull?.rarity !== 'M' && pull?.rarity !== 'L')) continue;
+      const time = Number(pull.pulledAt) || 0;
+      if (time <= latestTime) continue;
+      latestTime = time;
+      latest = {
+        name: pull.name,
+        image: normalizeKyaraAssetUrl(pull.image),
+        rarity: pull.rarity,
+        medianPrice: pull.medianPrice,
+        series: pull.series,
+        packName: pull.packName,
+        accountName: accounts.length > 1 ? snap.account.name : null
+      };
+    }
+  }
+  return latest;
+}
+
 export const MiniCompanionView: React.FC<MiniCompanionViewProps> = ({
   accounts,
   activeCount,
   onExpand,
   onPauseAll,
   onResumeAll,
-  onToggleAccountMaster
+  onToggleAccountMaster,
+  onConnectAccount,
+  onInspectCard
 }) => {
   const { t, locale } = useDesktopLocale();
-  const latestTrophy = useMemo(() => {
-    const pulls: any[] = [];
-    for (const snap of accounts) {
-      const list = snap.bestPulls.length ? snap.bestPulls : snap.dashboard?.bestPulls || [];
-      for (const p of list) {
-        if (p?.rarity === 'M' || p?.rarity === 'L') {
-          pulls.push({ ...p, image: normalizeKyaraAssetUrl(p.image), accountName: snap.account.name });
-        }
-      }
-    }
-    pulls.sort((a, b) => Number(b.pulledAt || 0) - Number(a.pulledAt || 0));
-    return pulls[0] || null;
-  }, [accounts]);
+  const latest = useMemo(() => latestRarePull(accounts), [accounts]);
+  const canResumeAll = accounts.every((s) => !s.needsLogin && !s.isGuest)
+    && accounts.some((s) => s.account.mode !== 'manual');
 
   return (
     <div className="mini-shell">
       <header className="mini-topbar">
-        <span className="mini-topbar__brand">
-          <img className="mini-seal" src={brandIcon} alt="" />
-          <span>Kyara Mini</span>
-        </span>
-
-        <div style={{ display: 'flex', gap: 5 }}>
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost"
-            onClick={activeCount > 0 ? onPauseAll : onResumeAll}
-            title={activeCount > 0 ? t('content.mini.pauseAll') : t('content.mini.resumeAll')}
-          >
-            {activeCount > 0 ? <Pause size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
-          </button>
-          <button type="button" className="btn btn--sm btn--primary" onClick={onExpand} title={t('content.mini.fullView')}>
-            <Maximize2 size={11} aria-hidden="true" /> {t('content.mini.expand')}
-          </button>
-        </div>
+        <h1><img width={26} height={26} src={brandIcon} alt="" /> Kyara Mini</h1>
+        <button type="button" className="mini-expand" onClick={onExpand} title={t('content.mini.fullView')}>
+          <Maximize2 size={14} aria-hidden="true" /> {t('content.mini.expand')}
+        </button>
       </header>
 
-      <div className="mini-list">
-        {accounts.map((snap) => (
-          <MiniAccountRow key={snap.account.id} snap={snap} onToggleMaster={onToggleAccountMaster} />
-        ))}
-      </div>
+      {accounts.length > 1 && (
+        <div className="mini-actions">
+          <span>{t('sidebar.activeCount', { active: activeCount, total: accounts.length })}</span>
+          {(activeCount > 0 || canResumeAll) && (
+            <button type="button" onClick={activeCount > 0 ? onPauseAll : onResumeAll}>
+              {activeCount > 0 ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+              {activeCount > 0 ? t('content.mini.pauseAll') : t('content.mini.resumeAll')}
+            </button>
+          )}
+        </div>
+      )}
 
-      {latestTrophy && (
+      <main className="mini-list">
+        {accounts.map((snap) => (
+          <MiniAccountRow key={snap.account.id} snap={snap} onToggleMaster={onToggleAccountMaster} onConnect={onConnectAccount} />
+        ))}
+        {accounts.length === 0 && (
+          <button type="button" className="mini-connect" onClick={onExpand}>
+            <LogIn size={14} aria-hidden="true" /> {t('content.mini.signIn')}
+          </button>
+        )}
+      </main>
+
+      {latest && (
         <button
           type="button"
-          className={`mini-drop-foot ${latestTrophy.rarity === 'M' ? 'pull-card--mythic' : 'pull-card--legendary'}`}
-          onClick={onExpand}
+          className="mini-last-pull"
+          onClick={() => onInspectCard(latest)}
           title={t('content.mini.expandDrop')}
         >
-          {latestTrophy.image ? (
-            <img src={latestTrophy.image} alt={latestTrophy.name} onError={(e) => { e.currentTarget.hidden = true; }} />
-          ) : (
-            <div className="mini-drop-foot__placeholder">{latestTrophy.rarity}</div>
-          )}
-          <div className="mini-drop-foot__body">
-            <span className="mini-drop-foot__title">
-              <Sparkles size={10} color="var(--gold)" style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
-              {latestTrophy.name}
-            </span>
-            <span className="mini-drop-foot__sub">
-              {latestTrophy.medianPrice ? `${latestTrophy.medianPrice.toLocaleString(locale)} ◆` : latestTrophy.rarity}
-              {accounts.length >= 2 && latestTrophy.accountName ? ` · ${latestTrophy.accountName}` : ''}
-            </span>
-          </div>
+          <span className="mini-last-pull__cover" aria-hidden="true">
+            {latest.rarity}
+            {latest.image && (
+              <img key={latest.image} src={latest.image} alt="" onError={(e) => { e.currentTarget.hidden = true; }} />
+            )}
+          </span>
+          <span className="mini-last-pull__text">
+            <span>{t(latest.rarity === 'M' ? 'content.mini.mythic' : 'content.mini.legendary')}</span>
+            <b>{latest.name || t('content.trophies.fallback')}</b>
+            <span>{[latest.accountName, latest.medianPrice ? `${latest.medianPrice.toLocaleString(locale)} ◆` : null].filter(Boolean).join(' · ')}</span>
+          </span>
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
       )}
     </div>

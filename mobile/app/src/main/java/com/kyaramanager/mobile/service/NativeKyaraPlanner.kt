@@ -1,6 +1,11 @@
 package com.kyaramanager.mobile.service
 
 import com.kyaramanager.mobile.core.AccountStore
+import com.kyaramanager.mobile.core.cardNumber
+import com.kyaramanager.mobile.core.collectionId
+import com.kyaramanager.mobile.core.collectionQuantity
+import com.kyaramanager.mobile.core.countField
+import com.kyaramanager.mobile.core.isCurrentListing
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -54,11 +59,16 @@ object NativeKyaraPlanner {
         val packsState = bootstrap.optJSONObject("packs")
         val grants = me.optJSONObject("grants") ?: JSONObject()
         val cachedAll = cachedDashboard?.optJSONObject("boosters")?.optJSONArray("all") ?: JSONArray()
+        fun remaining(packId: String): Int? {
+            val limit = packsState?.optJSONObject("limits")?.optJSONObject(packId) ?: return null
+            return if (limit.isNull("left")) null else limit.countField("left") ?: 0
+        }
 
         if (dailyOnly) {
             // Match the WebView/extension guard, including when a cached dashboard still marks it ready.
             if (!settings.optBoolean("autoOpenUseBonusPacks", false) || !settings.optBoolean("autoOpenDailyPack", true)) return null
-            val dailyLimitLeft = packsState?.optJSONObject("limits")?.optJSONObject("daily")?.optInt("left", -1) ?: -1
+            val dailyLimitLeft = remaining("daily") ?: -1
+            if (dailyLimitLeft == 0) return null
             val dailyReady = dailyLimitLeft > 0 ||
                 grants.optInt("daily", 0) > 0 ||
                 (dailyLimitLeft == -1 && findPackInArray(cachedAll, "daily")?.optBoolean("canOpenNow", false) == true)
@@ -88,17 +98,20 @@ object NativeKyaraPlanner {
         }
 
         var target = baseTarget
-        val isGoldenNext = goldenIn == 1 || boostersObj?.optBoolean("isGoldenNext", false) == true
-        val isPityNear = pity >= 249 || boostersObj?.optBoolean("isPityNear", false) == true
+        val isGoldenNext = goldenIn == 1 || (goldenIn < 0 && boostersObj?.optBoolean("isGoldenNext", false) == true)
+        val isPityNear = pity >= 249 || (currentPity(bootstrap) == null && boostersObj?.optBoolean("isPityNear", false) == true)
         if (isGoldenNext && settings.optBoolean("autoOpenGoldenSniper", true) && !isPityNear && settings.optString("autoOpenMode") != "custom") {
-            regularTarget(boostersObj?.optJSONObject("recommendedGolden"))?.let { target = it }
+            regularTarget(boostersObj?.optJSONObject("recommendedGolden"))?.takeIf {
+                it.optBoolean("goldenEligible", true)
+            }?.let { target = it }
         }
         if (isPityNear && settings.optBoolean("autoOpenPitySniper", true) && settings.optString("autoOpenMode") != "custom") {
             regularTarget(boostersObj?.optJSONObject("recommendedPity"))?.let { target = it }
         }
         if (settings.optString("autoOpenMode") == "custom") {
             val customId = settings.optString("autoOpenCustomPackId")
-            if (customId.isNotBlank()) target = findPackInArray(cachedAll, customId)
+            if (customId.isBlank()) return null
+            target = findPackInArray(cachedAll, customId)
         }
 
         if (target == null) return null
@@ -110,9 +123,17 @@ object NativeKyaraPlanner {
         val grantOnly = target.optBoolean("grantOnly", false)
         if (!useBonus && (grantOnly || !usesFree)) return null
 
-        val grantCount = max(0, grants.optInt(targetId, 0))
-        val reserve = if (usesFree) min(freePacks, max(0, settings.optInt("autoBoosterReserveFree", 0))) else 0
-        val avail = max(0, (if (useBonus) freePacks + grantCount else freePacks) - reserve)
+        val grantCount = if (useBonus) grants.countField(targetId) ?: 0 else 0
+        val left = remaining(targetId)
+        if (left == 0 || (grantOnly && grantCount == 0)) return null
+        val regular = if (usesFree && !grantOnly) {
+            val reserve = max(0, settings.optInt("autoBoosterReserveFree", 0))
+            val bonus = if (useBonus) me.countField("bonusPacks") ?: 0 else 0
+            (freePacks.toLong() - reserve).coerceAtLeast(0) + bonus
+        } else if (!grantOnly && target.countField("chakraPrice") == 0) {
+            left?.toLong() ?: 0L
+        } else 0L
+        val avail = (regular + grantCount).coerceAtMost((left ?: Int.MAX_VALUE).toLong()).toInt()
         val minBatch = settings.optInt("autoOpenMinBatch", 1).coerceIn(1, 10)
         val isSniperExact = (isGoldenNext && settings.optBoolean("autoOpenGoldenSniper", true)) ||
             (pity >= 249 && settings.optBoolean("autoOpenPitySniper", true))
@@ -147,18 +168,19 @@ object NativeKyaraPlanner {
         activeListings: JSONArray,
         cachedDashboard: JSONObject?,
         pinnedIds: Set<Int>,
-        settings: JSONObject
+        settings: JSONObject,
+        nowMs: Long = System.currentTimeMillis()
     ): List<NativeRecycleCandidate> {
+        if (!settings.optBoolean("autoRecycleEnabled", true)) return emptyList()
         val activeByChar = mutableMapOf<Int, Int>()
-        val now = System.currentTimeMillis()
         for (i in 0 until activeListings.length()) {
-            val l = activeListings.optJSONObject(i) ?: continue
-            val status = l.optString("status")
-            if (status != "active" && status != "pending") continue
-            val endsAt = l.optString("endsAt")
-            if (endsAt.isNotBlank() && (runCatching { java.time.Instant.parse(endsAt).toEpochMilli() }.getOrNull() ?: Long.MAX_VALUE) <= now) continue
-            val cid = l.optJSONObject("character")?.optInt("id", 0)?.takeIf { it > 0 } ?: l.optInt("characterId", 0)
-            if (cid > 0) activeByChar[cid] = (activeByChar[cid] ?: 0) + max(1, l.optInt("qty", 1))
+            val l = activeListings.optJSONObject(i) ?: return emptyList()
+            if (l.optString("status").isBlank()) return emptyList()
+            if (!l.isCurrentListing(nowMs)) continue
+            val cid = (l.optJSONObject("character")?.cardNumber("id") ?: l.cardNumber("characterId"))
+                ?.takeIf { it > 0 } ?: return emptyList()
+            val qty = l.collectionQuantity()?.takeIf { it > 0 } ?: return emptyList()
+            activeByChar[cid] = ((activeByChar[cid] ?: 0).toLong() + qty).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
 
         val allowedRarities = mutableSetOf<String>()
@@ -174,7 +196,7 @@ object NativeKyaraPlanner {
         if (dupArr != null) {
             for (i in 0 until dupArr.length()) {
                 val d = dupArr.optJSONObject(i) ?: continue
-                val cid = d.optInt("characterId", 0)
+                val cid = d.cardNumber("characterId") ?: continue
                 if (cid > 0) cachedByChar[cid] = d
             }
         }
@@ -185,21 +207,31 @@ object NativeKyaraPlanner {
         val turboCap = settings.optDouble("autoSellTurboMaxNetProfit", 4.0)
             .takeIf { it.isFinite() && it >= 0 } ?: 4.0
         val out = mutableListOf<NativeRecycleCandidate>()
+        val seen = mutableSetOf<Int>()
         for (i in 0 until collection.length()) {
             val entry = collection.optJSONObject(i) ?: continue
-            val cid = entry.optInt("characterId", entry.optInt("id", 0))
-            if (cid <= 0 || cid in pinnedIds || entry.optBoolean("pinned", false)) continue
-            val count = entry.optInt("qty", entry.optInt("count", 1))
+            val cid = entry.collectionId() ?: continue
+            if (!seen.add(cid)) return emptyList()
+            if (cid in pinnedIds || entry.optBoolean("pinned", false)) continue
+            val count = entry.collectionQuantity() ?: continue
             val listed = activeByChar[cid] ?: 0
-            val freeCopies = count - keepCopies - listed
+            val locked = when {
+                !entry.isNull("locked") -> entry.cardNumber("locked") ?: continue
+                !entry.isNull("lockedQty") -> entry.cardNumber("lockedQty") ?: continue
+                else -> 0
+            }
+            val available = (count.toLong() - keepCopies - listed - locked).coerceAtLeast(0L).toInt()
+            val freeCopies = if (entry.isNull("recyclable")) available
+                else min(available, entry.cardNumber("recyclable") ?: continue)
             if (freeCopies <= 0) continue
 
             val cached = cachedByChar[cid] ?: continue
             if (cached.optBoolean("pinned", false)) continue
-            val rarity = cached.optString("rarity", "C").uppercase()
-            val verdictOk = cached.optBoolean("canAutoRecycle", false) ||
-                (cached.optString("verdict") == "RECYCLER" && rarity in allowedRarities)
-            if (!verdictOk) continue
+            val rarity = cached.optString("rarity").uppercase()
+            if (rarity !in allowedRarities || rarity !in setOf("C", "U", "R", "E")) continue
+            if (cached.has("canAutoRecycle") && !cached.optBoolean("canAutoRecycle")) continue
+            if (cached.optString("verdict") != "RECYCLER" &&
+                (cached.has("verdict") || !cached.optBoolean("canAutoRecycle"))) continue
 
             val customCap = thresholds?.optDouble(rarity)?.takeIf {
                 it.isFinite() && it > 0 && rarity in allowedRarities && rarity != "L" && rarity != "M"
@@ -220,7 +252,9 @@ object NativeKyaraPlanner {
 
     fun syncBootstrapSnapshot(store: AccountStore, accountId: String, bootstrap: JSONObject, nowMs: Long) {
         val me = bootstrap.optJSONObject("me") ?: bootstrap
-        val cur = store.storageGet(accountId, "local", "kmDashboard").optJSONObject("kmDashboard") ?: JSONObject()
+        val previous = store.storageGet(accountId, "local", "kmDashboard").optJSONObject("kmDashboard")
+        val previousId = previous?.optJSONObject("me")?.optString("id")
+        val cur = previous?.takeIf { previousId.isNullOrBlank() || previousId == me.optString("id") } ?: JSONObject()
         val curMe = cur.optJSONObject("me") ?: JSONObject()
         curMe.put("id", me.opt("id"))
         curMe.put("pseudo", me.optString("pseudo").ifBlank { me.optJSONObject("discord")?.optString("username") ?: curMe.optString("pseudo", "Joueur") })
@@ -240,6 +274,7 @@ object NativeKyaraPlanner {
         curMe.put("freePacksMax", me.optInt("freePacksMax", 10))
         curMe.put("bonusPacks", me.optInt("bonusPacks", 0))
         curMe.put("pity", me.optInt("pity", 0))
+        if (me.has("marketLimits")) curMe.put("marketLimits", me.optJSONObject("marketLimits"))
         if (me.has("goldenIn") && !me.isNull("goldenIn")) curMe.put("goldenIn", me.optInt("goldenIn"))
         cur.put("updatedAt", nowMs)
         cur.put("authenticated", true)

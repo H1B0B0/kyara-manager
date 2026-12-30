@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { DashboardState, AutopilotPullRecord, Rarity } from '../../../types/kyara';
 import { RARITIES } from '../../../lib/analytics/constants';
+import { resolveListingLimit } from '../../../lib/analytics/limits';
 import {
   resolveAdaptiveSellThresholds,
   resolvePatientRotationMinutes,
@@ -105,7 +106,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
   const boosterPct = freeMax > 0 ? Math.min(100, Math.max(0, Math.round((freePacks / freeMax) * 100))) : 0;
 
   const listingsCount = dashboard?.activeListings?.length ?? 0;
-  const listingsMax = settings.autoSellMaxListings || 10;
+  const listingsMax = resolveListingLimit(settings, me);
   const sellNet = collStats?.sellableNetTotal ?? 0;
   const sellCount = collStats?.sellableDuplicatesCount ?? 0;
   const recTotal = collStats?.recyclableChakraTotal ?? 0;
@@ -136,7 +137,6 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
     ? Math.round(hourlyHistory.reduce((sum, b) => sum + (b.totalChakra || 0), 0) / hourlyHistory.length)
     : Math.round(totalRoiChakra / elapsedHours);
 
-  const packsPulsing = useProgressPulse(freePacks);
   const pityPulsing = useProgressPulse(pity);
 
   const activeSellMode: SellMode = settings.autoSellMode || 'adaptive';
@@ -291,11 +291,11 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
               <div className="v3-bento-note">
                 {recPack?.name || t('tabBoosters')}
                 {me?.goldenIn !== null && me?.goldenIn !== undefined && (
-                  <> · {me.goldenIn <= 1 ? t('shellKpiGolden') : t('shellKpiGoldenIn', { count: me.goldenIn })}</>
+                  <span>{me.goldenIn <= 1 ? t('shellKpiGolden') : t('shellKpiGoldenIn', { count: me.goldenIn })}</span>
                 )}
               </div>
             </div>
-            <div className={`kpi-progress${packsPulsing ? ' is-progressing' : ''}`} aria-hidden="true">
+            <div className="kpi-progress" aria-hidden="true">
               <div className="kpi-progress__bar kpi-progress__bar--packs" style={{ width: `${boosterPct}%` }} />
             </div>
             <button
@@ -594,7 +594,7 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
               </div>
               <div className="v3-mod-metric">{radarDeals} · {mw?.active ? 'Radar' : t('panelAutopilotStandby')}</div>
               <div className="v3-mod-foot">
-                <span>{marketModes[0] || t('panelAutopilotStandby')}</span>
+                <span title={marketModes.join(' · ')}>{marketModes.join(' · ') || t('panelAutopilotStandby')}</span>
                 <span className="v3-mod-chevron">{t('panelCollapsibleModuleOptions')} <ChevronIcon open={expandedModule === 'market'} /></span>
               </div>
             </div>
@@ -651,6 +651,9 @@ export const AutopilotTab: React.FC<AutopilotTabProps> = ({
                     onChange={(e) => onUpdateSettings({ renaissanceFocusEnabled: e.target.checked })}
                   />
                 </div>
+                {(settings.wishlistAutoBuyEnabled || settings.renaissanceFocusEnabled) && (
+                  <p className="form-hint">{t('panelMarketBuyScope')}</p>
+                )}
                 <div className="mono-stat">{t('panelAutopilotDealAndTradeCounts', { deals: dealsCount, trades: tradesCount })}</div>
               </div>
             )}

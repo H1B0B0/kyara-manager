@@ -45,11 +45,18 @@ function collectPrices(snapshots: AccountSnapshot[]): Record<number, number> {
 }
 
 function isEligibleForAutoTrade(snap: AccountSnapshot): boolean {
-  if (snap.needsLogin) return false;
+  if (snap.needsLogin || snap.isGuest || snap.dashboard?.authenticated !== true || !snap.ownedIds?.length) return false;
   if (snap.account.mode === 'manual') return false;
   if (snap.settings?.dryRun) return false;
   const uid = snap.dashboard?.me?.id;
-  return typeof uid === 'string' && uid.length > 0;
+  return typeof uid === 'string' && uid.trim().length > 0;
+}
+
+function eligibleAccounts(snapshots: AccountSnapshot[]): AccountSnapshot[] {
+  const eligible = snapshots.filter(isEligibleForAutoTrade);
+  // Two profiles logged in as one player would double-count the same inventory.
+  return eligible.filter(s => !eligible.some(other =>
+    other.account.id !== s.account.id && other.dashboard?.me?.id === s.dashboard?.me?.id));
 }
 
 function isQuotaError(msg: string): boolean {
@@ -70,6 +77,11 @@ export class AutoTraderService {
   private protectedDuplicateCount = 0;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private interrupted = false;
+
+  interruptCycle(): void {
+    if (this.running) this.interrupted = true;
+  }
   private lastRunAt: number | null = null;
   private lastMessage: string;
   private lastMessageInfo: Pick<AutoTradeStatus, 'lastMessageCode' | 'lastMessageCount' | 'lastMessageDetail'> = {
@@ -173,7 +185,7 @@ export class AutoTraderService {
   getStatus(): AutoTradeStatus {
     const cfg = normalizeAutoTradeConfig(this.deps.getConfig?.() ?? DEFAULT_AUTO_TRADE_CONFIG);
     const snapshots = this.deps.getSnapshots();
-    const eligible = snapshots.filter(isEligibleForAutoTrade);
+    const eligible = eligibleAccounts(snapshots);
     const catalog = this.deps.getCatalog();
     const now = Date.now();
     this.syncSisterShield(snapshots, catalog, cfg);
@@ -227,67 +239,60 @@ export class AutoTraderService {
     };
   }
 
-  private async executeSwap(swap: PlannedSwapTrade): Promise<{ ok: boolean; error?: string }> {
+  private async executeTrade(item: PlannedSwapTrade | PlannedGiftTrade, manual: boolean): Promise<{ ok: boolean; error?: string }> {
     const lang = this.lang();
-    if (!swap.accountAUserId || !swap.accountBUserId) {
-      return { ok: false, error: mainText(lang, 'autoTrader.missingUser') };
-    }
-    const label = `${swap.giveCardName} ⇄ ${swap.receiveCardName}`;
-    const created = await this.deps.sendCommand(swap.accountAId, {
+    const swap = item.kind === 'swap';
+    const from = swap ? item.accountAId : item.fromAccountId;
+    const to = swap ? item.accountBId : item.toAccountId;
+    const fromUserId = swap ? item.accountAUserId : item.fromUserId;
+    const toUserId = swap ? item.accountBUserId : item.toUserId;
+    const label = swap
+      ? `${item.giveCardName} ⇄ ${item.receiveCardName}`
+      : `${item.cardName} → ${item.toAccountName} (${item.counterChakra} ◆)`;
+
+    // Creating an offer is asynchronous. A later selection or login must never
+    // authorize accepting it as a different player, or with disabled settings.
+    const stillAllowed = () => {
+      if (this.interrupted) return false;
+      const current = normalizeAutoTradeConfig(this.deps.getConfig());
+      if ((!manual && !current.enabled) || !current.rarities.includes(item.rarity)) return false;
+      if (!swap && (!current.allowGifts || current.minCounterChakra !== item.counterChakra ||
+        computeRollingGiftUsage48h(this.ledger, from) + item.netGiftValue > current.safeGiftLimit48h)) return false;
+      const eligible = eligibleAccounts(this.deps.getSnapshots()).filter(s => manual || s.settings?.masterEnabled === true);
+      return eligible.some(s => s.account.id === from && s.dashboard?.me?.id === fromUserId)
+        && eligible.some(s => s.account.id === to && s.dashboard?.me?.id === toUserId);
+    };
+    const changed = mainText(lang, 'autoTrader.contextChanged');
+    if (!stillAllowed()) return { ok: false, error: changed };
+
+    const created = await this.deps.sendCommand(from, {
       type: 'km:cmd:trade-create',
-      toUserId: swap.accountBUserId,
-      give: { cards: [{ characterId: swap.giveCardId, qty: 1 }], chakra: 0 },
-      want: { cards: [{ characterId: swap.receiveCardId, qty: 1 }], chakra: 0 },
+      toUserId,
+      give: { cards: [{ characterId: swap ? item.giveCardId : item.cardId, qty: 1 }], chakra: 0 },
+      want: swap ? { cards: [{ characterId: item.receiveCardId, qty: 1 }], chakra: 0 } : { cards: [], chakra: item.counterChakra },
       label
-    });
+    }).catch(() => null);
     if (!created?.ok || !created?.tradeId) {
-      return { ok: false, error: created?.error || mainText(lang, 'autoTrader.swapCreateFailed') };
+      return { ok: false, error: created?.error || mainText(lang, swap ? 'autoTrader.swapCreateFailed' : 'autoTrader.giftCreateFailed') };
     }
 
-    const accepted = await this.deps.sendCommand(swap.accountBId, {
-      type: 'km:cmd:trade-accept',
-      tradeId: created.tradeId,
-      label
-    });
+    // A pause during creation stops all subsequent writes, even after a rapid resume.
+    if (this.interrupted) return { ok: false, error: changed };
+    const accepted = stillAllowed()
+      ? await this.deps.sendCommand(to, { type: 'km:cmd:trade-accept', tradeId: created.tradeId, label }).catch(() => null)
+      : { ok: false, error: changed };
     if (!accepted?.ok) {
-      await this.deps.sendCommand(swap.accountAId, { type: 'km:cmd:trade-cancel', tradeId: created.tradeId }).catch(() => {});
-      return { ok: false, error: accepted?.error || mainText(lang, 'autoTrader.swapAcceptFailed') };
+      const sender = this.deps.getSnapshots().find(s => s.account.id === from);
+      if (!this.interrupted && sender && (manual || sender.settings?.masterEnabled === true) &&
+          !sender.needsLogin && !sender.isGuest && sender.dashboard?.authenticated && sender.dashboard.me?.id === fromUserId) {
+        await this.deps.sendCommand(from, { type: 'km:cmd:trade-cancel', tradeId: created.tradeId }).catch(() => {});
+      }
+      return { ok: false, error: accepted?.error || mainText(lang, swap ? 'autoTrader.swapAcceptFailed' : 'autoTrader.giftAcceptFailed') };
     }
-    return { ok: true };
-  }
-
-  private async executeGift(gift: PlannedGiftTrade): Promise<{ ok: boolean; error?: string }> {
-    const lang = this.lang();
-    if (!gift.toUserId) return { ok: false, error: mainText(lang, 'autoTrader.missingRecipient') };
-    const label = `${gift.cardName} → ${gift.toAccountName} (${gift.counterChakra} ◆)`;
-    const created = await this.deps.sendCommand(gift.fromAccountId, {
-      type: 'km:cmd:trade-create',
-      toUserId: gift.toUserId,
-      give: { cards: [{ characterId: gift.cardId, qty: 1 }], chakra: 0 },
-      want: { cards: [], chakra: gift.counterChakra },
-      label
-    });
-    if (!created?.ok || !created?.tradeId) {
-      return { ok: false, error: created?.error || mainText(lang, 'autoTrader.giftCreateFailed') };
+    if (!swap) {
+      this.ledger.push({ fromAccountId: from, toAccountId: to, netGiftValue: item.netGiftValue, ts: Date.now() });
+      this.saveLedger();
     }
-
-    const accepted = await this.deps.sendCommand(gift.toAccountId, {
-      type: 'km:cmd:trade-accept',
-      tradeId: created.tradeId,
-      label
-    });
-    if (!accepted?.ok) {
-      await this.deps.sendCommand(gift.fromAccountId, { type: 'km:cmd:trade-cancel', tradeId: created.tradeId }).catch(() => {});
-      return { ok: false, error: accepted?.error || mainText(lang, 'autoTrader.giftAcceptFailed') };
-    }
-
-    this.ledger.push({
-      fromAccountId: gift.fromAccountId,
-      toAccountId: gift.toAccountId,
-      netGiftValue: gift.netGiftValue,
-      ts: Date.now()
-    });
-    this.saveLedger();
     return { ok: true };
   }
 
@@ -297,7 +302,7 @@ export class AutoTraderService {
     if (!opts.manual && !cfg.enabled) return this.getStatus();
 
     const snapshots = this.deps.getSnapshots();
-    const eligible = snapshots.filter(isEligibleForAutoTrade);
+    const eligible = eligibleAccounts(snapshots).filter(s => opts.manual || s.settings?.masterEnabled === true);
     const catalog = this.deps.getCatalog();
 
     const lang = this.lang();
@@ -311,6 +316,7 @@ export class AutoTraderService {
     }
 
     this.running = true;
+    this.interrupted = false;
     this.lastRunAt = Date.now();
     this.deps.onStateChanged();
 
@@ -336,8 +342,9 @@ export class AutoTraderService {
 
       const batch: Array<PlannedSwapTrade | PlannedGiftTrade> = [...plan.swaps, ...plan.gifts].slice(0, cfg.maxTradesPerCycle);
       for (const item of batch) {
+        if (this.interrupted) break;
+        const res = await this.executeTrade(item, Boolean(opts.manual));
         if (item.kind === 'swap') {
-          const res = await this.executeSwap(item);
           if (res.ok) {
             doneCount += 1;
             this.completedTotal += 1;
@@ -368,7 +375,6 @@ export class AutoTraderService {
             lastError = res.error;
           }
         } else {
-          const res = await this.executeGift(item);
           if (res.ok) {
             doneCount += 1;
             this.completedTotal += 1;

@@ -265,12 +265,12 @@ fun CockpitRecycleCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun CockpitSellCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
+fun CockpitSellCard(settings: JSONObject, listingLimit: Int, onPatch: (JSONObject) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val enabled = settings.optBoolean("autoSellEnabled", true)
     val sellMode = settings.optString("autoSellMode", "adaptive")
     val rarities = jsonStringSet(settings.optJSONArray("autoSellRarities"), setOf("C", "U", "R", "E"))
-    val maxListings = settings.optInt("autoSellMaxListings", 10).coerceIn(1, 10)
+    val maxListings = settings.optInt("autoSellMaxListings", 10).coerceAtLeast(1).coerceAtMost(listingLimit)
     val durationHours = settings.optInt("autoSellDurationHours", 12)
     val turbo = settings.optBoolean("autoSellTurboLiquidity", true)
     val crashProt = settings.optBoolean("autoSellCrashProtection", true)
@@ -321,7 +321,7 @@ fun CockpitSellCard(settings: JSONObject, onPatch: (JSONObject) -> Unit) {
                 )
             }
         }
-        CockpitStepperRow(stringResource(R.string.screen_active_listing_limit), maxListings, 1, 10) {
+        CockpitStepperRow(stringResource(R.string.screen_active_listing_limit), maxListings, 1, listingLimit) {
             onPatch(JSONObject().put("autoSellMaxListings", it))
         }
         CockpitSubLabel(stringResource(R.string.screen_listing_duration))

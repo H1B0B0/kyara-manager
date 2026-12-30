@@ -1,9 +1,10 @@
-import { useDesktopLocale } from './locale';
-import React, { useMemo } from 'react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { useMemo, type CSSProperties } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { CardThumbnail } from './CardThumbnail';
 import type { AccountSnapshot } from '../shared/types';
 import type { InspectableCard } from './CardFoilModal';
 import { normalizeKyaraAssetUrl } from './dashboard-metrics';
+import { useDesktopLocale } from './locale';
 import { useFoilTilt } from './useGameFeel';
 
 interface TrophyShowcaseProps {
@@ -17,113 +18,77 @@ interface RarePullItem extends InspectableCard {
   pulledAt: number;
 }
 
-const TrophyCardButton: React.FC<{
+const tierNames = { M: 'mythic', L: 'legendary', E: 'epic', R: 'rare' };
+
+function TrophyCard({ item, index, onInspectCard }: {
   item: RarePullItem;
   index: number;
-  isMulti: boolean;
   onInspectCard: (card: InspectableCard) => void;
-}> = ({ item, index, isMulti, onInspectCard }) => {
-  const rarityClass = item.rarity === 'M' ? 'pull-card--mythic'
-    : item.rarity === 'L' ? 'pull-card--legendary km-foil-card--legendary' : '';
+}) {
   const { t, locale } = useDesktopLocale();
-  const tilt = useFoilTilt<HTMLButtonElement>({ maxDeg: 7 });
-
+  const tilt = useFoilTilt({ maxDeg: 5 });
+  const tier = t('content.foil.' + tierNames[item.rarity]).toLocaleLowerCase(locale);
+  const source = item.series || item.packName;
   return (
     <button
-      ref={tilt.ref}
+      {...tilt}
       type="button"
-      className={`trophy-card trophy-card--${item.rarity} km-stagger-item km-foil-card ${rarityClass}`}
-      style={{
-        '--stagger-i': index,
-        '--shiny-delay': `${(index % 4) * 1.05}s`
-      } as React.CSSProperties}
-      onPointerMove={tilt.onPointerMove}
-      onPointerLeave={tilt.onPointerLeave}
+      className="trophy-card km-stagger-item km-foil-card"
+      style={{ '--stagger-i': index } as CSSProperties}
+      title={[t('content.trophies.inspect', { name: item.name }), source, item.accountName].filter(Boolean).join(' · ')}
       onClick={() => onInspectCard(item)}
-      title={t('content.trophies.inspect', { name: item.name })}
     >
-      <div className="trophy-card__placeholder" aria-hidden="true">◇</div>
-      {item.image && <img key={item.image} className="trophy-card__art" src={item.image} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />}
-      <span className="trophy-card__scrim-top" aria-hidden="true" />
-      <span className="trophy-card__scrim-bottom" aria-hidden="true" />
-
-      <span className="trophy-card__top">
-        <span className="trophy-card__name">{item.name}</span>
-        <span className={`trophy-card__gem trophy-card__gem--${item.rarity}`} aria-label={item.rarity}>
-          {item.rarity}
-        </span>
-      </span>
-
-      <span className="trophy-card__bottom">
-        <span className="trophy-card__pack">
-          {item.series || item.packName || 'Kyara'}
-          {isMulti && item.accountName ? ` · ${item.accountName}` : ''}
-        </span>
-        {item.medianPrice ? (
-          <span className="trophy-card__meta">~{Math.round(item.medianPrice).toLocaleString(locale)} ◆</span>
-        ) : null}
+      <CardThumbnail name={item.name} image={item.image} />
+      <span className="trophy-card__copy">
+        <b>{item.name}</b>
+        {(item.accountName || source) && <small>{item.accountName || source}</small>}
+        <small>
+          <span className="trophy-card__tier">{tier.charAt(0).toLocaleUpperCase(locale) + tier.slice(1)}</span>
+          {item.medianPrice ? ` · ~${Math.round(item.medianPrice).toLocaleString(locale)} ◆` : ''}
+        </small>
       </span>
     </button>
   );
-};
+}
 
-/** Shows up to four rare pulls for the selected account or the combined view. */
-export const TrophyShowcase: React.FC<TrophyShowcaseProps> = ({ accounts, onInspectCard, onOpenActivity }) => {
+export function TrophyShowcase({ accounts, onInspectCard, onOpenActivity }: TrophyShowcaseProps) {
   const { t } = useDesktopLocale();
-  const isMulti = accounts.length >= 2;
-
-  const trophies = useMemo<RarePullItem[]>(() => {
+  const trophies = useMemo(() => {
     const merged: RarePullItem[] = [];
     for (const snap of accounts) {
       const pulls = snap.bestPulls.length ? snap.bestPulls : snap.dashboard?.bestPulls || [];
       for (const p of pulls) {
-        if (p?.rarity !== 'M' && p?.rarity !== 'L' && p?.rarity !== 'E' && p?.rarity !== 'R') continue;
+        if (!Object.hasOwn(tierNames, p?.rarity)) continue;
         merged.push({
-          key: `${snap.account.id}-${p.characterId}-${p.pulledAt}`,
+          key: `${snap.account.id}-${p.characterId ?? p.name}-${p.pullId ?? p.pulledAt}-${p.occurrenceIndex ?? 0}`,
           name: String(p.name || t('content.trophies.fallback')),
           rarity: p.rarity,
           image: normalizeKyaraAssetUrl(p.image),
           medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
           packName: p.packName || null,
           series: p.series || null,
-          accountName: isMulti ? snap.account.name : null,
+          accountName: accounts.length > 1 ? snap.account.name : null,
           pulledAt: Number(p.pulledAt || 0)
         });
       }
     }
-    const rarityOrder = { M: 0, L: 1, E: 2, R: 3 };
-    const sorted = merged.sort((a, b) => rarityOrder[a.rarity] - rarityOrder[b.rarity] || b.pulledAt - a.pulledAt);
-    const featured = sorted.filter((card, index) => sorted.findIndex((other) => other.rarity === card.rarity) === index);
-    return [...featured, ...sorted.filter((card) => !featured.includes(card))].slice(0, 4);
-  }, [accounts, isMulti, t]);
+    return merged.sort((a, b) => b.pulledAt - a.pulledAt).slice(0, 4);
+  }, [accounts, t]);
 
-  if (trophies.length === 0) return null;
-
+  if (!trophies.length) return null;
   return (
-    <section className="trophy-showcase" aria-label={t('content.trophies.label')}>
+    <section className="trophy-showcase" aria-label={t('content.trophies.title')}>
       <div className="trophy-showcase__head">
-        <div className="trophy-showcase__title-wrap">
-          <h2 className="trophy-showcase__title">
-            <Sparkles size={15} color="var(--gold)" aria-hidden="true" />
-            {t('content.trophies.title')}
-          </h2>
-          <span className="trophy-showcase__hint">{t('content.trophies.hint')}</span>
-        </div>
-        <button type="button" className="bento-link-btn" onClick={onOpenActivity} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          {t('content.trophies.all')} <ArrowRight size={13} aria-hidden="true" />
+        <h2>{t('content.trophies.title')}</h2>
+        <button type="button" className="dashboard-link" onClick={onOpenActivity}>
+          {t('content.trophies.all')} <ArrowRight size={15} aria-hidden="true" />
         </button>
       </div>
       <div className="trophy-strip">
-        {trophies.map((item, idx) => (
-          <TrophyCardButton
-            key={item.key}
-            item={item}
-            index={idx}
-            isMulti={isMulti}
-            onInspectCard={onInspectCard}
-          />
+        {trophies.map((item, index) => (
+          <TrophyCard key={item.key} item={item} index={index} onInspectCard={onInspectCard} />
         ))}
       </div>
     </section>
   );
-};
+}

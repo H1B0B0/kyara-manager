@@ -113,7 +113,7 @@ export async function retireStaleListings({ book, duplicates, hints, settings, p
   const dupById = new Map<number, any>(duplicates.map((d) => [Number(d.characterId), d]));
   const listedIds = new Set<number>(book.listings.map((l) => listingCharacterId(l)).filter(Boolean));
 
-  const maxSlots = Math.max(1, Math.min(10, Number(settings.autoSellMaxListings ?? 10)));
+  const maxSlots = settings.autoSellMaxListings ?? 10;
   const waiting = duplicates.filter((d: any) => {
     const id = Number(d.characterId);
     return !listedIds.has(id) &&

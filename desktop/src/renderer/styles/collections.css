@@ -164,37 +164,11 @@
   background: transparent;
   border: 1px dashed var(--line);
 }
-.collection-card-tile.is-missing .collection-card-tile__img,
-.collection-card-tile.is-missing .collection-card-tile__placeholder {
-  opacity: 0.45;
-  filter: grayscale(0.8);
-}
 .collection-card-tile.is-missing .collection-card-tile__name { color: var(--mut); }
 
-.collection-card-tile__img {
-  width: 36px;
-  height: 50px;
-  object-fit: cover;
-  border-radius: var(--r-xs);
-  background: var(--bg);
-  flex-shrink: 0;
-}
-.collection-card-tile__placeholder {
-  width: 36px;
-  height: 50px;
-  border-radius: var(--r-xs);
-  background: var(--panel2);
-  display: grid;
-  place-items: center;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--mut);
-  flex-shrink: 0;
-}
 .collection-card-tile__body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .collection-card-tile__top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.collection-card-tile__name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.collection-card-tile__name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .collection-card-tile__owners { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .owner-chip {

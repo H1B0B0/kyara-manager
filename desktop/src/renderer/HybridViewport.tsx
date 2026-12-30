@@ -1,12 +1,15 @@
 import { useDesktopLocale } from './locale';
-import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, LogIn, Maximize2, Minimize2, RefreshCw } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Disc3, LogIn, Maximize2, RefreshCw, Volume2, VolumeX } from 'lucide-react';
 import type { AccountMode, AccountSnapshot, ViewportBounds } from '../shared/types';
 import { extractAccountMetrics } from './dashboard-metrics';
+import { observeNativeBounds } from './native-bounds';
 
 interface Props {
   snapshot: AccountSnapshot;
   modalOpen: boolean;
+  onBackToDashboard: () => void;
+  onOpenCockpit: () => void;
   onChangeMode: (id: string, mode: AccountMode) => void;
   onPatchSettings: (id: string, patch: Record<string, any>) => void;
   onReload: (id: string) => void;
@@ -18,6 +21,8 @@ interface Props {
 export const HybridViewport: React.FC<Props> = ({
   snapshot,
   modalOpen,
+  onBackToDashboard,
+  onOpenCockpit,
   onChangeMode,
   onPatchSettings,
   onReload,
@@ -27,51 +32,36 @@ export const HybridViewport: React.FC<Props> = ({
   const { t } = useDesktopLocale();
   const hostRef = useRef<HTMLDivElement>(null);
   const { account, settings } = snapshot;
-  const [cockpitExpanded, setCockpitExpanded] = useState(false);
-  const showExpandedCockpit = cockpitExpanded && account.mode === 'hybrid' && !snapshot.needsLogin;
+  const [gameMuted, setGameMuted] = useState(() => {
+    try { return localStorage.getItem('km_desktop_game_muted') === '1'; } catch { return false; }
+  });
+  const audioLabel = t(gameMuted ? 'game.unmute' : 'game.mute');
   const [loginBannerAccountId, setLoginBannerAccountId] = useState<string | null>(
     snapshot.needsLogin ? account.id : null
   );
   const metrics = extractAccountMetrics(snapshot);
 
   useEffect(() => {
-    setCockpitExpanded(false);
-  }, [account.id, account.mode, snapshot.needsLogin]);
-
-  useEffect(() => {
     if (snapshot.needsLogin) setLoginBannerAccountId(account.id);
   }, [account.id, snapshot.needsLogin]);
 
-  useEffect(() => {
+  useLayoutEffect(() => () => onBounds(null), [onBounds]);
+  useLayoutEffect(() => {
     const el = hostRef.current;
     if (!el || modalOpen) {
       onBounds(null);
       return;
     }
-    const pushBounds = () => {
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) {
-        onBounds(null);
-        return;
-      }
-      onBounds({ x: r.left, y: r.top, width: r.width, height: r.height, cockpitExpanded: showExpandedCockpit });
-    };
-    pushBounds();
-    const obs = new ResizeObserver(pushBounds);
-    obs.observe(el);
-    window.addEventListener('resize', pushBounds);
-    return () => {
-      obs.disconnect();
-      window.removeEventListener('resize', pushBounds);
-      onBounds(null);
-    };
-  }, [account.id, account.mode, modalOpen, onBounds, showExpandedCockpit]);
+    return observeNativeBounds(el, (bounds) => {
+      onBounds(bounds ? { ...bounds, accountId: account.id, gameMuted } : null);
+    });
+  }, [account.id, account.mode, modalOpen, onBounds, gameMuted]);
 
   return (
     <>
       <div className="hybrid-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn--sm" onClick={() => onChangeMode(account.id, 'silent')}>
+          <button type="button" className="btn btn--sm" onClick={onBackToDashboard}>
             <ArrowLeft size={12} aria-hidden="true" /> {t('content.hybrid.back')}
           </button>
           <button
@@ -84,6 +74,22 @@ export const HybridViewport: React.FC<Props> = ({
             <RefreshCw size={12} aria-hidden="true" />
           </button>
           <b>{account.name}</b>
+          <button type="button" className="btn btn--sm" title={audioLabel} aria-label={audioLabel}
+            onClick={() => {
+              setGameMuted(!gameMuted);
+              try { localStorage.setItem('km_desktop_game_muted', gameMuted ? '0' : '1'); } catch {}
+            }}>
+            {gameMuted ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+          </button>
+          {!snapshot.needsLogin && (
+            <button type="button" className="btn btn--sm" title={t('game.records')} aria-label={t('game.records')}
+              disabled={snapshot.busy}
+              onClick={() => {
+                void window.kyaraDesktop.navigateAccount(account.id, 'https://kyara.games/sons');
+              }}>
+              <Disc3 size={14} aria-hidden="true" />
+            </button>
+          )}
           <span className={`tag tag--${account.mode}`}>
             {account.mode === 'hybrid' ? t('content.hybrid.toolMode') : t('content.hybrid.freeModePaused')}
           </span>
@@ -92,19 +98,9 @@ export const HybridViewport: React.FC<Props> = ({
           )}
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {account.mode === 'hybrid' && (
-            <button
-              type="button"
-              className={`btn btn--sm ${showExpandedCockpit ? 'btn--primary' : ''}`}
-              aria-pressed={showExpandedCockpit}
-              disabled={snapshot.needsLogin}
-              onClick={() => setCockpitExpanded((expanded) => !expanded)}
-              title={t(showExpandedCockpit ? 'content.cockpit.collapse' : 'content.cockpit.expand')}
-            >
-              {showExpandedCockpit ? <Minimize2 size={12} aria-hidden="true" /> : <Maximize2 size={12} aria-hidden="true" />}
-              {t(showExpandedCockpit ? 'content.cockpit.collapse' : 'content.cockpit.expand')}
-            </button>
-          )}
+          <button type="button" className="btn btn--sm" disabled={snapshot.needsLogin} onClick={onOpenCockpit}>
+            <Maximize2 size={12} aria-hidden="true" /> {t('content.cockpit.expand')}
+          </button>
           <button
             type="button"
             aria-pressed={account.mode === 'hybrid'}
@@ -167,7 +163,7 @@ export const HybridViewport: React.FC<Props> = ({
                   className="btn btn--sm"
                   onClick={() => {
                     setLoginBannerAccountId(null);
-                    onChangeMode(account.id, 'silent');
+                    onBackToDashboard();
                   }}
                 >
                   {t('content.hybrid.keepPaused')}

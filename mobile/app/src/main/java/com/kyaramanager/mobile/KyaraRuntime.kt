@@ -88,7 +88,6 @@ class KyaraRuntime(private val appContext: Context) {
         appContext = appContext,
         store = store,
         bridge = bridge,
-        appVersion = BuildConfig.VERSION_NAME,
         onMetaUpdated = { refreshState() }
     )
 
@@ -386,6 +385,12 @@ class KyaraRuntime(private val appContext: Context) {
         store.updatePrefs(transform)
         requestBackgroundServiceSync()
         refreshState()
+    }
+
+    fun toggleKyaraAudio() {
+        val prefs = store.updatePrefs { it.copy(kyaraAudioMuted = !it.kyaraAudioMuted) }
+        webViewPool.refreshAudio()
+        _uiState.update { it.copy(prefs = prefs) }
     }
 
     fun downloadAndInstallUpdate() = updater.downloadAndInstall()

@@ -76,6 +76,7 @@ class AccountStore(
                 keepWakeLock = obj.optBoolean("keepWakeLock", false),
                 localDropAlerts = obj.optBoolean("localDropAlerts", true),
                 localMarketAlerts = obj.optBoolean("localMarketAlerts", false),
+                kyaraAudioMuted = obj.optBoolean("kyaraAudioMuted", false),
                 autoCheckUpdates = obj.optBoolean("autoCheckUpdates", true),
                 multiProfileSupported = obj.optBoolean("multiProfileSupported", true),
                 dynamicColor = obj.optBoolean("dynamicColor", false),
@@ -99,6 +100,9 @@ class AccountStore(
 
     fun getAccounts(): List<AccountRecord> = accountsSnapshot
     fun getAccount(id: String): AccountRecord? = accountsSnapshot.firstOrNull { it.id == id }
+
+    // The default cookie jar belongs to the initial account even if that account is deleted.
+    internal fun usesDefaultWebViewProfile(id: String): Boolean = id == "acc-1" && getAccount(id) != null
     fun getPrefs(): MobilePrefs = prefs
 
     fun updatePrefs(transform: (MobilePrefs) -> MobilePrefs): MobilePrefs = synchronized(lock) {
@@ -391,6 +395,7 @@ class AccountStore(
             put("keepWakeLock", prefs.keepWakeLock)
             put("localDropAlerts", prefs.localDropAlerts)
             put("localMarketAlerts", prefs.localMarketAlerts)
+            put("kyaraAudioMuted", prefs.kyaraAudioMuted)
             put("autoCheckUpdates", prefs.autoCheckUpdates)
             put("multiProfileSupported", prefs.multiProfileSupported)
             put("dynamicColor", prefs.dynamicColor)

@@ -22,7 +22,7 @@ export const KpiGrid: React.FC<KpiGridProps> = ({ dashboard, maxListings, isHome
   const boosterPct = freeMax > 0 ? Math.min(100, Math.max(0, Math.round((freePacks / freeMax) * 100))) : 0;
 
   const listingsCount = dashboard?.activeListings?.length ?? 0;
-  const listingsMax = maxListings || 10;
+  const listingsMax = maxListings ?? 10;
   const marketPct = listingsMax > 0 ? Math.min(100, Math.max(0, Math.round((listingsCount / listingsMax) * 100))) : 0;
   const freeSlots = Math.max(0, listingsMax - listingsCount);
 

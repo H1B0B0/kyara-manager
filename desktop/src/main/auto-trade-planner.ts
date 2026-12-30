@@ -111,7 +111,7 @@ export function computeSisterNeededCardIds(
   const synced = accounts.filter((a) => !a.needsLogin && a.account.mode !== 'manual' && Array.isArray(a.ownedIds) && a.ownedIds.length > 0);
   const result: Record<string, number[]> = {};
   for (const a of accounts) result[a.account.id] = [];
-  if (synced.length < 2) return result;
+  if (synced.length < 2 || allowedRarities?.length === 0) return result;
 
   const allowedSet = allowedRarities && allowedRarities.length > 0
     ? new Set(allowedRarities.map((r) => String(r).toUpperCase()))
@@ -182,7 +182,7 @@ export function planCrossAccountAutoTrades(
   const minCounter = Math.max(MIN_GIFT_COUNTER_CHAKRA, opts.minCounterChakra ?? MIN_GIFT_COUNTER_CHAKRA);
   const allowGifts = opts.allowGifts !== false;
   const allowedRarities = new Set(
-    Array.isArray(opts.rarities) && opts.rarities.length > 0
+    Array.isArray(opts.rarities)
       ? opts.rarities.map((r) => String(r).toUpperCase())
       : ['M', 'L', 'E', 'R', 'U', 'C']
   );

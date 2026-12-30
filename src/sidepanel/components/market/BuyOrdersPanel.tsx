@@ -95,6 +95,7 @@ export const BuyOrdersPanel: React.FC<BuyOrdersPanelProps> = ({
         setOpportunities((prev) => prev.filter((op) => !placedSet.has(op.characterId)));
         const notes: string[] = [];
         if (r?.stoppedByReserve) notes.push(t('panelBuyOrdersChakraReserveReached', { p1: minReserve }));
+        if (r?.stoppedByLimit) notes.push(t('panelBuyOrdersLimitReached'));
         if (r?.interrupted) notes.push(t('panelBuyOrdersInterrupted'));
         if (failedCount > 0) notes.push(t('panelBuyOrdersFailed', { p1: failedCount }));
         const suffix = notes.length > 0 ? ` — ${notes.join(', ')}` : '';

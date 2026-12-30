@@ -1,10 +1,8 @@
 /* V3 Kyara Open-Canvas Extension Shell Styles (Side Panel, Overlay Drawer & Fullscreen) */
 .app-shell {
   background-color: var(--bg);
-  background-image:
-    radial-gradient(280px 220px at 88% 3%, rgba(255, 77, 46, 0.12), transparent 70%),
-    radial-gradient(240px 240px at 8% 22%, rgba(167, 139, 250, 0.08), transparent 72%);
-  background-repeat: no-repeat;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .km-mode-overlay .app-shell {
@@ -49,7 +47,8 @@
 
 .app-main {
   min-height: 0;
-  padding: 10px 13px 104px;
+  padding: 14px 14px 24px;
+  overscroll-behavior: contain;
   scrollbar-gutter: auto;
 }
 
@@ -204,8 +203,37 @@
 }
 
 .v3-bento-card--tall {
-  background: linear-gradient(155deg, rgba(255, 77, 46, 0.08), transparent 62%), var(--panel);
-  border-color: rgba(255, 77, 46, 0.22);
+  background: var(--panel-solid);
+  border-color: color-mix(in srgb, var(--acc) 52%, var(--line));
+  gap: 12px;
+}
+.v3-bento-card--tall .v3-bento-note {
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}
+.v3-bento-card--tall .btn {
+  min-height: 42px;
+  border-radius: 9px;
+  padding: 7px;
+  white-space: normal;
+}
+.v3-bento-card--tall .v3-bento-title { font-size: 11px; }
+.v3-bento-card--tall .v3-bento-note span { display: block; font-size: 11.5px; color: var(--gold); }
+.v3-bento-card--tall .kpi-progress { height: 5px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.v3-bento-card--tall .kpi-progress__bar { background: var(--ok); height: 100%; }
+.v3-bento-card--tall .kpi-progress::after { content: none; }
+@container km-panel (width < 380px) {
+  .v3-bento-grid { grid-template-columns: minmax(0, 1fr); }
+  .v3-bento-card--tall { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 14px; }
+  .v3-bento-card--tall .v3-bento-card__top { grid-column: 1 / -1; }
+  .v3-bento-card--tall .kpi-progress { grid-row: 3; grid-column: 1 / -1; }
+  .v3-bento-card--tall .btn { max-width: 118px; }
+  .v3-bento-grid .v3-bento-right { grid-template-columns: repeat(2, minmax(0,1fr)); grid-template-rows: auto; }
+  .v3-bento-right .v3-bento-card { padding: 9px; justify-content: center; }
+  .v3-bento-right .v3-split-cell { overflow-wrap: anywhere; }
+  .v3-bento-right .v3-split-val { font-size: 13px; }
 }
 
 .v3-bento-card--pity {
@@ -557,7 +585,7 @@
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 70px;
+  bottom: calc(72px + env(safe-area-inset-bottom));
   width: calc(100% - 24px);
   max-width: 388px;
   background: rgba(19, 21, 29, 0.96);
@@ -580,6 +608,18 @@
   color: var(--fg);
 }
 
-@media (max-width: 355px) {
-  .brand__version { display: none; }
+@media (max-width: 460px) {
+  .brand__version, .header-actions .icon-btn__text { display: none; }
+  .header-actions .icon-btn { width: 34px; height: 34px; padding: 0; justify-content: center; }
+  .brand__title { font-size: 14px; }
+  .brand { gap: 6px; }
+  .header-actions { gap: 4px; }
+  .brand__subtitle { white-space: normal; font-size: 10.5px; line-height: 1.35; overflow-wrap: anywhere; }
+  .app-main:has(.km-dirty-bar) { padding-bottom: 90px; }
+}
+@media (max-width: 360px) {
+  .app-header { padding-inline: 10px; }
+  .status-live-pill { padding: 3px 6px; font-size: 10px; }
+  .app-main { padding-inline: 10px; }
+  .brand__seal { width: 22px; height: 22px; }
 }

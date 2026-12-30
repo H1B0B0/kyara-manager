@@ -162,6 +162,11 @@ export interface BoosterPack {
   missingByRarity?: Record<Rarity, number>;
   totalByRarity?: Record<Rarity, number>;
   goldenEligible?: boolean;
+  featuredPity?: number | null;
+  featuredPityCount?: number;
+  dailyLeft?: number | null;
+  schedule?: { start: string; end: string };
+  rateUp?: { characterIds: number[]; rarities: Rarity[]; share: number };
 }
 
 export interface BoosterRecommendations {
@@ -238,6 +243,18 @@ export interface BatchMissingPreview {
   totalFound: number;
 }
 
+export interface MarketLimits {
+  listings?: number;
+  buyOrders?: number;
+  trades?: number;
+}
+
+export interface SoundEvent {
+  id: string;
+  end: string;
+  counterUntil: string;
+}
+
 export interface UserProfile {
   id?: number | string;
   pseudo?: string;
@@ -248,6 +265,7 @@ export interface UserProfile {
   bonusPacks?: number;
   pity: number;
   goldenIn?: number | null;
+  marketLimits?: MarketLimits;
 }
 
 export interface MarketWatchTelemetry {
@@ -294,6 +312,8 @@ export interface DashboardState {
   seriesProgress?: SeriesProgress[];
   marketWatch?: MarketWatchTelemetry;
   arcade?: ArcadeSummary | null;
+  soundEvent?: SoundEvent;
+  sounds?: import('./records').RecordsSummary;
   updatedAt?: number;
 }
 

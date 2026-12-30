@@ -4,6 +4,28 @@ Toutes les modifications notables de **Kyara Manager** sont documentées dans ce
 
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## En préparation — Kyara 3.0
+
+### Ajouté
+
+- Kyara Records affiche les sons obtenus et les notes par compte. Le journal signale les sons tirés dans les boosters. L’écoute se fait dans [Kyara Records](https://kyara.games/sons).
+- L’extension détaille la collection par rareté, les dates de l’événement et les prix du comptoir quand Kyara les fournit.
+- Sur desktop et Android, le jeu ouvert au premier plan dispose de sa propre commande audio. Les comptes en arrière-plan restent muets sur les appareils compatibles.
+
+### Modifié
+
+- Dans le panneau de l’extension, chaque booster a sa fiche et son bouton d’ouverture. La barre du bas garde les six onglets accessibles pendant le défilement.
+- Sur Android, la collection Kyara Records est accessible sous les trophées du tableau de bord.
+- Sur desktop, la sélection d’un compte filtre le tableau de bord, les collections, l’activité et l’économie. L’affichage Mini et la galerie de cartes respectent les préférences de réduction des animations.
+
+### Corrigé
+
+- Les recommandations tiennent compte des limites journalières des packs et les opérations du marché des plafonds propres au compte.
+- L’ouverture automatique évite de répéter une demande dont le résultat reste incertain.
+- Sur desktop, passer d’un compte à l’autre dans le cockpit conserve le mode et les réglages de chacun. Les échanges automatiques vérifient les deux profils et les raretés autorisées.
+- Les achats sur la liste d’envies et pour la Renaissance ont des autorisations distinctes. Les annonces sont revérifiées avant l’achat. Une pause arrête la série après la réponse en cours.
+- Le cockpit intégré indique la version de l’extension embarquée. Chrome attend la disponibilité effective de la mise à jour et la fin des actions en cours avant de recharger l’extension.
+
 ## Extension 2.8.29, Desktop 1.3.11 et Android 1.3.1
 
 ### Corrigé

@@ -1,37 +1,33 @@
-/* Kyara Manager Desktop — 10/10 Frosted Account Cards (Self-Contained, Align-Start Grid) */
-.accounts-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
-  gap: 16px;
-  align-items: start;
-}
-.accounts-grid--single {
-  grid-template-columns: minmax(0, 740px);
-  justify-content: center;
-  margin-top: 6px;
-}
-
 .acc-card {
-  background: var(--d-surface);
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: 14px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: var(--shadow-card);
-  transition: border-color 140ms ease, transform 140ms ease;
+  container: account-card / inline-size;
 }
-.acc-card:hover { border-color: var(--line2); }
-.acc-card.is-selected { border-color: var(--line3); }
 .acc-card--needs-login { border-color: var(--warn-line); }
-
-.acc-card__ribbon { height: 3px; width: 100%; background: var(--raise); }
-.acc-card__ribbon.is-live { background: linear-gradient(90deg, var(--ok), var(--cyan)); }
-.acc-card__ribbon.is-sim { background: linear-gradient(90deg, var(--warn), var(--acc)); }
-.acc-card__ribbon.is-paused { background: var(--line2); }
-.acc-card__ribbon.is-login { background: linear-gradient(90deg, var(--warn), var(--danger)); }
+.acc-records {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin: 10px 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg2);
+  color: var(--fg);
+  font: 600 12px var(--body);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.acc-records:not(:disabled):hover { border-color: var(--cyan); }
+.acc-records:disabled { cursor: wait; opacity: .7; }
+.acc-records span { color: var(--fg2); white-space: nowrap; }
+.acc-records strong { margin-left: auto; }
+.acc-records strong, .acc-records svg:first-child { color: var(--cyan); }
 
 .card-head {
   padding: 15px 18px;
@@ -68,13 +64,10 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .acc-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.acc-avatar--prestige {
-  box-shadow: 0 0 0 1.5px rgba(245, 184, 46, 0.72), 0 0 12px rgba(245, 184, 46, 0.24);
-}
 .acc-title-stack { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .acc-title-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .acc-card__name { font-family: var(--disp); font-size: 14.5px; font-weight: 700; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.acc-card__meta-line { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--mut); font-weight: 500; }
+.acc-card__meta-line { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--fg2); font-weight: 500; }
 .acc-card__album-tag { font-family: var(--mono); font-size: 10.5px; color: var(--fg2); }
 .acc-rebirth-pill {
   font-family: var(--mono);
@@ -82,7 +75,7 @@
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 999px;
-  color: #fde68a;
+  color: var(--gold);
   background: rgba(251, 191, 36, 0.14);
   border: 1px solid rgba(251, 191, 36, 0.35);
   flex-shrink: 0;
@@ -95,7 +88,7 @@
   border-bottom: 1px solid var(--line);
 }
 .stat-col {
-  padding: 13px 16px;
+  padding: 13px 14px;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -113,9 +106,9 @@
   gap: 5px;
 }
 .stat-col__lbl-left { display: inline-flex; align-items: center; gap: 5px; }
-.stat-col__val { font-family: var(--mono); font-size: 15.5px; font-weight: 700; color: var(--fg); }
+.stat-col__val { font-family: var(--disp); font-size: 18px; font-weight: 700; color: var(--fg); }
 .stat-col__val--ready { color: var(--ok); }
-.stat-col__sub { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-col__sub { font-size: 12px; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .pity-bar {
   width: 100%;
@@ -167,23 +160,6 @@
   animation: km-delta-rise 850ms var(--ease-out-quint) forwards;
 }
 
-.stat-col__val--ready { position: relative; display: inline-block; width: fit-content; color: var(--ok); }
-@keyframes km-ready-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.95; } }
-.stat-col__val--ready::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2px;
-  height: 1.5px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--ok), var(--cyan));
-  animation: km-ready-breathe 2.6s ease-in-out infinite;
-}
-:root.km-window-hidden .stat-col__val--ready::after {
-  animation-play-state: paused !important;
-}
-
 /* Pilot & Behavior Controls Row */
 .pilot-row {
   padding: 13px 16px;
@@ -194,16 +170,16 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.pilot-row.is-active { background: rgba(46, 229, 157, 0.045); }
+
 .pilot-row__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .pilot-row__title { font-size: 13px; font-weight: 600; color: var(--fg); display: flex; align-items: center; gap: 8px; }
-.pilot-row__sub { font-size: 11.5px; color: var(--mut); line-height: 1.4; }
+.pilot-row__sub { font-size: 12px; color: var(--fg2); line-height: 1.4; }
 
 .master-switch {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px 6px 8px;
+  padding: 7px 10px;
   border-radius: 999px;
   border: 1px solid var(--line2);
   background: var(--raise);
@@ -213,6 +189,7 @@
   flex-shrink: 0;
 }
 .master-switch.is-on { border-color: var(--ok-line); background: var(--ok-soft); color: var(--ok-ink); }
+.pilot-row .master-switch:disabled { cursor: not-allowed; color: var(--fg2); }
 
 /* Single Clean Segmented Control for Safe Presets */
 .presets-row-bar {
@@ -277,11 +254,23 @@
 .card-accordion__trigger:focus:not(:focus-visible) { outline: none; box-shadow: none; }
 .card-accordion__trigger:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--focus-ring); }
 
+.card-accordion {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 200ms var(--ease-out-quint), opacity 150ms ease;
+}
+.card-accordion[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
 .card-accordion__body {
-  border-top: 1px solid var(--line);
+  min-height: 0;
+  overflow: hidden;
+  box-shadow: inset 0 1px var(--line);
   display: flex;
   flex-direction: column;
 }
+.card-accordion__body > * { flex-shrink: 0; }
 .module-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .module-row {
   padding: 10px 16px;
@@ -346,3 +335,23 @@
 }
 .acc-login-cta__text { font-size: 12.5px; color: var(--fg2); line-height: 1.5; }
 .connection-guide { border-color: var(--warn-line); background: var(--panel); padding: 10px 14px; }
+
+.card-head .btn { min-height: 32px; }
+.acc-card__meta-line > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc-card__meta-line { max-width: 100%; }
+.acc-title-stack { overflow: hidden; }
+.acc-card .card-accordion__trigger { font-size: 12.5px; color: var(--fg2); min-height: 40px; }
+@container account-card (width < 525px) {
+  .card-head .acc-game-label { display: none; }
+}
+
+@container account-card (width < 460px) {
+  .card-head { padding-inline: 12px; }
+  .stat-col { padding: 12px 10px; }
+  .stat-col__lbl { flex-wrap: wrap; gap: 2px; }
+  .stat-col__val { font-size: 16px; }
+  .stat-col__sub { font-size: 11px; }
+  .acc-card__album-tag, .acc-card__meta-line span:nth-child(2) { display: none; }
+  .card-head .btn { padding-inline: 8px; }
+  .acc-card__name { font-size: 14px; }
+}

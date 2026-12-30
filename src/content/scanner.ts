@@ -11,6 +11,9 @@ const MARKET_PRICE_NEG_CACHE_TTL_MS = 5 * 60 * 1000;
 
 let previousTradesCount = 0;
 let lastScannedListingsCount = 0;
+const WISH_PROBE_LIMIT = 20;
+// Preview refreshes must not consume the next group scheduled for automatic checks.
+const nextWishId = { preview: 0, watch: 0 };
 
 function pickNum(allowZero: boolean, ...vals: unknown[]): number | null {
   for (const v of vals) {
@@ -95,7 +98,7 @@ export async function scanMarketDealsInternal(
   ownedSet: Set<number>,
   wishlistMap: Map<number, any> = new Map(),
   userChakra = 0,
-  options: { rarity?: string; focusRarities?: Rarity[] } = {}
+  options: { rarity?: string; focusRarities?: Rarity[]; autoBuy?: boolean } = {}
 ): Promise<any[]> {
   const queries = [
     '/market/listings?sort=newest&pageSize=50&page=1',
@@ -158,19 +161,20 @@ export async function scanMarketDealsInternal(
   }
 
   if (wishlistMap && wishlistMap.size > 0) {
-    const wishIds: number[] = [];
-    const seenWishIds = new Set<number>();
+    const candidates = new Set<number>();
     for (const [key, wish] of wishlistMap.entries()) {
+      if (options.autoBuy && (!state.currentSettings.wishlistAutoBuyEnabled || wish?.autoBuy !== true)) continue;
       const cid = Number(wish?.characterId ?? wish?.id ?? key);
-      if (!Number.isFinite(cid) || cid <= 0) continue;
-      if (ownedSet?.has(cid)) continue;
-      if (seenWishIds.has(cid)) continue;
-      seenWishIds.add(cid);
-      wishIds.push(cid);
-      if (wishIds.length >= 20) break;
+      if (Number.isSafeInteger(cid) && cid > 0 && !ownedSet?.has(cid)) candidates.add(cid);
     }
-    if (wishIds.length > 0) {
-      const wishResults = await mapLimit(wishIds, 4, async (cid) => {
+    if (candidates.size > 0) {
+      const ids = [...candidates];
+      const lane = options.autoBuy ? 'watch' : 'preview';
+      const start = Math.max(0, ids.indexOf(nextWishId[lane]));
+      const wishIds = ids.slice(start, start + WISH_PROBE_LIMIT);
+      nextWishId[lane] = ids[start + wishIds.length] ?? ids[0];
+      const wishResults = await mapLimit(wishIds, scanConc, async (cid) => {
+        if ((state.apiCooldownUntil || 0) > Date.now()) return [];
         try {
           const res = await kyaraApi(
             `/market/listings?characterId=${cid}&type=fixed&sort=price_asc&pageSize=3`,

@@ -44,12 +44,16 @@ export function isResaleBlocked(entry: any, now = Date.now()): boolean {
 
 export function computeRecyclableCopies(entry: any, activeListedQty = 0, keepCopies = 1): number {
   if (!entry || entry.pinned) return 0;
+  if (!Number.isFinite(Number(entry.qty))) return 0;
   const qty = Math.max(0, Math.floor(Number(entry.qty) || 0));
   const keep = Math.max(1, Math.floor(Number(keepCopies) || 1));
   if (qty <= keep) return 0;
   const locked = Math.max(0, Math.floor(Number(entry.locked ?? entry.lockedQty) || 0));
   const listed = Math.max(0, Math.floor(Number(activeListedQty) || 0));
-  return Math.max(0, qty - locked - listed - keep);
+  const byFormula = Math.max(0, qty - locked - listed - keep);
+  if (entry.recyclable == null) return byFormula;
+  const allowed = Number(entry.recyclable);
+  return Number.isSafeInteger(allowed) && allowed >= 0 ? Math.min(byFormula, allowed) : 0;
 }
 
 export function computeSpareCopies(entry: any, activeListedQty = 0, keepCopies = 1): number {

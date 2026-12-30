@@ -62,6 +62,40 @@ describe('snapshot integrity', () => {
     await Promise.all([first, second]);
     expect(mocks.api.mock.calls.filter(([path]) => path === '/me/bootstrap')).toHaveLength(1);
   });
+
+  it('keeps Records, account limits and card quantities separate across V3 accounts', async () => {
+    const { data } = mockChrome();
+    const normal = mocks.api.getMockImplementation()!;
+    const soundEvent = {
+      id: 'kyara-records-2026', end: '2027-01-29T22:00:00.000Z', counterUntil: '2027-02-01T22:00:00.000Z'
+    };
+    const marketLimits = { listings: 0, buyOrders: 20, trades: 20 };
+    const { refreshDashboardSnapshot } = await import('../src/content/snapshot');
+    let account = 1;
+    mocks.api.mockImplementation(async (path) => {
+      if (path === '/me/bootstrap') return { me: { id: account, marketLimits } };
+      if (path === '/config') return { catalogSize: 7000, soundEvent };
+      if (path === '/me/collection?lean=1') return [{ characterId: 31, qty: 3 }, { characterId: 32, qty: 1 }];
+      if (path === '/me/sounds') {
+        if (account === 2) throw new Error('Temporary outage');
+        return { total: 3, notes: 0, owned: [31], event: { ...soundEvent, chance: 0.1 } };
+      }
+      return normal(path);
+    });
+
+    await refreshDashboardSnapshot();
+    expect(data.kmDashboard).toMatchObject({
+      me: { id: 1, marketLimits }, soundEvent, sounds: { total: 3, notes: 0, owned: 1 },
+      collectionStats: { totalCards: 4, uniqueOwned: 2, catalogSize: 7000 },
+      duplicates: []
+    });
+    // Unknown IDs from a stale character catalog must not enter the trading inventory.
+    expect(data.kmOwnedCounts).toEqual({});
+    account = 2;
+    await refreshDashboardSnapshot();
+    expect(data.kmDashboard.me.id).toBe(2);
+    expect(data.kmDashboard.sounds).toBeUndefined();
+  });
   it.each(['/me/collection?lean=1', '/me/market'])('does not replace missing %s data with an empty collection', async (failedPath) => {
     const { data } = mockChrome({ kmDashboard: { marker: 'last-good-snapshot' } });
     const implementation = mocks.api.getMockImplementation()!;
@@ -74,6 +108,48 @@ describe('snapshot integrity', () => {
     expect(data.kmDashboard).toEqual({ marker: 'last-good-snapshot' });
     expect(mocks.sale).not.toHaveBeenCalled();
   });
+  it('accepts lean quantity aliases without mixing stale inventory, market or sound ids across profiles', async () => {
+    const { data } = mockChrome();
+    const normal = mocks.api.getMockImplementation()!;
+    let id = 'a';
+    mocks.api.mockImplementation(async (path) => {
+      if (path === '/me/bootstrap') return { me: { id } };
+      if (path === '/me/collection?lean=1') return id === 'a'
+        ? [{ id: '42', count: '2' }, { characterId: 7, quantity: 3 }, { id: 8 }, { id: 9, qty: 0 }]
+        : [{ characterId: 10, qty: 1 }];
+      if (path === '/me/sounds') return { total: 3, notes: id === 'a' ? 0 : 7, owned: id === 'a' ? [] : [42] };
+      if (path === '/me/market') return { listings: id === 'a' ? [{ id: 'a1', characterId: 7, price: 20, status: 'active' }] : [] };
+      return normal(path);
+    });
+    const { refreshDashboardSnapshot } = await import('../src/content/snapshot');
+    for (id of ['a', 'b', 'a']) {
+      await refreshDashboardSnapshot();
+      expect(data.kmOwnedIds).toEqual(id === 'a' ? [42, 7, 8] : [10]);
+      expect(data.kmDashboard.collectionStats.totalCards).toBe(id === 'a' ? 6 : 1);
+      expect(data.kmDashboard.sounds.notes).toBe(id === 'a' ? 0 : 7);
+    }
+    expect(mocks.api.mock.calls.some(([path]) => path === '/market/listings/a1')).toBe(false);
+    expect(mocks.sale).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { rows: [{ id: 42, qty: 1 }, { id: '42', qty: 4 }] },
+    { rows: [{ id: 7, qty: 2.5 }] },
+    { rows: [{ id: 7, quantity: null }] },
+    { rows: [{ id: 7, qty: 1, count: 2 }] },
+    { rows: [{ id: true, qty: 1 }] },
+    { rows: [null] }
+  ])('keeps the previous snapshot on ambiguous collection rows $rows', async ({ rows }) => {
+    const { data } = mockChrome({ kmDashboard: { marker: 'ok' }, kmOwnedIds: [9] });
+    const normal = mocks.api.getMockImplementation()!;
+    mocks.api.mockImplementation(async path => path === '/me/collection?lean=1' ? rows : normal(path));
+    const { refreshDashboardSnapshot } = await import('../src/content/snapshot');
+    await expect(refreshDashboardSnapshot()).rejects.toThrow('Synchronisation incomplète');
+    expect(data.kmDashboard).toEqual({ marker: 'ok' });
+    expect(data.kmOwnedIds).toEqual([9]);
+    expect(mocks.sale).not.toHaveBeenCalled();
+  });
+
   it('only records a disappeared listing when the server confirms sold', async () => {
     mockChrome();
     market = { listings: [{ id: 'a', characterId: 1, status: 'active', price: 100, endsAt: new Date(Date.now() + 3600000).toISOString() }] };

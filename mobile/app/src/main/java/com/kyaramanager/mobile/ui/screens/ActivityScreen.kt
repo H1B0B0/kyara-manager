@@ -99,7 +99,7 @@ fun ActivityScreen(
             val matchesAcc = journalAccountId == "ALL" || entry.accountId == journalAccountId
             val kindLow = entry.kind.lowercase(Locale.ROOT)
             val matchesCat = when (journalFilter) {
-                "DROPS" -> kindLow in setOf("drop", "open", "advent") ||
+                "DROPS" -> kindLow in setOf("drop", "open", "booster", "advent") ||
                     matchesJournalKeywords(entry, "drop", "tirage", "pull", "tirada", "mythique", "mythic", "mítica", "légendaire", "legendary", "legendaria", "avent", "advent", "adviento", "noël", "cadeau")
                 "MARKET" -> kindLow in setOf("sell", "sold", "buy", "recycle", "market", "trade") ||
                     matchesJournalKeywords(entry, "vente", "vendu", "sold", "sell", "venta", "listed", "achat", "bought", "purchas", "compr", "marché", "market", "mercado", "recycl", "recicl")
@@ -412,7 +412,7 @@ private fun classifyJournalVisual(entry: JournalEntry): Pair<androidx.compose.ui
         kindLow == "advent" ||
             matchesJournalKeywords(entry, "avent", "advent", "adviento", "noël", "cadeau") ->
             ObsidianColors.Emerald to stringResource(R.string.screen_journal_badge_advent)
-        kindLow in setOf("drop", "open") ||
+        kindLow in setOf("drop", "open", "booster") ||
             matchesJournalKeywords(entry, "drop", "tirage", "pull", "tirada", "mythique", "mythic", "mítica", "légendaire", "legendary", "legendaria") ->
             ObsidianColors.Gold to stringResource(R.string.screen_journal_badge_drop)
         kindLow in setOf("sell", "sold", "buy", "recycle", "market", "trade") ||

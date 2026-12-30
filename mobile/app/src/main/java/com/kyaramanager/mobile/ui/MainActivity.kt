@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
-        requestNotificationPermissionIfNeeded()
+        if (savedInstanceState == null) requestNotificationPermissionIfNeeded()
         handleIntentExtra(intent)
 
         setContent {
@@ -343,6 +343,7 @@ private fun KyaraMobileRoot(
                             onBack = { runtime.webViewPool.goBack(state.selectedAccountId) },
                             onReload = { runtime.webViewPool.reload(state.selectedAccountId) },
                             onHome = { runtime.webViewPool.loadUrl(state.selectedAccountId, AccountWebViewPool.KYARA_HOME_URL) },
+                            onToggleAudio = if (runtime.webViewPool.supportsAudioMute) runtime::toggleKyaraAudio else null,
                             onViewportBoundsChanged = { liveViewportBounds = it }
                         )
                     } else {
@@ -383,6 +384,11 @@ private fun KyaraMobileRoot(
                                     onSyncAccount = { runtime.syncAccount(it) },
                                     onOpenKyara = { id ->
                                         runtime.selectAccount(id)
+                                        runtime.setActiveTab(MobileTab.KYARA_LIVE)
+                                    },
+                                    onOpenSounds = { id ->
+                                        runtime.selectAccount(id)
+                                        runtime.webViewPool.loadUrl(id, AccountWebViewPool.KYARA_SOUNDS_URL)
                                         runtime.setActiveTab(MobileTab.KYARA_LIVE)
                                     },
                                     onOpenCockpit = { id ->

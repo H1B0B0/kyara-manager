@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.FilterChip
@@ -54,6 +56,7 @@ fun KyaraLiveScreen(
     onBack: () -> Unit,
     onReload: () -> Unit,
     onHome: () -> Unit,
+    onToggleAudio: (() -> Unit)?,
     onViewportBoundsChanged: (IntRect) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -134,6 +137,17 @@ fun KyaraLiveScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (onToggleAudio != null) {
+                    val muted = state.prefs.kyaraAudioMuted
+                    IconButton(onClick = onToggleAudio, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = stringResource(if (muted) R.string.screen_kyara_unmute else R.string.screen_kyara_mute),
+                            tint = if (muted) cs.onSurfaceVariant else cs.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 

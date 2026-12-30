@@ -1,6 +1,15 @@
 import type { AccountSnapshot } from '../shared/types';
+import { resolveListingLimit } from '../../../src/lib/analytics/limits';
 
 export const MYTHIC_PITY_CAP = 250;
+
+const avatarColors = ['#864a44', '#415c85', '#27695b', '#70517f'];
+
+export function accountAvatarColor(label: string): string {
+  let sum = 0;
+  for (let i = 0; i < label.length; i++) sum += label.charCodeAt(i);
+  return avatarColors[sum % avatarColors.length];
+}
 
 /** Normalizes relative Kyara asset paths (/uploads/...) to absolute HTTPS URLs. */
 export function normalizeKyaraAssetUrl(raw: unknown): string | null {
@@ -125,7 +134,7 @@ export function extractAccountMetrics(snap: AccountSnapshot, now = Date.now()): 
         ? Date.parse(String(rawNextFree))
         : NaN;
   const nextFreeAt = synced && Number.isFinite(parsedNextFree) ? parsedNextFree : null;
-  const listingsMax = Math.max(1, Math.min(10, Number(snap.settings?.autoSellMaxListings || 10)));
+  const listingsMax = resolveListingLimit(snap.settings, me);
 
   return {
     synced,

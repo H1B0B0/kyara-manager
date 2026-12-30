@@ -6,6 +6,10 @@ object ChromeShimScript {
     const val ASSET_ORIGIN = "https://appassets.androidplatform.net"
     const val EXT_BASE_URL = "$ASSET_ORIGIN/assets/extension/"
 
+    internal fun manifestVersion(json: String): String = runCatching {
+        JSONObject(json).getString("version").takeIf { it.matches(Regex("""\d+\.\d+\.\d+(?:\.\d+)?""")) }
+    }.getOrNull() ?: "0.0.0"
+
     fun buildShimBootstrap(accountId: String, role: String, appVersion: String): String {
         val accJson = JSONObject.quote(accountId)
         val roleJson = JSONObject.quote(role)
@@ -13,12 +17,13 @@ object ChromeShimScript {
         val baseUrlJson = JSONObject.quote(EXT_BASE_URL)
         return """
 (() => {
-  if (globalThis.__kmAndroidShimReady && globalThis.__kmAndroidAccountId === $accJson && globalThis.__kmAndroidRole === $roleJson) {
+  if (globalThis.__kmAndroidShimReady && globalThis.__kmAndroidAccountId === $accJson && globalThis.__kmAndroidRole === $roleJson && globalThis.__kmAndroidExtensionVersion === $verJson) {
     return;
   }
   globalThis.__kmAndroidShimReady = true;
   globalThis.__kmAndroidAccountId = $accJson;
   globalThis.__kmAndroidRole = $roleJson;
+  globalThis.__kmAndroidExtensionVersion = $verJson;
   if (typeof globalThis.__kmMobileLiveVisible !== 'boolean') {
     globalThis.__kmMobileLiveVisible = false;
   }

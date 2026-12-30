@@ -30,6 +30,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
   const [selectedChar, setSelectedChar] = useState<any>(null);
   const [showAuto, setShowAuto] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [savingConsent, setSavingConsent] = useState(false);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [catalogList, setCatalogList] = useState<any[]>([]);
@@ -132,6 +133,30 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
     } else { onToast(res?.error || t('panelWishlistCouldNotAddTheCard')); }
   };
 
+  const consentControl = (item: WishlistItem) => {
+    if (!Number.isSafeInteger(item.budgetChakra) || item.budgetChakra <= 0) return null;
+    const label = t('panelWishlistAutoBuyLimit', { price: formatNumber(item.budgetChakra) });
+    const toggle = async (enabled: boolean) => {
+      setSavingConsent(true);
+      try {
+        const { characterId, name, rarity, series, budgetChakra } = item;
+        const res = await onAddWish({ characterId, name, rarity, series, budgetChakra, autoBuy: enabled });
+        if (!res?.ok) onToast(res?.error || t('panelWishlistCouldNotAddTheCard'));
+      } catch {
+        onToast(t('panelWishlistCouldNotAddTheCard'));
+      } finally {
+        setSavingConsent(false);
+      }
+    };
+    return (
+      <label className="check-row" title={t('panelWishlistAllowAutoBuyingWithinTheBudgetWhen')}>
+        <input type="checkbox" checked={item.autoBuy === true} disabled={savingConsent || submitting}
+          aria-label={`${item.name} · ${label}`} onChange={(e) => void toggle(e.target.checked)} />
+        <span>{label}</span>
+      </label>
+    );
+  };
+
   const handleBuyWish = async (item: WishlistItem) => {
     if (!item.bestListingId || !item.lowestMarketPrice) return;
     setBuyingId(item.bestListingId);
@@ -139,6 +164,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
     const res = await sendCommand({
       type: 'km:cmd:buy-listing',
       listingId: item.bestListingId,
+      characterId: item.characterId,
       price: item.lowestMarketPrice,
       name: item.name
     });
@@ -289,6 +315,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                   </div>
                 )}
 
+                {consentControl(w)}
                 <div className="wishlist-card__footer">
                   <span className={`wishlist-status-pill ${canBuy ? 'is-deal' : ''}`}>
                     {hasPrice ? (
@@ -342,6 +369,7 @@ export const WishlistTab: React.FC<WishlistTabProps> = ({
                       <RarityPill rarity={w.rarity || 'C'} />
                       <strong>{w.name}</strong>
                       {w.series && <span className="sub-meta">{w.series}</span>}
+                      {consentControl(w)}
                     </td>
                     <td data-label={t('thWishFloor')} className="num font-mono">
                       {hasPrice ? <strong>{w.lowestMarketPrice} ◆</strong> : <span style={{ color: 'var(--mut)' }}>—</span>}

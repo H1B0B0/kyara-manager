@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { TabId } from './components/Navigation';
 import { Header } from './components/Header';
 import { KpiGrid } from './components/KpiGrid';
-import { Navigation } from './components/Navigation';
+import { Navigation, TABS } from './components/Navigation';
 import { Toast } from './components/Toast';
 import { AutopilotTab } from './components/tabs/AutopilotTab';
 import { DuplicatesTab } from './components/tabs/DuplicatesTab';
@@ -18,10 +18,11 @@ import { useBestPulls } from './hooks/useBestPulls';
 import { UpdateNotice } from './components/UpdateNotice';
 import { ReleaseNotesHistory } from './components/ReleaseNotesHistory';
 import { t } from '../lib/i18n';
+import { resolveListingLimit } from '../lib/analytics/limits';
 import { useExtensionReleaseNotes } from './hooks/useExtensionReleaseNotes';
 import { openDesktopReleaseUrl } from './components/DesktopPromoBanner';
 
-const VALID_TABS: readonly TabId[] = ['autopilot', 'duplicates', 'market', 'wishlist', 'boosters', 'settings'];
+const VALID_TABS: readonly TabId[] = TABS.map(tab => tab.id);
 
 function resolveInitialTab(): TabId {
   const raw = new URLSearchParams(window.location.search).get('tab');
@@ -74,7 +75,20 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  const mainRef = React.useRef<HTMLElement>(null);
+  const tabScroll = React.useRef<Partial<Record<TabId, number>>>({});
+  React.useLayoutEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = tabScroll.current[activeTab] ?? 0;
+  }, [activeTab]);
+
   const handleTabChange = (tab: TabId) => {
+    if (mainRef.current) {
+      if (tab === activeTab) {
+        mainRef.current.scrollTop = 0;
+        return;
+      }
+      tabScroll.current[activeTab] = mainRef.current.scrollTop;
+    }
     const prevIdx = VALID_TABS.indexOf(activeTab);
     const nextIdx = VALID_TABS.indexOf(tab);
     setTabDir(nextIdx > prevIdx ? 'forward' : nextIdx < prevIdx ? 'backward' : 'none');
@@ -110,13 +124,13 @@ export const App: React.FC = () => {
 
         <KpiGrid
           dashboard={dashboard}
-          maxListings={settings.autoSellMaxListings || 10}
+          maxListings={resolveListingLimit(settings, dashboard?.me)}
           drawer={drawer}
           isHomeTab={activeTab === 'autopilot'}
         />
       </header>
 
-      <main className="app-main">
+      <main ref={mainRef} className="app-main">
         <UpdateNotice
           onOpenReleaseNotes={openReleaseNotes}
           unreadReleaseNotesVersion={releaseNotes.unreadVersion}
@@ -180,7 +194,7 @@ export const App: React.FC = () => {
               duplicates={duplicates}
               stats={dashboard?.collectionStats}
               activeListings={dashboard?.activeListings || []}
-              maxSlots={settings.autoSellMaxListings || 10}
+              maxSlots={resolveListingLimit(settings, dashboard?.me)}
               pinnedCards={pinnedCards}
               settings={settings}
               onTogglePin={togglePin}
@@ -254,6 +268,8 @@ export const App: React.FC = () => {
           >
             <BoostersTab
               boosters={dashboard?.boosters}
+                sounds={dashboard?.sounds}
+                soundEvent={dashboard?.soundEvent}
               settings={settings}
               renaissance={dashboard?.renaissance}
               onToast={showToast}
@@ -275,6 +291,7 @@ export const App: React.FC = () => {
           >
             <SettingsTab
               settings={settings}
+              marketLimits={dashboard?.me?.marketLimits}
               onUpdateSettings={updateSettings}
               onToast={showToast}
               onOpenReleaseNotes={openReleaseNotes}

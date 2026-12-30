@@ -65,8 +65,12 @@ export function evaluateBoosterPack(
 
   // RateUp handling
   const poolIdSet = poolIds.length > 0 ? new Set<number>(poolIds) : null;
-  const featuredIds = new Set<number>((pack?.rateUp?.characterIds || []).map(Number));
-  const featuredRarities = new Set((pack?.rateUp?.rarities || []) as Rarity[]);
+  const featuredIds = new Set<number>(Array.isArray(pack?.rateUp?.characterIds)
+    ? pack.rateUp.characterIds.map(Number).filter((id: number) => Number.isSafeInteger(id) && id > 0)
+    : []);
+  const featuredRarities = new Set<Rarity>(Array.isArray(pack?.rateUp?.rarities)
+    ? pack.rateUp.rarities.filter((r: Rarity) => RARITIES.includes(r))
+    : []);
   const featuredShare = featuredRarities.size > 0 ? Math.min(1, Math.max(0, Number(pack?.rateUp?.share) || 0)) : 0;
   const missingFeaturedByRarity: Record<Rarity, number> = { C: 0, U: 0, R: 0, E: 0, L: 0, M: 0 };
   const totalFeaturedByRarity: Record<Rarity, number> = { C: 0, U: 0, R: 0, E: 0, L: 0, M: 0 };
@@ -174,7 +178,9 @@ export function evaluateBoosterPack(
   const usesFreePacks = Boolean(pack?.usesFreePacks ?? pack?.price === 0);
   const regularFreeOnly = usesFreePacks ? Number(me?.freePacks ?? 0) : 0;
   const freeLeft = usesFreePacks ? regularFreeOnly + Number(me?.bonusPacks ?? 0) : 0;
-  const dailyLeft = pack?.limit ? Number(packState?.limits?.[packId]?.left ?? pack.limit.perDay) : null;
+  const remaining = packState?.limits?.[packId]?.left ?? pack?.limit?.perDay;
+  const dailyLeft = remaining == null ? null : Math.max(0, Math.floor(Number(remaining) || 0));
+  const featuredPityCount = packState?.featuredPity?.[packId]?.count;
   const chakraPrice = Number(pack?.chakraPrice ?? pack?.price ?? 150);
   const isFreeDailyLimited = !usesFreePacks && !pack?.grantOnly && chakraPrice === 0 && dailyLeft !== null;
 
@@ -231,7 +237,17 @@ export function evaluateBoosterPack(
     cardsByRarity: pack?.cardsByRarity || totalByRarity,
     missingByRarity,
     totalByRarity,
-    goldenEligible: pack?.goldenEligible !== false
+    goldenEligible: pack?.goldenEligible !== false,
+    featuredPity: Number.isSafeInteger(pack?.featuredPity) && pack.featuredPity > 0 ? pack.featuredPity : null,
+    ...(Number.isSafeInteger(featuredPityCount) && featuredPityCount >= 0 ? { featuredPityCount } : {}),
+    dailyLeft,
+    ...(typeof pack?.schedule?.start === 'string' && typeof pack?.schedule?.end === 'string' &&
+      Number.isFinite(Date.parse(pack.schedule.start)) && Number.isFinite(Date.parse(pack.schedule.end))
+      ? { schedule: { start: pack.schedule.start, end: pack.schedule.end } }
+      : {}),
+    ...(featuredIds.size && featuredRarities.size && featuredShare > 0
+      ? { rateUp: { characterIds: [...featuredIds], rarities: [...featuredRarities], share: featuredShare } }
+      : {})
   };
 }
 
@@ -335,7 +351,7 @@ export function rankBoostersForCollection(
       const highB = (b.missingByRarity?.M || 0) + (b.missingByRarity?.L || 0);
       return highB - highA;
     });
-  const recommendedGolden = sortedGolden[0] || sortedEv[0] || null;
+  const recommendedGolden = sortedGolden[0] || null;
 
   const isPityOverride = Boolean(isPityNear && recommendedPity && settings?.autoOpenPitySniper !== false);
   const isGoldenOverride = Boolean(

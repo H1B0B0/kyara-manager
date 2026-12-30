@@ -3,42 +3,12 @@ import type { UpdateState } from '../types/updates';
 const GITHUB_RELEASE_API = 'https://api.github.com/repos/H1B0B0/kyara-manager/releases/latest';
 const REMOTE_POLL_INTERVAL_MS = 15 * 60 * 1000;
 const CWS_AUTO_CHECK_INTERVAL_MS = 60 * 60 * 1000;
-const STAGED_UPDATE_WAIT_MS = 8000;
 const RELOAD_MODAL_DELAY_MS = 2000;
 
 let applying: Promise<void> | null = null;
 let checking: Promise<void> | null = null;
 let remotePolling: Promise<void> | null = null;
 let crxReadyVersion: string | null = null;
-const stagedWaiters = new Set<() => void>();
-
-function notifyStagedWaiters(): void {
-  for (const resolve of stagedWaiters) {
-    resolve();
-  }
-  stagedWaiters.clear();
-}
-
-function waitForStagedUpdate(timeoutMs = STAGED_UPDATE_WAIT_MS): Promise<boolean> {
-  if (crxReadyVersion) return Promise.resolve(true);
-  return new Promise<boolean>((resolve) => {
-    let settled = false;
-    const onReady = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      stagedWaiters.delete(onReady);
-      resolve(true);
-    };
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      stagedWaiters.delete(onReady);
-      resolve(Boolean(crxReadyVersion));
-    }, timeoutMs);
-    stagedWaiters.add(onReady);
-  });
-}
 
 export function isCwsManaged(): boolean {
   return Boolean((chrome.runtime?.getManifest?.() as any)?.update_url);
@@ -54,6 +24,13 @@ async function readUpdate(): Promise<{ kmUpdate?: UpdateState }> {
 
 async function storeUpdate(patch: Partial<UpdateState>): Promise<void> {
   const { kmUpdate } = await readUpdate();
+  // Late polling results must never hide a staged CRX. Busy tabs have already
+  // suspended new actions and rely on the waiting state to finish the update.
+  if (crxReadyVersion && isNewerVersion(crxReadyVersion, chrome.runtime.getManifest().version)) {
+    if (patch.status === 'available' && (patch.source !== 'cws' || patch.availableVersion !== crxReadyVersion)) return;
+    if (patch.status && !['available', 'waiting', 'installing'].includes(patch.status)) return;
+    if (patch.cwsReady === false) return;
+  }
   const cwsManaged = isCwsManaged();
   const next: UpdateState = {
     cwsInstall: cwsManaged,
@@ -72,8 +49,10 @@ async function storeUpdate(patch: Partial<UpdateState>): Promise<void> {
 }
 
 export function isNewerVersion(remote: string, current: string): boolean {
+  const valid = /^v?\d+(?:\.\d+){0,3}$/i;
+  if (!valid.test(remote) || !valid.test(current)) return false;
   const parse = (v: string) =>
-    v.replace(/^v/i, '').split('-')[0].split('.').map((n) => Number.parseInt(n, 10) || 0);
+    v.replace(/^v/i, '').split('.').map(Number);
   const a = parse(remote);
   const b = parse(current);
   const len = Math.max(a.length, b.length, 3);
@@ -96,9 +75,10 @@ async function checkGithubLatestRelease(): Promise<{ version: string; releaseUrl
       });
       if (!res.ok) return null;
       const data: any = await res.json();
-      const rawTag = String(data?.tag_name || data?.name || '').trim();
+      if (data?.draft || data?.prerelease) return null;
+      const rawTag = String(data?.tag_name || '').trim();
       const cleanVersion = rawTag.replace(/^v/i, '');
-      if (!/^\d+\.\d+\.\d+/.test(cleanVersion)) return null;
+      if (!/^\d+\.\d+\.\d+$/.test(cleanVersion)) return null;
       const rawNotes = typeof data?.body === 'string' ? data.body.trim().slice(0, 180) : undefined;
       return {
         version: cleanVersion,
@@ -156,10 +136,11 @@ export function applyPendingUpdate(): Promise<void> {
       return;
     }
     if (kmUpdate.source !== 'cws') return;
-    if (kmUpdate.status === 'waiting' && !crxReadyVersion && kmUpdate.cwsReady === false) {
-      await waitForStagedUpdate(STAGED_UPDATE_WAIT_MS);
-      await storeUpdate({ cwsReady: true, cwsPending: false });
+    if (!isNewerVersion(kmUpdate.availableVersion, chrome.runtime.getManifest().version)) {
+      await storeUpdate({ status: 'idle', source: undefined, availableVersion: undefined, cwsReady: false, cwsPending: false });
+      return;
     }
+    if (!kmUpdate.cwsReady && crxReadyVersion !== kmUpdate.availableVersion) return;
 
     const tabs = await chrome.tabs.query({ url: ['https://kyara.games/*', 'https://*.kyara.games/*'] });
     const results = await Promise.all(tabs.filter((tab) => tab.id !== undefined).map(async (tab) => {
@@ -178,9 +159,26 @@ export function applyPendingUpdate(): Promise<void> {
   return applying;
 }
 
+// A check only discovers a candidate. Chrome signals a staged CRX separately,
+// possibly after the current service worker has stopped.
+async function recordCandidate(version?: string): Promise<void> {
+  if (crxReadyVersion) return applyPendingUpdate();
+  if (!version || !isNewerVersion(version, chrome.runtime.getManifest().version)) {
+    await storeUpdate({ status: 'no_update', source: undefined, availableVersion: undefined, cwsReady: false });
+    return;
+  }
+  await storeUpdate({
+    status: 'waiting', availableVersion: version, source: 'cws', cwsPending: false,
+    cwsReady: false, lastCheckStatus: 'update_available', dismissedVersion: undefined, error: undefined
+  });
+  // onUpdateAvailable can arrive while storage.local.set is pending.
+  if (crxReadyVersion) await updateAvailable(crxReadyVersion);
+}
+
 export async function updateAvailable(version: string): Promise<void> {
+  if (!isNewerVersion(version, chrome.runtime.getManifest().version)) return;
+  if (crxReadyVersion && isNewerVersion(crxReadyVersion, version)) return;
   crxReadyVersion = version;
-  notifyStagedWaiters();
   const { kmUpdate } = await readUpdate();
   const alreadyApplying = Boolean(
     applying &&
@@ -235,7 +233,7 @@ export async function pollForUpdateSilently(force = false): Promise<void> {
       ({ kmUpdate } = await readUpdate());
     }
 
-    if (kmUpdate?.availableVersion && ['waiting', 'installing'].includes(kmUpdate.status)) {
+    if (kmUpdate?.availableVersion && kmUpdate.cwsReady && ['available', 'waiting', 'installing'].includes(kmUpdate.status)) {
       if (kmUpdate.source === 'cws') await applyPendingUpdate();
       return;
     }
@@ -266,22 +264,7 @@ export async function pollForUpdateSilently(force = false): Promise<void> {
             : 'error';
         await storeUpdate({ checkedAt: Date.now(), lastCheckStatus: checkStatus, cwsPending: false });
         if (cws?.status === 'update_available') {
-          const targetVersion = cws.version || kmUpdate?.availableVersion || currentVersion;
-          if (!crxReadyVersion) {
-            await storeUpdate({
-              status: 'waiting',
-              availableVersion: targetVersion,
-              source: 'cws',
-              cwsPending: false,
-              cwsReady: false,
-              lastCheckStatus: 'update_available',
-              dismissedVersion: undefined,
-              error: undefined
-            });
-            await waitForStagedUpdate(STAGED_UPDATE_WAIT_MS);
-            await storeUpdate({ cwsReady: true });
-          }
-          await applyPendingUpdate();
+          await recordCandidate(cws.version);
           return;
         }
       }
@@ -318,7 +301,7 @@ export function checkForUpdate(options: { includeRemote?: boolean; bypassThrottl
       ({ kmUpdate } = await readUpdate());
     }
 
-    if (kmUpdate?.availableVersion && ['available', 'waiting', 'installing'].includes(kmUpdate.status) && kmUpdate.source === 'cws') {
+    if (kmUpdate?.availableVersion && kmUpdate.cwsReady && ['available', 'waiting', 'installing'].includes(kmUpdate.status) && kmUpdate.source === 'cws') {
       await applyPendingUpdate();
       return;
     }
@@ -331,22 +314,7 @@ export function checkForUpdate(options: { includeRemote?: boolean; bypassThrottl
     try {
       const result = await chrome.runtime.requestUpdateCheck();
       if (result.status === 'update_available') {
-        const targetVersion = result.version || kmUpdate?.availableVersion || chrome.runtime.getManifest().version;
-        if (!crxReadyVersion) {
-          await storeUpdate({
-            status: 'waiting',
-            availableVersion: targetVersion,
-            source: 'cws',
-            cwsPending: false,
-            cwsReady: false,
-            lastCheckStatus: 'update_available',
-            dismissedVersion: undefined,
-            error: undefined
-          });
-          await waitForStagedUpdate(STAGED_UPDATE_WAIT_MS);
-          await storeUpdate({ cwsReady: true });
-        }
-        await applyPendingUpdate();
+        await recordCandidate(result.version);
         return;
       }
 

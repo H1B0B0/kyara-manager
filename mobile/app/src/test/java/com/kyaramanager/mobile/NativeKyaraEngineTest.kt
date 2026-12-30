@@ -89,10 +89,11 @@ class NativeKyaraEngineTest {
     fun reservesGuaranteedMythicAndNotifiesOncePerAccountUntilFreshCounterResets() {
         val dir = tempFolder.newFolder("mythic-reserve")
         var store = AccountStore(dir)
+        val accounts = mapOf("a" to "acc-1", "b" to store.createAccount("B").id, "preview" to store.createAccount("Sim").id)
         fun seed(account: String, dryRun: Boolean = false) {
             val daily = JSONObject().put("packId", "daily").put("canOpenNow", true)
             val standard = JSONObject().put("packId", "standard").put("usesFreePacks", true)
-            store.storageSet(account, "local", JSONObject()
+            store.storageSet(accounts.getValue(account), "local", JSONObject()
                 .put("kmNativeAuth", JSONObject().put("token", "synthetic-only"))
                 .put("settings", JSONObject()
                     .put("masterEnabled", true)
@@ -141,9 +142,9 @@ class NativeKyaraEngineTest {
         fun cycle(account: String, expectSuccess: Boolean = true) {
             // Recreate the engine each time to ensure deduplication survives engine restarts.
             val result = NativeKyaraEngine(store, MobileSharedHub(), httpClient = client, onMythicWaiting = {
-                offered.add(it)
+                offered.add(accounts.entries.single { entry -> entry.value == it }.key)
                 canNotify
-            }).runCycle(account)
+            }).runCycle(accounts.getValue(account))
             assertEquals(result.toString(), expectSuccess, result.optBoolean("ok"))
         }
 
@@ -173,6 +174,43 @@ class NativeKyaraEngineTest {
         assertEquals(listOf("a", "a", "b", "a"), offered)
         cycle("a")
         assertEquals(listOf("a", "a", "b", "a"), offered)
+    }
+
+    @Test
+    fun nativePackBatchLogsRecordsSeparatelyFromCharacterPulls() {
+        val store = AccountStore(tempFolder.newFolder("native-records"))
+        val account = "acc-1"
+        store.storageSet(account, "local", JSONObject("""{
+            "kmNativeAuth":{"token":"synthetic-only"},
+            "settings":{"masterEnabled":true,"autoClaimMissionsEnabled":false,"autoClaimAdventEnabled":false,"autoRecycleEnabled":false},
+            "kmDashboard":{"boosters":{"all":[{"packId":"all","usesFreePacks":true}]}}
+        }"""))
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val payload = when (request.url.encodedPath) {
+                "/api/me/bootstrap" -> """{"me":{"id":"primary","freePacks":3,"pity":2}}"""
+                "/api/packs/all/open-many" -> """{"results":[
+                    {"cards":[{"id":42,"name":"Card","rarity":"R","isNew":true}],
+                     "sound":{"sound":{"id":42,"title":"Track A","artist":"Artist","rarity":"L"},"isNew":true,"notes":0}},
+                    {"sound":{"sound":{"id":43,"title":"Track B","artist":"","rarity":"L"},"isNew":false,"notes":3}},
+                    {"sound":{"sound":{"id":44,"title":"Malformed","artist":"X","rarity":"R"},"isNew":false,"notes":1.5}}
+                ]}"""
+                else -> error("Unexpected request")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(payload.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val result = NativeKyaraEngine(store, MobileSharedHub(), httpClient = client).runCycle(account)
+        assertTrue(result.toString(), result.optBoolean("ok"))
+        assertEquals(3, result.getJSONObject("summary").getInt("opened"))
+        assertEquals("Card", store.readPulls(account, "Primary").single().name)
+        val stats = store.storageGet(account, "local", "kmCumulativeStats").getJSONObject("kmCumulativeStats")
+        assertEquals(1, stats.getInt("newCardsPulledCount"))
+        assertEquals(0, stats.getInt("legendariesPulledCount"))
+        val text = store.readJournal(account, "Primary").single().text
+        assertTrue(text.contains("♪ Track A — Artist ★"))
+        assertTrue(text.contains("♪ Track B (+3 notes)"))
+        assertFalse(text.contains("Malformed"))
     }
 
     @Test

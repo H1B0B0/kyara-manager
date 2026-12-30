@@ -38,7 +38,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
   const allowGifts = config?.allowGifts ?? true;
   const protectSister = config?.protectSisterDuplicates ?? true;
   const priorityAccountId = config?.priorityAccountId || '';
-  const rarities = config?.rarities?.length ? config.rarities : [...ALL_RARITIES];
+  const rarities = config?.rarities ?? [...ALL_RARITIES];
   const safeLimit = config?.safeGiftLimit48h ?? status?.quotaLimit48h ?? 2800;
   const [limitDraft, setLimitDraft] = useState(String(safeLimit));
   useEffect(() => {
@@ -132,7 +132,7 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
           <button
             type="button"
             className="btn btn--sm btn--primary"
-            disabled={running}
+            disabled={running || !rarities.length || swapsCount + giftsCount === 0}
             onClick={onRunNow}
           >
             <Play size={11} aria-hidden="true" /> {running ? t('content.trades.running') : t('content.trades.run')}
@@ -140,6 +140,9 @@ export const AutoTradeBar: React.FC<AutoTradeBarProps> = ({
         </div>
       </div>
 
+      <div className="autotrade-status-line">
+        <span>{t('trades.scopeNote')}</span>
+      </div>
       <div className="autotrade-kpi-row">
         <span className="autotrade-kpi mono-num">
           <b>{cardsTransferred.toLocaleString(locale)}</b> {t('content.trades.transferred')}

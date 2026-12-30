@@ -170,6 +170,20 @@ describe('in-page-bars tactical bar refresh & wiki price fallback', () => {
     mockChrome();
   });
 
+  it('only requests a read-only scan from the in-game market bar', async () => {
+    const dom = installMiniDom('/marche');
+    const sendMessage = vi.fn().mockResolvedValue({ ok: true });
+    (globalThis as any).chrome.runtime.sendMessage = sendMessage;
+    const { renderInPageBars } = await import('../src/content/in-page-bars');
+    renderInPageBars({
+      ownedIds: new Set(), wishlistIds: new Set(), pinnedIds: new Set(), duplicateById: new Map(),
+      dashboard: {}, settings: { masterEnabled: true, autoBuyMissingEnabled: true }
+    });
+    const bar = dom.doc.getElementById('km-inpage-market-bar');
+    bar!.querySelectorAll('button').find(button => button.textContent.includes('Scanner'))!.click();
+    expect(sendMessage.mock.calls).toEqual([[{ type: 'km:cmd:scan-deals' }]]);
+  });
+
   it('replaces the wiki bar on SPA navigation /wiki/101 -> /wiki/202 and uses median30d when median7d is null', async () => {
     const dom = installMiniDom('/wiki/101');
     const sendMessage = vi.fn().mockResolvedValue({ ok: true });

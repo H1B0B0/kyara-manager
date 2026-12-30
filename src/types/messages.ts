@@ -19,7 +19,7 @@ export type ExtensionCommand =
   | { type: 'km:cmd:single-sell'; characterId: number; price: number; durationHours?: number }
   | { type: 'km:cmd:single-recycle'; characterId: number; qty?: number; name?: string }
   | { type: 'km:cmd:cancel-listing'; listingId: string; name?: string }
-  | { type: 'km:cmd:buy-listing'; listingId: string; price: number; name?: string }
+  | { type: 'km:cmd:buy-listing'; listingId: string; characterId?: number; price: number; name?: string }
   | { type: 'km:cmd:toggle-pin'; characterId: number }
   | { type: 'km:cmd:wishlist-add'; characterId: number; name: string; series?: string; rarity?: string; budgetChakra?: number; autoBuy?: boolean }
   | { type: 'km:cmd:wishlist-remove'; characterId: number }
@@ -49,5 +49,6 @@ export interface CommandResponse {
   openRes?: { openedCount: number; newCardsCount: number };
   isPinned?: boolean;
   wishlist?: WishlistItem[];
+  alreadyAdded?: boolean;
   kmUpdate?: UpdateState;
 }

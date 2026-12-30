@@ -144,7 +144,8 @@ function getDesktopHub(): DesktopHubBridge | null {
 
 export async function kyaraApi<T = any>(
   path: string,
-  { method = 'GET', body, withPass = false, extraHeaders = {}, auth = true, priority = 'normal', bypassSharedMarketCache = false }: KyaraApiOptions = {}
+  { method = 'GET', body, withPass = false, extraHeaders = {}, auth = true, priority = 'normal',
+    bypassSharedMarketCache = false, acceptCachedResponse, canWrite }: KyaraApiOptions = {}
 ): Promise<T> {
   const isWrite = method !== 'GET';
   if (state.disposed || !chrome.runtime?.id) throw new Error('Extension rechargée. Actualise cet onglet Kyara.');
@@ -155,7 +156,7 @@ export async function kyaraApi<T = any>(
   if (desktopHub?.getSharedCache) {
     try {
       const cached = await desktopHub.getSharedCache(path);
-      if (cached?.hit && cached.data !== undefined) {
+      if (cached?.hit && cached.data !== undefined && (!acceptCachedResponse || acceptCachedResponse(cached.data))) {
         return cached.data as T;
       }
     } catch {}
@@ -189,6 +190,7 @@ export async function kyaraApi<T = any>(
 
     if (state.disposed || !chrome.runtime?.id) throw new Error('Extension rechargée. Actualise cet onglet Kyara.');
     if (isWrite && state.currentSettings.dryRun) throw new Error('Mode simulation actif : action annulée.');
+    if (isWrite && canWrite && !canWrite()) throw new Error('Action annulée avant envoi.');
     const siteAuth = readSiteAuth();
     const headers: Record<string, string> = {
       Accept: 'application/json',

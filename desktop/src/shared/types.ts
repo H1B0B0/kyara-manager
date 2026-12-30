@@ -135,6 +135,8 @@ export interface ViewportBounds {
   width: number;
   height: number;
   cockpitExpanded?: boolean;
+  gameMuted?: boolean;
+  accountId?: string;
 }
 
 export interface CockpitDrawerBounds {

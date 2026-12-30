@@ -366,7 +366,7 @@ export const DuplicatesTab: React.FC<DuplicatesTabProps> = ({
         </div>
 
         <div className="slot-rack" aria-label={t('panelDuplicatesOfSlots', { p1: activeListings.length, p2: maxSlots })}>
-          {Array.from({ length: maxSlots || 10 }).map((_, i) => (
+          {Array.from({ length: maxSlots ?? 10 }).map((_, i) => (
             <div
               key={i}
               className={`slot-rack__seg ${i < activeListings.length ? 'is-filled' : 'is-free'}`}

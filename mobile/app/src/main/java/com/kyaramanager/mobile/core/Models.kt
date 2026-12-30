@@ -22,6 +22,13 @@ data class AccountRecord(
 )
 
 @Immutable
+data class SoundCollection(
+    val owned: Int,
+    val total: Int,
+    val notes: Int
+)
+
+@Immutable
 data class AccountSummaryStats(
     val chakra: Int = 0,
     val boostersCount: Int = 0,
@@ -29,6 +36,8 @@ data class AccountSummaryStats(
     val bonusPacks: Int = 0,
     val marketActive: Int = 0,
     val marketMax: Int = 10,
+    val marketListingLimit: Int = 10,
+    val sounds: SoundCollection? = null,
     val pity: Int = 0,
     val ownedCount: Int = 0,
     val totalCatalog: Int = 0,
@@ -111,6 +120,7 @@ data class MobilePrefs(
     val keepWakeLock: Boolean = false,
     val localDropAlerts: Boolean = true,
     val localMarketAlerts: Boolean = false,
+    val kyaraAudioMuted: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val multiProfileSupported: Boolean = true,
     val dynamicColor: Boolean = false,
@@ -130,6 +140,7 @@ data class UpdateInfo(
     val releaseNotesUrl: String?,
     val apkSizeBytes: Long? = null,
     val releaseNotes: List<String> = emptyList(),
+    val checkFailed: Boolean = false,
     val checkedAt: Long = System.currentTimeMillis()
 )
 

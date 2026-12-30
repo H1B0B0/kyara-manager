@@ -1,0 +1,36 @@
+.km-records {
+  padding: 14px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 28%, var(--line));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--cyan) 8%, transparent), transparent 68%), var(--panel);
+  font-size: 12px;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.km-records__head, .km-records__counts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.km-records__head > svg { color: var(--cyan); }
+.km-records h3 { font: 750 15px var(--disp); margin: 0 auto 0 0; }
+.km-records__counts { margin-top: 12px; justify-content: space-between; }
+.km-records__counts div { display: grid; gap: 2px; }
+.km-records__counts span, .km-records small { color: var(--fg2); font-size: 11px; font-weight: 500; }
+.km-records__counts strong { font: 700 17px var(--mono); }
+.km-records__counts div:last-child { color: var(--cyan); text-align: right; }
+.km-records progress { display: block; width: 100%; height: 5px; margin: 9px 0; border: 0; }
+.km-records progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+.km-records progress::-webkit-progress-value { background: var(--cyan); border-radius: 6px; }
+.km-records p { margin: 4px 0 0; font-size: 11px; color: var(--fg2); line-height: 1.45; overflow-wrap: anywhere; }
+.km-records details { margin-top: 10px; border-top: 1px solid var(--line); }
+.km-records summary { cursor: pointer; font-weight: 650; padding: 9px 0 1px; }
+.km-records table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 11px; text-align: right; }
+.km-records th, .km-records td { padding: 5px 0; }
+.km-records thead th { color: var(--fg2); font-weight: 500; }
+.km-records th:first-child { text-align: left; }
+.km-records th small { display: inline-block; margin-right: 4px; white-space: nowrap; }

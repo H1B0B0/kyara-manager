@@ -1,7 +1,8 @@
 import { useDesktopLocale } from './locale';
-import React, { useEffect, useState } from 'react';
+import React, { useId, useState } from 'react';
 import {
   ChevronDown,
+  Disc3,
   ExternalLink,
   Flame,
   Gamepad2,
@@ -15,22 +16,10 @@ import {
   TrendingUp
 } from 'lucide-react';
 import type { AccountSnapshot } from '../shared/types';
-import { extractAccountMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
+import { accountAvatarColor, extractAccountMetrics, MYTHIC_PITY_CAP } from './dashboard-metrics';
 import { detectAccountPreset, getPresetPatch, type SelectablePresetId } from './account-presets';
 import { useAnimatedNumber, useLiveCountdown, useProgressPulse } from './useGameFeel';
-
-const AVATAR_GRADIENTS = [
-  'linear-gradient(135deg, #ff5c39, #fbbf24)',
-  'linear-gradient(135deg, #38bdf8, #818cf8)',
-  'linear-gradient(135deg, #34d399, #2dd4bf)',
-  'linear-gradient(135deg, #a78bfa, #f472b6)'
-];
-
-function pickAvatarGradient(label: string): string {
-  let sum = 0;
-  for (let i = 0; i < label.length; i += 1) sum += label.charCodeAt(i);
-  return AVATAR_GRADIENTS[sum % AVATAR_GRADIENTS.length];
-}
+import { useReducedMotion } from './motion';
 
 interface AccountCardProps {
   snap: AccountSnapshot;
@@ -41,6 +30,7 @@ interface AccountCardProps {
   onPatchSettings: (id: string, patch: Record<string, any>) => void;
   onSendCommand: (id: string, command: Record<string, any>) => void;
   onOpenSettings: (id: string) => void;
+  onOpenCockpit: (id: string) => void;
   onConnect: (id: string) => void;
 }
 
@@ -68,6 +58,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   onPatchSettings,
   onSendCommand,
   onOpenSettings,
+  onOpenCockpit,
   onConnect
 }) => {
   const { t, locale } = useDesktopLocale();
@@ -88,13 +79,9 @@ export const AccountCard: React.FC<AccountCardProps> = ({
       return false;
     }
   });
-  const [spinning, setSpinning] = useState(false);
-
-  useEffect(() => {
-    if (!spinning) return;
-    const t = window.setTimeout(() => setSpinning(false), 580);
-    return () => window.clearTimeout(t);
-  }, [spinning]);
+  const [spin, setSpin] = useState(0);
+  const reduced = useReducedMotion();
+  const detailsId = useId();
 
   const toggleExpanded = () => {
     setExpanded((prev) => {
@@ -105,9 +92,10 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   };
 
   const activePreset = detectAccountPreset(settings);
-  const isMasterOn = Boolean(settings.masterEnabled);
+  const isManual = account.mode === 'manual';
+  const isMasterOn = !isManual && Boolean(settings.masterEnabled);
   const isDryRun = Boolean(settings.dryRun);
-  const chakraAnim = useAnimatedNumber(m.chakra);
+  const chakraAnim = useAnimatedNumber(m.synced ? m.chakra : null);
   const pityPulsing = useProgressPulse(m.synced ? m.pity : 0, Boolean(snap.busy));
   const liveCountdown = useLiveCountdown(m.nextFreeAt, t('content.radar.ready'));
   const nextPackDisplay = liveCountdown;
@@ -124,14 +112,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
         ? t('content.account.next', { time: nextPackDisplay })
         : t('content.account.packsOpened', { count: m.boostersOpened.toLocaleString(locale) });
 
-  const ribbonClass = snap.needsLogin
-    ? 'is-login'
-    : !isMasterOn
-      ? 'is-paused'
-      : isDryRun
-        ? 'is-sim'
-        : 'is-live';
-  const avatarInitial = (m.pseudo || account.name || 'K').trim().charAt(0).toUpperCase();
+  const avatarInitial = (account.name || 'K').trim().charAt(0).toUpperCase();
 
   return (
     <section
@@ -139,7 +120,6 @@ export const AccountCard: React.FC<AccountCardProps> = ({
       style={{ '--stagger-i': staggerIndex } as React.CSSProperties}
       aria-label={t('content.account.accountName', { name: account.name })}
     >
-      <div className={`acc-card__ribbon ${ribbonClass}`} aria-hidden="true" />
       <div className="card-head">
         <button
           type="button"
@@ -149,7 +129,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
         >
           <span
             className={`acc-avatar ${(m.isPityNear || m.isGoldenReady) && !needsInitialLogin ? 'acc-avatar--prestige' : ''}`}
-            style={m.avatar ? undefined : { background: pickAvatarGradient(account.name) }}
+            style={m.avatar ? undefined : { background: accountAvatarColor(account.name) }}
           >
             {m.avatar ? <img src={m.avatar} alt="" onError={(e) => { e.currentTarget.hidden = true; }} /> : avatarInitial}
           </span>
@@ -180,31 +160,47 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             title={syncLabel}
             aria-label={t('content.account.refresh', { name: account.name })}
             onClick={() => {
-              setSpinning(true);
+              if (!reduced) setSpin((value) => value + 1);
               onSendCommand(account.id, { type: 'km:cmd:refresh' });
             }}
           >
-            <RefreshCw size={12} aria-hidden="true" className={spinning ? 'km-spin-once' : undefined} />
+            <RefreshCw
+              key={spin}
+              size={12}
+              aria-hidden="true"
+              className={spin ? 'km-spin-once' : undefined}
+              onAnimationEnd={() => setSpin(0)}
+            />
+          </button>
+          <button
+            type="button" className="btn btn--sm"
+            title={t('content.cockpit.expand')}
+            onClick={() => onOpenCockpit(account.id)}
+          >
+            {t('cockpit.title')}
           </button>
           <button
             type="button"
             className={`btn btn--sm ${isSettingsOpen ? 'btn--primary' : ''}`}
             aria-pressed={isSettingsOpen}
             title={t('content.account.openSettings')}
+            aria-label={t('content.account.openSettings')}
             onClick={() => {
               onSelect(account.id);
               onOpenSettings(account.id);
             }}
           >
-            <SlidersHorizontal size={11} aria-hidden="true" /> {t('content.account.settings')}
+            <SlidersHorizontal size={15} aria-hidden="true" />
           </button>
           <button
             type="button"
             className="btn btn--sm"
             title={t('content.account.openKyaraHint')}
+            aria-label={snap.needsLogin ? t('content.account.signIn') : t('content.account.openKyara')}
             onClick={() => onConnect(account.id)}
           >
-            <ExternalLink size={11} aria-hidden="true" /> {snap.needsLogin ? t('content.account.signIn') : t('content.account.openKyara')}
+            <ExternalLink size={13} aria-hidden="true" />
+            <span className="acc-game-label">{snap.needsLogin ? t('content.account.signIn') : t('content.account.openKyara')}</span>
           </button>
         </div>
       </div>
@@ -272,7 +268,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             <div className="stat-col">
               <div className="stat-col__lbl">
                 <span className="stat-col__lbl-left" title={t('content.account.pityHint')}>
-                  <Flame size={11} color={m.isPityNear ? 'var(--gold)' : 'var(--purple)'} aria-hidden="true" /> {t('content.account.pity')}
+                  <Flame size={11} color={m.isPityNear ? 'var(--gold)' : 'var(--purple)'} aria-hidden="true" /> {t('account.mythic')}
                 </span>
                 <span className="mono-num" style={{ color: m.isPityNear ? 'var(--gold)' : 'var(--fg2)', fontWeight: 600 }}>
                   {m.synced ? `${m.pity}/${MYTHIC_PITY_CAP}` : '—'}
@@ -297,14 +293,31 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             </div>
           </div>
 
+          {m.synced && !snap.needsLogin && snap.dashboard?.sounds && (
+            <button type="button" className="acc-records" disabled={snap.busy}
+              title={t('game.records')}
+              onClick={() => {
+                onConnect(account.id);
+                void window.kyaraDesktop.navigateAccount(account.id, 'https://kyara.games/sons');
+              }}>
+              <Disc3 size={18} aria-hidden="true" />
+              <b>Kyara Records</b>
+              <span title={t('game.sounds')}>
+                {snap.dashboard.sounds.owned.toLocaleString(locale)} / {snap.dashboard.sounds.total.toLocaleString(locale)}
+              </span>
+              <strong>{snap.dashboard.sounds.notes.toLocaleString(locale)} ♪</strong>
+              <ExternalLink size={12} aria-hidden="true" />
+            </button>
+          )}
+
           {/* Master Pilot Row */}
           <div className={`pilot-row ${isMasterOn && !isDryRun ? 'is-active' : ''}`}>
             <div className="pilot-row__info">
               <div className="pilot-row__title">
-                <span>{!isMasterOn ? t('content.account.autopilotPaused') : isDryRun ? t('content.account.autopilotSimulated') : t('content.account.autopilotActive')}</span>
+                <span>{isMasterOn && isDryRun ? t('content.account.autopilotSimulated') : t('account.automation')}</span>
               </div>
-              <span className="pilot-row__sub">
-                {!isMasterOn
+              <span className="pilot-row__sub" id={detailsId + '-pilot'}>
+                {isManual ? t('account.manualPause') : !isMasterOn
                   ? t('content.account.autopilotHint')
                   : isDryRun
                     ? t('content.account.simulationHint')
@@ -315,6 +328,9 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             <button
               type="button"
               role="switch"
+              aria-label={t('account.automation') + ' · ' + account.name}
+              aria-describedby={detailsId + '-pilot'}
+              disabled={isManual}
               aria-checked={isMasterOn}
               className={`master-switch ${isMasterOn ? 'is-on' : ''}`}
               onClick={() => onPatchSettings(account.id, { masterEnabled: !isMasterOn })}
@@ -335,50 +351,50 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             </div>
           )}
 
-          {/* Segmented Behavior Control */}
-          <div className="presets-row-bar">
-            <span className="presets-label">
-              {t('content.account.profile')} {activePreset === 'custom' ? <b style={{ color: 'var(--fg)' }}>{t('content.account.custom')}</b> : PRESETS.find((p) => p.id === activePreset)?.hint}
-            </span>
-            <div className="segmented-control" role="group" aria-label={t('content.account.profileA11y')}>
-              {PRESETS.map((p) => {
-                const isOn = activePreset === p.id;
-                const activeCls = isOn
-                  ? p.id === 'observation'
-                    ? 'is-active-obs'
-                    : p.id === 'complet'
-                      ? 'is-active-complet'
-                      : 'is-active-prudent'
-                  : '';
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    aria-pressed={isOn}
-                    title={p.hint}
-                    className={`seg-btn ${activeCls}`}
-                    onClick={() => onPatchSettings(account.id, getPresetPatch(p.id))}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Collapsible Details & Modules */}
           <button
             type="button"
             className="card-accordion__trigger"
             aria-expanded={expanded}
+            aria-controls={detailsId}
             onClick={toggleExpanded}
           >
-            <span>{t('content.account.details')}</span>
+            <span>{t('account.options')} · {PRESETS.find((p) => p.id === activePreset)?.label ?? t('content.account.custom')}</span>
             <ChevronDown size={14} className={`acc-chevron ${expanded ? 'is-open' : ''}`} aria-hidden="true" />
           </button>
 
-          {expanded && (
-            <div className="card-accordion__body km-panel-enter">
+          <div className="card-accordion" id={detailsId} inert={!expanded}>
+            <div className="card-accordion__body">
+              {/* Segmented Behavior Control */}
+              <div className="presets-row-bar">
+                <span className="presets-label">
+                  {t('content.account.profile')} {activePreset === 'custom' ? <b style={{ color: 'var(--fg)' }}>{t('content.account.custom')}</b> : PRESETS.find((p) => p.id === activePreset)?.hint}
+                </span>
+                <div className="segmented-control" role="group" aria-label={t('content.account.profileA11y')}>
+                  {PRESETS.map((p) => {
+                    const isOn = activePreset === p.id;
+                    const activeCls = isOn
+                      ? p.id === 'observation'
+                        ? 'is-active-obs'
+                        : p.id === 'complet'
+                          ? 'is-active-complet'
+                          : 'is-active-prudent'
+                      : '';
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={isOn}
+                        title={p.hint}
+                        className={`seg-btn ${activeCls}`}
+                        onClick={() => onPatchSettings(account.id, getPresetPatch(p.id))}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="module-list">
                 {[
                   { key: 'autoBoosterEnabled', label: t('content.account.freePacks'), sub: t('content.account.openFreePacks'), risk: false, val: Boolean(settings.autoBoosterEnabled ?? true), Icon: Gift, color: 'var(--cyan)' },
@@ -435,7 +451,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                 </button>
               </div>
             </div>
-          )}
+          </div>
         </>
       )}
     </section>

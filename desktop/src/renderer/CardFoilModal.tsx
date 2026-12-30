@@ -1,5 +1,5 @@
 import { useDesktopLocale } from './locale';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
 import { useDialogA11y } from './useUiPolish';
 import { useFoilTilt } from './useGameFeel';
@@ -43,8 +43,8 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
 }) => {
   const { t, locale } = useDesktopLocale();
   const modalRef = useDialogA11y(onClose, Boolean(card));
-  const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 14, enabled: Boolean(card) });
-  const [sheenBurst, setSheenBurst] = useState(false);
+  const tilt = useFoilTilt({ maxDeg: 12, enabled: Boolean(card) });
+  const [reflection, setReflection] = useState(0);
 
   const currentIdx = findGalleryIndex(gallery, card);
   const hasGallery = gallery.length > 1 && currentIdx >= 0 && Boolean(onSelectCard);
@@ -52,41 +52,11 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
   const stepCard = (delta: -1 | 1) => {
     if (!hasGallery || !onSelectCard) return;
     const nextIdx = (currentIdx + delta + gallery.length) % gallery.length;
-    setSheenBurst(true);
     onSelectCard(gallery[nextIdx]);
   };
 
-  useEffect(() => {
-    if (!card) return;
-    setSheenBurst(true);
-  }, [card?.name, card?.rarity, card?.accountName]);
-
-  useEffect(() => {
-    if (!sheenBurst) return;
-    const t = window.setTimeout(() => setSheenBurst(false), 920);
-    return () => window.clearTimeout(t);
-  }, [sheenBurst]);
-
-  useEffect(() => {
-    if (!card || !hasGallery || !onSelectCard) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        const nextIdx = (currentIdx - 1 + gallery.length) % gallery.length;
-        setSheenBurst(true);
-        onSelectCard(gallery[nextIdx]);
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        const nextIdx = (currentIdx + 1) % gallery.length;
-        setSheenBurst(true);
-        onSelectCard(gallery[nextIdx]);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [card, currentIdx, gallery, hasGallery, onSelectCard]);
-
   if (!card) return null;
+  const cardKey = `${card.name}:${card.rarity}:${card.accountName || ''}`;
 
   const rarityPillClass =
     card.rarity === 'M'
@@ -114,7 +84,19 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
           : t('content.foil.rare');
 
   return (
-    <div className="foil-backdrop modal-backdrop" onClick={onClose}>
+    <div
+      className="foil-backdrop modal-backdrop"
+      ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="foil-modal-title"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onKeyDown={(e) => {
+        if (!hasGallery || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+        e.preventDefault();
+        stepCard(e.key === 'ArrowLeft' ? -1 : 1);
+      }}
+    >
       <button
         type="button"
         className="foil-close-float"
@@ -124,14 +106,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
         <X size={16} aria-hidden="true" />
       </button>
 
-      <div
-        ref={modalRef}
-        className={`foil-scene ${sceneRarityClass}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="foil-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className={`foil-scene ${sceneRarityClass}`}>
         <div className="foil-stage-wrap">
           {hasGallery && (
             <button
@@ -157,12 +132,18 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
             </div>
 
             <div
-              ref={tilt.ref}
-              className={`foil-stage ${sheenBurst ? 'is-sheen-burst' : ''}`}
-              onPointerMove={tilt.onPointerMove}
-              onPointerLeave={tilt.onPointerLeave}
-              onClick={() => setSheenBurst(true)}
-              title={t('content.foil.reflect')}
+              {...tilt}
+              className="foil-stage"
+              role={tilt ? 'button' : undefined}
+              tabIndex={tilt ? 0 : undefined}
+              aria-label={tilt ? t('content.foil.reflect') : undefined}
+              onClick={() => { if (tilt) setReflection((count) => count + 1); }}
+              onKeyDown={(e) => {
+                if (!tilt || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                setReflection((count) => count + 1);
+              }}
+              title={tilt ? t('content.foil.reflect') : undefined}
             >
               <div className="foil-stage__fallback" aria-hidden="true">{card.rarity}</div>
               {card.image && (
@@ -182,7 +163,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
                 ) : null}
               </div>
               <div className="foil-stage__holo" aria-hidden="true" />
-              <div className="foil-stage__sheen" aria-hidden="true" />
+              <div key={`${cardKey}:${reflection}`} className="foil-stage__sheen" aria-hidden="true" />
               <div className="foil-stage__glare" aria-hidden="true" />
             </div>
           </div>
@@ -212,7 +193,7 @@ export const CardFoilModal: React.FC<CardFoilModalProps> = ({
             )}
           </div>
 
-          <h3 id="foil-modal-title" className="foil-modal__name">{card.name}</h3>
+          <h3 id="foil-modal-title" className="foil-modal__name" aria-live="polite">{card.name}</h3>
 
           <div className="foil-modal__meta">
             {card.medianPrice ? (

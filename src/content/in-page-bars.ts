@@ -3,6 +3,7 @@ import { runtimeCache } from './cache';
 import { toggleCockpitOverlay } from './overlay';
 import { renderGamesBar } from './in-page-games';
 import { formatNumber, t } from '../lib/i18n';
+import { resolveListingLimit } from '../lib/analytics/limits';
 
 export interface EnhancerContext {
   ownedIds: Set<number>;
@@ -243,7 +244,7 @@ export function renderInPageBars(ctx: EnhancerContext): void {
     actions.append(
       hideBtn,
       hiBtn,
-      actionBtn(t('shellInPageScanMarket'), true, (b) => sendBgCmd(b, { type: 'km:cmd:run-market-watch' }, t('shellInPageScanOk'))),
+      actionBtn(t('shellInPageScanMarket'), true, (b) => sendBgCmd(b, { type: 'km:cmd:scan-deals' }, t('shellInPageScanOk'))),
       actionBtn(t('shellInPageBatchesSeries'), false, () => toggleCockpitOverlay())
     );
     const hideOwned = document.body.classList.contains('km-hide-owned-cards') ? 1 : 0;
@@ -256,7 +257,7 @@ export function renderInPageBars(ctx: EnhancerContext): void {
     const cs = ctx.dashboard.collectionStats;
     const { bar, left, actions } = createBar('km-inpage-collection-bar', '集', t('shellInPageDupTitle'));
     const activeCount = ctx.dashboard?.activeListings?.length ?? 0;
-    const maxSlots = ctx.settings?.autoSellMaxListings ?? 10;
+    const maxSlots = resolveListingLimit(ctx.settings, ctx.dashboard.me);
     left.append(
       pill(t('shellInPageSellable', { count: formatNumber(cs.sellableDuplicatesCount ?? 0), net: formatNumber(cs.sellableNetTotal ?? 0) }), 'gold'),
       pill(t('shellInPageRecyclable', { count: formatNumber(cs.recyclableDuplicatesCount ?? 0), net: formatNumber(cs.recyclableChakraTotal ?? 0) }), 'owned'),

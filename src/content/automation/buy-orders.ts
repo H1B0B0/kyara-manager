@@ -4,6 +4,8 @@ import { appendJournal } from '../journal';
 import { isInterrupted, positiveInteger } from '../safety';
 import { state } from '../state';
 import { RARITY_PRICE_FLOORS } from '../../lib/analytics/constants';
+import { readMarketLimits } from '../../lib/analytics/limits';
+import { t } from '../../lib/i18n';
 import { fulfilled, mapLimit } from '../../lib/concurrency';
 import type { BuyOrderOpportunity, Rarity } from '../../types/kyara';
 
@@ -19,6 +21,21 @@ interface BuyOrderCandidate {
 
 function minimumBidPrice(rarity: Rarity = 'C'): number {
   return RARITY_PRICE_FLOORS[rarity] ?? RARITY_PRICE_FLOORS.C;
+}
+
+function activeBuyOrders(market: any): any[] {
+  const orders = Array.isArray(market?.buyOrders) ? market.buyOrders : market?.orders;
+  return Array.isArray(orders)
+    ? orders.filter((o) => o && (!o.status || o.status === 'active' || o.status === 'pending'))
+    : [];
+}
+
+async function remainingBuyOrders(me: any): Promise<number> {
+  const max = readMarketLimits(me?.marketLimits)?.buyOrders;
+  if (max == null) return Infinity;
+  if (max === 0) return 0;
+  const market = await kyaraApi('/me/market');
+  return Math.max(0, max - activeBuyOrders(market).length);
 }
 
 function validateBidPrice(characterId: number, price: number): number {
@@ -86,13 +103,11 @@ export async function scanBuyOrderOpportunities(
     }
   }
   const activeOrderCharIds = new Set<number>();
-  const myOrders = Array.isArray(myMarket?.buyOrders)
-    ? myMarket.buyOrders
-    : Array.isArray(myMarket?.orders)
-      ? myMarket.orders
-      : [];
+  const myOrders = activeBuyOrders(myMarket);
+  const maxOrders = readMarketLimits(dashboard?.me?.marketLimits)?.buyOrders;
+  const remaining = maxOrders == null ? Infinity : Math.max(0, maxOrders - myOrders.length);
+  if (!remaining) return [];
   for (const ord of myOrders) {
-    if (ord?.status && ord.status !== 'active' && ord.status !== 'pending') continue;
     const cid = Number(ord?.character?.id ?? ord?.characterId);
     if (Number.isFinite(cid) && cid > 0) activeOrderCharIds.add(cid);
   }
@@ -146,7 +161,7 @@ export async function scanBuyOrderOpportunities(
   return fulfilled(results).filter((op) => op !== null).sort((a, b) => {
     const wishDiff = Number(b.source === 'wishlist') - Number(a.source === 'wishlist');
     return wishDiff || b.savingsPct - a.savingsPct;
-  });
+  }).slice(0, remaining);
 }
 
 export async function placeBuyOrder(characterId: number, price: number, name = ''): Promise<{ ok: boolean; error?: string }> {
@@ -157,6 +172,9 @@ export async function placeBuyOrder(characterId: number, price: number, name = '
     const chakra = Number((bootstrap?.me || bootstrap)?.chakra ?? 0);
     const minReserve = Math.max(0, Number(state.currentSettings.autoBuyMinChakraReserve ?? 200));
     if (chakra - bidPrice < minReserve) return { ok: false, error: `Réserve Chakra (${minReserve} ◆) atteinte` };
+    if (await remainingBuyOrders(bootstrap?.me || bootstrap) === 0) {
+      return { ok: false, error: t('panelBuyOrdersLimitReached') };
+    }
 
     const label = name || `Carte #${charId}`;
     if (state.currentSettings.dryRun) {
@@ -179,6 +197,7 @@ export async function placeBatchBuyOrders(
   failedCount: number;
   placedIds: number[];
   stoppedByReserve: boolean;
+  stoppedByLimit?: boolean;
   interrupted: boolean;
 }> {
   let placedCount = 0;
@@ -193,9 +212,15 @@ export async function placeBatchBuyOrders(
 
   const bootstrap = await kyaraApi('/me/bootstrap');
   let currentChakra = Number((bootstrap?.me || bootstrap)?.chakra ?? 0);
+  const remaining = await remainingBuyOrders(bootstrap?.me || bootstrap);
+  let stoppedByLimit = false;
   const minReserve = Math.max(0, Number(state.currentSettings.autoBuyMinChakraReserve ?? 200));
 
   for (const order of orders) {
+    if (placedCount >= remaining) {
+      stoppedByLimit = true;
+      break;
+    }
     if (isInterrupted()) {
       interrupted = true;
       break;
@@ -225,5 +250,5 @@ export async function placeBatchBuyOrders(
 
   const prefix = state.currentSettings.dryRun ? '[SIMULATION] ' : '';
   await appendJournal('buy', `${prefix}Ordres d'achat groupés : ${placedCount} ordre(s) placé(s) (${totalLocked} ◆ bloqués${failedCount > 0 ? `, ${failedCount} échec(s)` : ''})`);
-  return { placedCount, totalLocked, failedCount, placedIds, stoppedByReserve, interrupted };
+  return { placedCount, totalLocked, failedCount, placedIds, stoppedByReserve, interrupted, ...(stoppedByLimit && { stoppedByLimit }) };
 }

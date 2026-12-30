@@ -32,15 +32,21 @@ class ApkSelfUpdater(
 
     private fun localized(): Context = AppLanguage.localizedContext(context)
 
-    fun findCachedApk(expectedBytes: Long?): File? {
+    @Suppress("DEPRECATION")
+    private fun matchesRelease(file: File, expectedVersion: String, expectedBytes: Long?): Boolean {
+        if (!isZipApk(file) || (expectedBytes != null && file.length() != expectedBytes)) return false
+        val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) ?: return false
+        return info.packageName == context.packageName && info.versionName == expectedVersion
+    }
+
+    fun findCachedApk(expectedVersion: String, expectedBytes: Long?): File? {
         val file = File(File(context.cacheDir, "updates"), "kyara-update.apk")
-        if (!file.exists() || !isZipApk(file)) return null
-        if (expectedBytes != null && expectedBytes > 0L && file.length() != expectedBytes) return null
-        return file
+        return file.takeIf { matchesRelease(it, expectedVersion, expectedBytes) }
     }
 
     fun downloadApk(
         url: String,
+        expectedVersion: String,
         expectedBytes: Long? = null,
         isCancelled: () -> Boolean = { false },
         onProgress: (Int) -> Unit
@@ -50,7 +56,7 @@ class ApkSelfUpdater(
             throw IllegalStateException(strings.getString(R.string.shell_update_invalid_package))
         }
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val tmpFile = File(updatesDir, "kyara-update.apk.tmp")
+        val tmpFile = File(updatesDir, "kyara-update.tmp.apk")
         val targetFile = File(updatesDir, "kyara-update.apk")
 
         val request = Request.Builder()
@@ -94,7 +100,7 @@ class ApkSelfUpdater(
             }
         }
 
-        if (!isZipApk(tmpFile)) {
+        if (!matchesRelease(tmpFile, expectedVersion, expectedBytes)) {
             tmpFile.delete()
             throw IllegalStateException(strings.getString(R.string.shell_update_invalid_package))
         }

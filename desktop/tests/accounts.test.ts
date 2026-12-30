@@ -20,6 +20,30 @@ afterEach(() => {
 });
 
 describe('AccountStore', () => {
+  it('switches A → B → A without changing either profile’s login, mode, pilot or saved manual state', () => {
+    const store = makeTempStore();
+    const first = store.getAccounts()[0];
+    store.updateAccount(first.id, { mode: 'hybrid' });
+    const second = store.createAccount('B', 'manual');
+    store.storageSet(first.id, 'local', { settings: { masterEnabled: true }, kmDashboard: { authenticated: true, me: { id: 'alice' } } });
+    store.storageSet(second.id, 'local', { settings: { masterEnabled: false }, kmDashboard: { authenticated: false } });
+    store.storageSet(second.id, 'session', { kmPrevMasterEnabled: true });
+
+    for (const id of [first.id, second.id, first.id]) {
+      store.updateConfig({ selectedAccountId: id });
+      expect(store.getConfig().selectedAccountId).toBe(id);
+      expect(store.getAccount(first.id)?.mode).toBe('hybrid');
+      expect(store.getAccount(second.id)?.mode).toBe('manual');
+      expect(store.storageGet(first.id, 'local', ['settings', 'kmDashboard'])).toEqual({
+        settings: { masterEnabled: true }, kmDashboard: { authenticated: true, me: { id: 'alice' } }
+      });
+      expect(store.storageGet(second.id, 'local', ['settings', 'kmDashboard'])).toEqual({
+        settings: { masterEnabled: false }, kmDashboard: { authenticated: false }
+      });
+      expect(store.storageGet(second.id, 'session', 'kmPrevMasterEnabled')).toEqual({ kmPrevMasterEnabled: true });
+    }
+  });
+
   it('initializes one default silent account and isolates per-account local storage across reloads', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'km-desktop-persist-'));
     tmpDirs.push(dir);

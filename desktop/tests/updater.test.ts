@@ -79,6 +79,46 @@ describe('DesktopUpdater', () => {
     updater.dispose();
   });
 
+  it('keeps the installed desktop version and never offers a stale or unrelated package for restart', async () => {
+    const { DesktopUpdater } = await import('../src/main/updater');
+    const updater = new DesktopUpdater({
+      currentVersion: '1.3.11', platform: 'win32', isPackaged: true, onStatus: () => {}
+    });
+    updater.start();
+    try {
+      const downloaded = mocks.listeners.get('update-downloaded')![0];
+      for (const version of ['1.3.11', '1.3.9', '', 'mobile-v3.0.0', '2.0.0-beta']) {
+        downloaded({ version });
+        expect(await updater.installNow()).toBe(false);
+      }
+      mocks.listeners.get('update-available')![0]({ version: '1.3.13' });
+      downloaded({ version: '1.3.12' });
+      expect(updater.getStatus()).toMatchObject({ status: 'available', currentVersion: '1.3.11', availableVersion: '1.3.13' });
+      expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+    } finally { updater.dispose(); }
+  });
+
+  it('reports a download failure that arrives after checking, with an explicit retry', async () => {
+    const { DesktopUpdater } = await import('../src/main/updater');
+    const updater = new DesktopUpdater({
+      currentVersion: '1.3.11', platform: 'win32', isPackaged: true, onStatus: () => {}
+    });
+    updater.start();
+    try {
+      mocks.autoUpdater.checkForUpdates.mockImplementationOnce(async () => ({
+        downloadPromise: Promise.reject(new Error('synthetic offline'))
+      }));
+      expect(await updater.checkNow()).toMatchObject({ status: 'error', currentVersion: '1.3.11', message: 'synthetic offline' });
+      expect(await updater.installNow()).toBe(false);
+      mocks.autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
+        mocks.listeners.get('update-not-available')![0]();
+        return {};
+      });
+      expect(await updater.checkNow()).toMatchObject({ status: 'idle', currentVersion: '1.3.11' });
+      expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+    } finally { updater.dispose(); }
+  });
+
   it('runs native macOS download, verify, swap-relaunch, and quit cleanly (darwin)', async () => {
     const { DesktopUpdater } = await import('../src/main/updater');
     const tmpApp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'km-upd-mac-'));

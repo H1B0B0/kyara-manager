@@ -3,6 +3,7 @@ import { appendJournal } from './journal';
 import { runAutomationCycle } from './automation/cycle';
 import { toggleCockpitOverlay } from './overlay';
 import { formatNumber, t } from '../lib/i18n';
+import { resolveListingLimit } from '../lib/analytics/limits';
 import type { UpdateState } from '../types/updates';
 
 function renderUpdateToast(update: UpdateState | null | undefined): void {
@@ -270,7 +271,7 @@ export function updateFloatingHud(dashboard: any = null): void {
 
   if (dashboard && dashboard.authenticated && dashboard.me) {
     const listingsCount = dashboard.activeListings?.length ?? 0;
-    const maxSlots = state.currentSettings.autoSellMaxListings ?? 10;
+    const maxSlots = resolveListingLimit(state.currentSettings, dashboard.me);
     const freePacks = dashboard.me.freePacks ?? 0;
     const chakra = formatNumber(dashboard.me.chakra ?? 0);
     let telemetry = '';
@@ -279,7 +280,7 @@ export function updateFloatingHud(dashboard: any = null): void {
     } else if (state.currentSettings.renaissanceFocusEnabled && dashboard.renaissance) {
       telemetry = ` · 転 ${Math.round(dashboard.renaissance.overallPct)}%`;
     }
-    meta.textContent = `${dashboard.me.pseudo} · ${chakra} ◆ · ${freePacks}/10 札 · ${listingsCount}/${maxSlots} 市${telemetry}`;
+    meta.textContent = `${dashboard.me.pseudo} · ${chakra} ◆ · ${freePacks}/${dashboard.me.freePacksMax ?? 10} 札 · ${listingsCount}/${maxSlots} 市${telemetry}`;
   } else if (dashboard && !dashboard.authenticated) {
     meta.textContent = t('shellStatusOffline');
   }

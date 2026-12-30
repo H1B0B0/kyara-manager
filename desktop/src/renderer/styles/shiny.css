@@ -50,11 +50,11 @@
 /* --- Interactive 3D-Lite Pointer-Tracked Holographic Foil --- */
 .km-foil-card {
   transform: perspective(600px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
-  transition: transform 320ms var(--ease-out-quint), border-color 140ms ease;
+  transition: transform 260ms var(--ease-out-quint), scale 110ms ease-out, border-color 140ms ease;
   cursor: pointer;
 }
 .km-foil-card:hover {
-  transition: transform 60ms linear, border-color 140ms ease;
+  transition: transform 55ms linear, scale 110ms ease-out, border-color 140ms ease;
   will-change: transform;
 }
 .km-foil-card::before {

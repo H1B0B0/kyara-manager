@@ -2,6 +2,7 @@ import { useDesktopLocale } from './locale';
 import React from 'react';
 import type { AggregatedCollection, AggregatedCollectionCard } from './collections-aggregator';
 import type { InspectableCard } from './CardFoilModal';
+import { CardThumbnail } from './CardThumbnail';
 import { useFoilTilt } from './useGameFeel';
 
 type CardFilter = 'all' | 'owned' | 'missing';
@@ -17,33 +18,23 @@ interface CollectionDetailPaneProps {
 
 const CollectionCardTile: React.FC<{
   card: AggregatedCollectionCard;
-  idx: number;
   series: string;
   primaryAccountId: string | null;
   isMultiAccount: boolean;
   onInspectCard?: (card: InspectableCard) => void;
-}> = ({ card, idx, series, primaryAccountId, isMultiAccount, onInspectCard }) => {
+}> = ({ card, series, primaryAccountId, isMultiAccount, onInspectCard }) => {
   const { t } = useDesktopLocale();
-  const isRareOwned = card.isOwnedCombined && (card.rarity === 'M' || card.rarity === 'L');
-  const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 5, enabled: isRareOwned });
-  const tileMod =
-    card.rarity === 'M'
-      ? card.isOwnedCombined
-        ? 'collection-card-tile--mythic km-foil-card'
-        : 'collection-card-tile--mythic-missing'
-      : card.rarity === 'L' && card.isOwnedCombined
-        ? 'collection-card-tile--legendary km-foil-card km-foil-card--legendary'
-        : '';
-  const tileStyle =
-    card.rarity === 'M' && card.isOwnedCombined
-      ? ({ '--shiny-delay': `${(idx % 6) * 0.95}s` } as React.CSSProperties)
-      : undefined;
+  const { rarity } = card;
+  const canInspect = card.isOwnedCombined && Boolean(onInspectCard) &&
+    (rarity === 'M' || rarity === 'L' || rarity === 'E' || rarity === 'R');
+  const tilt = useFoilTilt({ enabled: canInspect });
+  const tileMod = canInspect ? 'km-foil-card' : '';
 
   const inspect = () => {
-    if (isRareOwned && onInspectCard) {
+    if (canInspect && onInspectCard) {
       onInspectCard({
         name: card.name,
-        rarity: card.rarity as 'M' | 'L',
+        rarity,
         image: card.image || null,
         series,
         owners: card.ownedBy.map((o) => ({ accountName: o.accountName, spare: o.spare }))
@@ -53,34 +44,19 @@ const CollectionCardTile: React.FC<{
 
   return (
     <div
-      ref={tilt.ref}
+      {...tilt}
       className={`collection-card-tile ${card.isOwnedCombined ? 'is-owned' : 'is-missing'} ${tileMod}`}
-      style={tileStyle}
-      role={isRareOwned && onInspectCard ? 'button' : undefined}
-      tabIndex={isRareOwned && onInspectCard ? 0 : undefined}
-      onPointerMove={tilt.onPointerMove}
-      onPointerLeave={tilt.onPointerLeave}
+      role={canInspect ? 'button' : undefined}
+      tabIndex={canInspect ? 0 : undefined}
       onClick={inspect}
       onKeyDown={(e) => {
-        if (isRareOwned && onInspectCard && (e.key === 'Enter' || e.key === ' ')) {
+        if (canInspect && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           inspect();
         }
       }}
     >
-      {card.image ? (
-        <img
-          className="collection-card-tile__img"
-          src={card.image}
-          alt={card.name}
-          width={36}
-          height={50}
-          loading="lazy"
-          decoding="async"
-        />
-      ) : (
-        <div className="collection-card-tile__placeholder">{card.rarity}</div>
-      )}
+      <CardThumbnail name={card.name} image={card.image} />
 
       <div className="collection-card-tile__body">
         <div className="collection-card-tile__top">
@@ -178,11 +154,10 @@ export const CollectionDetailPane: React.FC<CollectionDetailPaneProps> = ({
         </div>
 
         <div className="collection-cards-grid">
-          {visibleCards.map((card, idx) => (
+          {visibleCards.map((card) => (
             <CollectionCardTile
               key={card.id}
               card={card}
-              idx={idx}
               series={collection.series}
               primaryAccountId={primaryAccountId}
               isMultiAccount={isMultiAccount}

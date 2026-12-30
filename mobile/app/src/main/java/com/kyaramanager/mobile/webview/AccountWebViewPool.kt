@@ -29,18 +29,31 @@ data class AccountViewMeta(
     val lastError: String? = null
 )
 
+internal fun liveAccountId(
+    selectedAccountId: String?,
+    inForeground: Boolean,
+    liveInteractive: Boolean,
+    hostAttached: Boolean
+): String? = selectedAccountId?.takeIf { inForeground && liveInteractive && hostAttached }
+
 class AccountWebViewPool(
     private val appContext: Context,
     private val store: AccountStore,
     private val bridge: ChromeBridge,
-    private val appVersion: String,
     private val onMetaUpdated: () -> Unit
 ) {
+    // Both the content runtime and the cockpit use the embedded extension's
+    // manifest. The native updater independently uses BuildConfig.VERSION_NAME.
+    private val extensionVersion by lazy {
+        ChromeShimScript.manifestVersion(CockpitWebViewHelper.readAssetText(appContext, "extension/manifest.json"))
+    }
+
     private class AccountViews(
         val accountId: String,
         val mainContext: MutableContextWrapper,
         val mainView: WebView,
         var gamesView: WebView? = null,
+        var audioMuted: Boolean = true,
         @Volatile var contentReady: Boolean = false,
         val pendingMessages: PendingMessageQueue = PendingMessageQueue()
     )
@@ -69,12 +82,16 @@ class AccountWebViewPool(
 
     fun hasAttachedHost(): Boolean = hostContainer != null
 
-    fun isPrimaryAccount(accountId: String): Boolean =
-        accountId == "acc-1" || store.getAccounts().indexOfFirst { it.id == accountId } <= 0
+    fun isPrimaryAccount(accountId: String): Boolean = store.usesDefaultWebViewProfile(accountId)
 
     val isMultiProfileSupported: Boolean by lazy {
         runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
     }
+
+    val supportsAudioMute: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO) }
+
+    private fun currentLiveAccount() =
+        liveAccountId(visibleAccountId, appInForeground, kyaraLiveInteractive, hasAttachedHost())
 
     private val pageHookJs: String by lazy { CockpitWebViewHelper.readAssetText(appContext, "extension/content/page-hook.js") }
     private val contentJs: String by lazy { CockpitWebViewHelper.readAssetText(appContext, "extension/content/content.js") }
@@ -220,6 +237,7 @@ class AccountWebViewPool(
         }
         mainHandler.post {
             val bundle = ensureMainViewLocked(accountId, attachNow = true)
+                ?: return@post bridge.resolveReply(reqId, null, "Profil WebView indisponible")
             syncVisibility()
             if (!bundle.contentReady) {
                 bundle.pendingMessages.enqueue(PendingJsMessage(reqId, msgType, jsCall, System.currentTimeMillis()))
@@ -245,15 +263,16 @@ class AccountWebViewPool(
     fun ensureGamesView(accountId: String, onReady: (Boolean) -> Unit) {
         mainHandler.post {
             val bundle = ensureMainViewLocked(accountId, attachNow = true)
+                ?: return@post onReady(false)
             val existing = bundle.gamesView
             if (existing != null) {
                 onReady(true)
                 return@post
             }
             val ctx = MutableContextWrapper(activeActivityContext ?: appContext)
-            val gv = createConfiguredWebView(ctx, accountId, role = "games", muted = true, onPageDone = {
+            val gv = createConfiguredWebView(ctx, accountId, role = "games", onPageDone = {
                 onReady(true)
-            })
+            }) ?: return@post onReady(false)
             bundle.gamesView = gv
             attachViewToHost(gv)
             setBackgroundCyclingState(gv)
@@ -285,8 +304,7 @@ class AccountWebViewPool(
 
     fun loadUrl(accountId: String, url: String) {
         mainHandler.post {
-            val bundle = ensureMainViewLocked(accountId, attachNow = true)
-            bundle.mainView.loadUrl(url)
+            ensureMainViewLocked(accountId, attachNow = true)?.mainView?.loadUrl(url)
         }
     }
 
@@ -315,12 +333,11 @@ class AccountWebViewPool(
             context = context,
             appContext = appContext,
             accountId = accountId,
-            appVersion = appVersion,
+            appVersion = extensionVersion,
             nativeBridge = NativeJsBridge(accountId, bridge, ioExecutor, ::dispatchNativeCallbackJs),
             configureSettings = { CockpitWebViewHelper.configureCommonSettings(it) },
             onRegister = { wv -> cockpitViews[accountId] = wv },
             onOpenKyaraUrl = { target ->
-                loadUrl(accountId, target)
                 bridge.handleTabsCreate(accountId, target)
             },
             onOpenExternalUrl = { target ->
@@ -329,17 +346,18 @@ class AccountWebViewPool(
         )
     }
 
-    private fun ensureMainViewLocked(accountId: String, attachNow: Boolean): AccountViews {
+    private fun ensureMainViewLocked(accountId: String, attachNow: Boolean): AccountViews? {
+        if (store.getAccount(accountId) == null) return null
         viewsByAccount[accountId]?.let { return it }
         val ctx = MutableContextWrapper(activeActivityContext ?: appContext)
-        val wv = createConfiguredWebView(ctx, accountId, role = "kyara", muted = false)
+        val wv = createConfiguredWebView(ctx, accountId, role = "kyara") ?: return null
         val bundle = AccountViews(accountId, ctx, wv)
         viewsByAccount[accountId] = bundle
         metaByAccount[accountId] = AccountViewMeta(url = KYARA_HOME_URL, loading = true)
         if (attachNow) {
             attachViewToHost(wv)
             if (hostContainer == null) wv.layout(0, 0, 1, 1)
-            if (visibleAccountId != accountId || !kyaraLiveInteractive || !appInForeground) {
+            if (currentLiveAccount() != accountId) {
                 setBackgroundCyclingState(wv)
             }
         }
@@ -352,15 +370,20 @@ class AccountWebViewPool(
         ctx: Context,
         accountId: String,
         role: String,
-        muted: Boolean,
         onPageDone: (() -> Unit)? = null
-    ): WebView {
+    ): WebView? {
         val wv = BackgroundSafeWebView(ctx)
-        applyIsolatedProfileIfNeeded(wv, accountId)
-        CockpitWebViewHelper.configureCommonSettings(wv)
-        if (muted && WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) {
-            WebViewCompat.setAudioMuted(wv, true)
+        if (!applyIsolatedProfileIfNeeded(wv, accountId)) {
+            wv.destroy()
+            metaByAccount[accountId] = AccountViewMeta(
+                lastError = appContext.getString(com.kyaramanager.mobile.R.string.screen_multi_account_webview)
+            )
+            onMetaUpdated()
+            return null
         }
+        CockpitWebViewHelper.configureCommonSettings(wv)
+        // Start silent before navigation, even when warming up a background account.
+        setAudioMuted(wv, true)
         wv.setBackgroundColor(0xFF0B0A0F.toInt())
         wv.addJavascriptInterface(NativeJsBridge(accountId, bridge, ioExecutor, ::dispatchNativeCallbackJs), "__kmNative")
         wv.webChromeClient = object : WebChromeClient() {
@@ -369,7 +392,9 @@ class AccountWebViewPool(
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message?
-            ): Boolean = CockpitWebViewHelper.handlePopupWindow(view, resultMsg)
+            ): Boolean = CockpitWebViewHelper.handlePopupWindow(view, resultMsg) {
+                applyIsolatedProfileIfNeeded(it, accountId)
+            }
         }
 
         var callbackFired = false
@@ -462,9 +487,10 @@ class AccountWebViewPool(
         return wv
     }
 
-    private fun applyIsolatedProfileIfNeeded(wv: WebView, accountId: String) {
-        if (isPrimaryAccount(accountId) || !isMultiProfileSupported) return
-        runCatching { WebViewCompat.setProfile(wv, "kyara-profile-$accountId") }
+    private fun applyIsolatedProfileIfNeeded(wv: WebView, accountId: String): Boolean {
+        if (isPrimaryAccount(accountId)) return true
+        if (!isMultiProfileSupported) return false
+        return runCatching { WebViewCompat.setProfile(wv, "kyara-profile-$accountId") }.isSuccess
     }
 
     private fun injectPageHook(view: WebView) {
@@ -478,8 +504,8 @@ class AccountWebViewPool(
             view = view,
             accountId = accountId,
             role = role,
-            appVersion = appVersion,
-            liveNow = role == "kyara" && appInForeground && kyaraLiveInteractive && visibleAccountId == accountId,
+            appVersion = extensionVersion,
+            liveNow = role == "kyara" && currentLiveAccount() == accountId,
             multiAccount = store.getAccounts().size >= 2,
             pageHookJs = pageHookJs,
             contentCss = contentCss,
@@ -508,9 +534,36 @@ class AccountWebViewPool(
         }
     }
 
+    fun refreshAudio() {
+        mainHandler.post { syncAudio(currentLiveAccount()) }
+    }
+
+    private fun setAudioMuted(view: WebView, muted: Boolean) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) {
+            WebViewCompat.setAudioMuted(view, muted)
+        } else if (muted && view.url != null) {
+            // Older WebViews cannot mute Web Audio. At least stop ongoing HTML media.
+            view.evaluateJavascript("document.querySelectorAll('audio,video').forEach(el => el.pause());", null)
+        }
+    }
+
+    private fun syncAudio(liveId: String?) {
+        // Only the visible account can play Kyara audio. Auxiliary game views stay muted.
+        val audible = liveId?.takeUnless { store.getPrefs().kyaraAudioMuted }?.let { viewsByAccount[it] }
+        for (bundle in viewsByAccount.values) {
+            if (bundle === audible || bundle.audioMuted) continue
+            setAudioMuted(bundle.mainView, true)
+            bundle.audioMuted = true
+        }
+        if (audible != null && audible.audioMuted) {
+            setAudioMuted(audible.mainView, false)
+            audible.audioMuted = false
+        }
+    }
+
     private fun syncVisibility() {
-        val visId = visibleAccountId
-        val showLive = appInForeground && kyaraLiveInteractive
+        val visId = currentLiveAccount()
+        syncAudio(visId)
         for ((accId, bundle) in viewsByAccount) {
             val loadingOrQueued = !bundle.contentReady && (bundle.pendingMessages.isNotEmpty() || metaByAccount[accId]?.loading == true)
             val gamesBusy = (cyclingAccounts[accId] ?: 0) > 0 || bridge.isGamesRunActive(accId) || loadingOrQueued
@@ -522,7 +575,7 @@ class AccountWebViewPool(
                 }
             }
             when {
-                showLive && accId == visId -> CockpitWebViewHelper.applyLiveState(bundle.mainView)
+                accId == visId -> CockpitWebViewHelper.applyLiveState(bundle.mainView)
                 gamesBusy -> CockpitWebViewHelper.applyBackgroundCyclingState(bundle.mainView)
                 else -> CockpitWebViewHelper.applyFrozenIdleState(bundle.mainView)
             }
@@ -542,6 +595,7 @@ class AccountWebViewPool(
 
     companion object {
         const val KYARA_HOME_URL = "https://kyara.games/"
+        const val KYARA_SOUNDS_URL = "https://kyara.games/sons"
         const val KYARA_GAMES_URL = "https://kyara.games/jouer"
     }
 }

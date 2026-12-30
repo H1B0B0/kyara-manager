@@ -31,15 +31,17 @@ class UpdateChecker(
     private val currentVersion: String,
     private val httpClient: UpdateHttpClient = OkHttpUpdateClient()
 ) {
+    private fun unavailable() = UpdateInfo(false, currentVersion, currentVersion, null, null, checkFailed = true)
+
     fun checkForUpdate(): UpdateInfo {
         return try {
             val (code, body) = httpClient.get(RELEASE_API_URL)
             if (code !in 200..299 || body.isBlank()) {
-                return UpdateInfo(false, currentVersion, currentVersion, null, null)
+                return unavailable()
             }
             parseReleaseJson(body)
         } catch (_: Exception) {
-            UpdateInfo(false, currentVersion, currentVersion, null, null)
+            unavailable()
         }
     }
 
@@ -47,49 +49,42 @@ class UpdateChecker(
         val json = JSONObject(rawJson)
         val title = json.optString("name", "")
         val tagName = json.optString("tag_name", "")
-        val extracted = extractVersion(title) ?: extractVersion(tagName) ?: currentVersion
+        if (json.optBoolean("draft") || json.optBoolean("prerelease") ||
+            (tagName.isNotBlank() && tagName != "mobile-latest" && !tagName.matches(Regex("""mobile-v\d+\.\d+\.\d+""")))) {
+            return unavailable()
+        }
+        val publishedVersion = extractVersion(tagName) ?: extractVersion(title)
         val htmlUrl = json.optString("html_url").takeIf { it.startsWith("https://") }
         val notes = parseReleaseNotes(json.optString("body", ""))
 
-        var apkUrl: String? = null
-        var apkSizeBytes: Long? = null
+        var candidate: UpdateInfo? = null
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
                 val name = asset.optString("name", "")
                 val dl = asset.optString("browser_download_url", "")
-                if (name.endsWith(".apk", ignoreCase = true) && dl.startsWith("https://")) {
-                    val sizeBytes = asset.optLong("size", 0L).takeIf { it > 0L }
-                    apkUrl = dl
-                    apkSizeBytes = sizeBytes
-                    extractVersion(name)?.let { assetVer ->
-                        if (compareSemver(assetVer, extracted) >= 0) {
-                            return UpdateInfo(
-                                hasUpdate = compareSemver(assetVer, currentVersion) > 0,
-                                currentVersion = currentVersion,
-                                latestVersion = assetVer,
-                                downloadUrl = apkUrl,
-                                releaseNotesUrl = htmlUrl,
-                                apkSizeBytes = sizeBytes,
-                                releaseNotes = notes
-                            )
-                        }
-                    }
-                    break
-                }
+                if (!name.endsWith(".apk", ignoreCase = true) || name.contains("debug", ignoreCase = true)) continue
+                if (!dl.startsWith("https://github.com/H1B0B0/kyara-manager/releases/download/") ||
+                    dl.substringAfterLast('/') != name) continue
+                val assetVersion = extractVersion(name)
+                // The rolling release may retain the previous APK while it is being replaced.
+                if (publishedVersion != null && assetVersion != null && assetVersion != publishedVersion) continue
+                val version = assetVersion ?: publishedVersion ?: continue
+                if (candidate != null && compareSemver(version, candidate.latestVersion) <= 0) continue
+                candidate = UpdateInfo(
+                    hasUpdate = compareSemver(version, currentVersion) > 0,
+                    currentVersion = currentVersion,
+                    latestVersion = version,
+                    downloadUrl = dl,
+                    releaseNotesUrl = htmlUrl,
+                    apkSizeBytes = asset.optLong("size", 0L).takeIf { it > 0L },
+                    releaseNotes = notes
+                )
             }
         }
 
-        return UpdateInfo(
-            hasUpdate = compareSemver(extracted, currentVersion) > 0 && apkUrl != null,
-            currentVersion = currentVersion,
-            latestVersion = extracted,
-            downloadUrl = apkUrl,
-            releaseNotesUrl = htmlUrl,
-            apkSizeBytes = apkSizeBytes,
-            releaseNotes = notes
-        )
+        return candidate ?: unavailable()
     }
 
     companion object {

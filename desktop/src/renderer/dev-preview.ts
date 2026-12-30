@@ -1,4 +1,5 @@
 import type { AccountSnapshot, CatalogCard, CatalogPayload, DesktopStatePayload } from '../shared/types';
+import { version } from '../../package.json';
 
 const PREVIEW_CATALOG: CatalogCard[] = [
   { id: 101, name: 'Satoru Gojo', series: 'Jujutsu Kaisen', rarity: 'M', image: 'https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png' },
@@ -50,6 +51,7 @@ function makeAccount(
       ? { authenticated: false, updatedAt: now }
       : {
           authenticated: true,
+          sounds: { owned: id === 'acc-2' ? 87 : 453, total: 3376, notes: id === 'acc-2' ? 5 : 75 },
           updatedAt: now - 45000,
           me: {
             id,
@@ -82,11 +84,11 @@ function makeAccount(
           deals: [1, 2, 3],
           renaissance: { overallPct: 68 },
           arcade: {
-            ticketsBalance: 45,
-            ticketsToday: 24,
-            ticketsDayCap: 60,
-            ticketsWeek: 180,
-            ticketsWeekCap: 350
+            balance: 45,
+            today: 24,
+            dayCap: 60,
+            week: 180,
+            weekCap: 350
           },
           claimableMissions: 2
         },
@@ -221,7 +223,7 @@ export function installDevPreviewIfNeeded(): void {
           ];
 
   const state: DesktopStatePayload = {
-    appVersion: '1.2.0-preview',
+    appVersion: version,
     miniMode: mode === 'mini',
     accounts,
     config: {
@@ -238,7 +240,7 @@ export function installDevPreviewIfNeeded(): void {
         maxTradesPerCycle: 6
       }
     },
-    updater: { status: 'idle', currentVersion: '1.2.0-preview' },
+    updater: { status: 'idle', currentVersion: version },
     sharedHub: { hits: 148, misses: 19, entries: 82, sisterListingsTracked: 9, selfUndercutPrevented: 4 },
     autoTradeStatus: {
       running: false,
@@ -272,7 +274,11 @@ export function installDevPreviewIfNeeded(): void {
       return state.autoTradeStatus;
     },
     createAccount: async (name: string) => ({ id: 'acc-new', name, mode: 'hybrid', createdAt: Date.now() }),
-    updateAccount: async () => null,
+    updateAccount: async (id: string, patch: Partial<AccountSnapshot['account']>) => {
+      const target = state.accounts.find((a) => a.account.id === id);
+      if (target) { Object.assign(target.account, patch); emit(); }
+      return target?.account;
+    },
     deleteAccount: async () => true,
     selectAccount: async (id: string) => { state.config.selectedAccountId = id; emit(); },
     updateConfig: async (patch: any) => { state.config = { ...state.config, ...patch }; emit(); return state.config; },
@@ -281,7 +287,10 @@ export function installDevPreviewIfNeeded(): void {
       if (target) { target.settings = { ...target.settings, ...patch }; emit(); }
     },
     sendAccountCommand: async () => ({ ok: true }),
-    navigateAccount: async () => {},
+    navigateAccount: async (id: string, url: string) => {
+      const target = state.accounts.find((a) => a.account.id === id);
+      if (target) { target.url = url; emit(); }
+    },
     reloadAccount: async () => {},
     pauseAllAccounts: async () => { state.accounts.forEach((a) => { a.settings.masterEnabled = false; }); emit(); },
     resumeAllAccounts: async () => { state.accounts.forEach((a) => { a.settings.masterEnabled = true; }); emit(); },

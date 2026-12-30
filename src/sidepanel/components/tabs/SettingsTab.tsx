@@ -1,16 +1,18 @@
 import React, { useMemo, useRef, useState } from 'react';
-import type { WishlistItem } from '../../../types/kyara';
+import { version as bundledVersion } from '../../../../manifest.json';
+import type { MarketLimits, Rarity, WishlistItem } from '../../../types/kyara';
 import type { KyaraSettings, Language, PricingStrategy, SellMode } from '../../../types/settings';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../../types/settings';
 import { getLanguage, t } from '../../../lib/i18n';
 import { getHostedLanguage } from '../../hooks/useSettings';
 import { RARITIES } from '../../../lib/analytics/constants';
-import type { Rarity } from '../../../types/kyara';
+import { readMarketLimits, resolveListingLimit } from '../../../lib/analytics/limits';
 import { SettingsSystemSection } from '../settings/SettingsSystemSection';
 import { AutoRecycleSettingsSection } from '../settings/AutoRecycleSettingsSection';
 
 export interface SettingsTabProps {
   settings: KyaraSettings;
+  marketLimits?: MarketLimits;
   onUpdateSettings: (partial: Partial<KyaraSettings>) => Promise<void>;
   onToast: (msg: string) => void;
   onOpenReleaseNotes?: () => void;
@@ -32,7 +34,7 @@ export function buildSettingsBackup(
   pinnedCards: number[] = []
 ): KyaraConfigBackup {
   return {
-    version: chrome.runtime?.getManifest?.()?.version || '2.8.28',
+    version: chrome.runtime?.getManifest?.()?.version || bundledVersion,
     exportedAt: new Date().toISOString(),
     settings: normalizeSettings(settings),
     wishlist,
@@ -75,8 +77,9 @@ const BoltIcon: React.FC = () => (
   </svg>
 );
 
-export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSettings, onToast, onOpenReleaseNotes }) => {
+export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, marketLimits, onUpdateSettings, onToast, onOpenReleaseNotes }) => {
   const [form, setForm] = useState<KyaraSettings>(settings);
+  const maxListings = readMarketLimits(marketLimits)?.listings ?? 10;
   const [sectionFilter, setSectionFilter] = useState<SettingsFilter>('all');
   const [dirtyCount, setDirtyCount] = useState(0);
   const edits = useRef<Partial<KyaraSettings>>({});
@@ -255,10 +258,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onUpdateSett
               <input
                 id="km-set-max-listings"
                 type="number"
-                min={1}
-                max={30}
-                value={form.autoSellMaxListings ?? 10}
-                onChange={(e) => handleChange('autoSellMaxListings', Number(e.target.value))}
+                min={maxListings ? 1 : 0}
+                max={maxListings}
+                disabled={maxListings === 0}
+                value={resolveListingLimit(form, { marketLimits })}
+                onChange={(e) => handleChange('autoSellMaxListings', Math.min(maxListings, Math.max(1, Math.floor(Number(e.target.value)))))}
                 className="input input--num"
               />
             </div>

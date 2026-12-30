@@ -100,6 +100,19 @@ describe('auto-sell', () => {
     expect(res.listedCount).toBe(1);
   });
 
+  it.each([[0, 10, 0], [1, 10, 1], [10, 1, 1]])(
+    'honors account limit %i and user preference %i',
+    async (listings, autoSellMaxListings, expected) => {
+      marketApi();
+      const { buildCardLedger, executeAutoSell } = await setup({ autoSellMaxListings });
+      const res = await executeAutoSell({
+        me: { marketLimits: { listings } }, duplicates: [card(1), card(2)]
+      }, buildCardLedger(entries(1, 2), [], []));
+      expect(res.listedCount).toBe(expected);
+      expect(posts('/market/listings')).toHaveLength(expected);
+    }
+  );
+
   it('retires a stalled fast listing and relists it below its previous price', async () => {
     marketApi(25, { '/market/listings/L1/cancel': {} });
     const { buildCardLedger, executeAutoSell } = await setup({ autoSellMode: 'fast' }, ['L1']);

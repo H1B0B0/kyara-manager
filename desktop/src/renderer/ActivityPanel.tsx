@@ -5,6 +5,7 @@ import type { AccountSnapshot } from '../shared/types';
 import { classifyActivityHighlight, type ActivityHighlight, type ActivityHighlightTier } from './activity-highlights';
 import type { InspectableCard } from './CardFoilModal';
 import { normalizeKyaraAssetUrl } from './dashboard-metrics';
+import { CardThumbnail } from './CardThumbnail';
 import { useFoilTilt } from './useGameFeel';
 
 interface ActivityPanelProps {
@@ -34,61 +35,43 @@ const TIER_PILL_CLASS: Record<ActivityHighlightTier, string> = {
 
 const PullCardItem: React.FC<{
   pull: any;
-  idx: number;
   isMulti: boolean;
   onInspectCard?: (card: InspectableCard) => void;
-}> = ({ pull: p, idx, isMulti, onInspectCard }) => {
+}> = ({ pull: p, isMulti, onInspectCard }) => {
   const { t, locale } = useDesktopLocale();
-  const isRare = p.rarity === 'M' || p.rarity === 'L';
-  const tilt = useFoilTilt<HTMLDivElement>({ maxDeg: 5, enabled: isRare });
-  const pullMod = p.rarity === 'M' ? 'pull-card--mythic km-foil-card' : p.rarity === 'L' ? 'pull-card--legendary km-foil-card km-foil-card--legendary' : '';
-  const pullStyle = p.rarity === 'M' ? ({ '--shiny-delay': `${(idx % 5) * 1.15}s` } as React.CSSProperties) : undefined;
+  const canInspect = Boolean(onInspectCard) && ['M', 'L', 'E', 'R'].includes(p.rarity);
+  const tilt = useFoilTilt({ enabled: canInspect });
   const imgUrl = normalizeKyaraAssetUrl(p.image);
+  const name = String(p.name || t('content.activity.card'));
+  const inspect = () => {
+    if (!canInspect) return;
+    onInspectCard?.({
+      name, rarity: p.rarity, image: imgUrl,
+      medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
+      packName: p.packName || null,
+      accountName: isMulti ? p.accountName : null
+    });
+  };
 
   return (
     <div
-      ref={tilt.ref}
-      className={`pull-card ${pullMod}`}
-      style={pullStyle}
-      role={isRare && onInspectCard ? 'button' : undefined}
-      tabIndex={isRare && onInspectCard ? 0 : undefined}
-      onPointerMove={tilt.onPointerMove}
-      onPointerLeave={tilt.onPointerLeave}
-      onClick={() => {
-        if (isRare && onInspectCard) {
-          onInspectCard({
-            name: String(p.name || t('content.activity.card')),
-            rarity: p.rarity,
-            image: imgUrl,
-            medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
-            packName: p.packName || null,
-            accountName: isMulti ? p.accountName : null
-          });
-        }
-      }}
+      {...tilt}
+      className={`pull-card${canInspect ? ' km-foil-card' : ''}`}
+      role={canInspect ? 'button' : undefined}
+      tabIndex={canInspect ? 0 : undefined}
+      onClick={inspect}
       onKeyDown={(e) => {
-        if (isRare && onInspectCard && (e.key === 'Enter' || e.key === ' ')) {
+        if (canInspect && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
-          onInspectCard({
-            name: String(p.name || t('content.activity.card')),
-            rarity: p.rarity,
-            image: imgUrl,
-            medianPrice: typeof p.medianPrice === 'number' ? p.medianPrice : null,
-            packName: p.packName || null,
-            accountName: isMulti ? p.accountName : null
-          });
+          inspect();
         }
       }}
     >
-      {imgUrl ? (
-        <img src={imgUrl} alt={p.name} width={38} height={52} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.hidden = true; }} />
-      ) : (
-        <div className="collection-card-tile__placeholder">{p.rarity}</div>
-      )}
+      <CardThumbnail name={name} image={imgUrl} />
       <div className="pull-card__info">
         <div className="pull-card__name">
           <span className={`rarity-dot rarity-dot--${p.rarity}`} aria-hidden="true" />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
           {p.rarity === 'M' && <span className="shiny-tag shiny-tag--mythic">{t('content.activity.mythic')}</span>}
         </div>
         <div className="pull-card__sub">
@@ -170,7 +153,6 @@ export const ActivityPanel: React.FC<ActivityPanelProps> = ({ accounts, onInspec
               <PullCardItem
                 key={`${p.characterId}-${p.pulledAt}-${idx}`}
                 pull={p}
-                idx={idx}
                 isMulti={isMulti}
                 onInspectCard={onInspectCard}
               />

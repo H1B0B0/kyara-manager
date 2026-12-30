@@ -62,9 +62,32 @@ describe('content command safeguards', () => {
   });
   it('rejects a purchase when the displayed price is stale', async () => {
     const { message } = await start();
-    mocks.api.mockResolvedValue({ status: 'active', type: 'fixed', price: 99 });
+    mocks.api.mockResolvedValue({ id: 'a', status: 'active', type: 'fixed', price: 99 });
     const response = await message({ type: 'km:cmd:buy-listing', listingId: 'a', price: 10 });
     expect(response.ok).toBe(false);
+    expect(mocks.api).toHaveBeenCalledTimes(1);
+  });
+  it.each([{ isMine: true }, { endsAt: '2000-01-01T00:00:00Z' }, { id: 'gone' }, { characterId: 3 }])(
+    'rejects a stale or unrelated offer even if the price dropped (%j)', async override => {
+      const { message } = await start();
+      mocks.api.mockResolvedValue({ id: 'a', status: 'active', type: 'fixed', price: 8, characterId: 2, ...override });
+      expect((await message({ type: 'km:cmd:buy-listing', listingId: 'a', characterId: 2, price: 10 })).ok).toBe(false);
+      expect(mocks.api).toHaveBeenCalledTimes(1);
+    }
+  );
+  it('allows the exact same listing after a price drop', async () => {
+    const { message } = await start();
+    mocks.api.mockResolvedValue({ id: 'a', status: 'active', type: 'fixed', price: 8, characterId: 2 });
+    expect((await message({ type: 'km:cmd:buy-listing', listingId: 'a', characterId: 2, price: 10 })).ok).toBe(true);
+    expect(mocks.api).toHaveBeenCalledWith('/market/listings/a/buy', expect.objectContaining({ method: 'POST', canWrite: expect.any(Function) }));
+  });
+  it('cancels a direct purchase if the player pauses during verification', async () => {
+    const { message, state } = await start();
+    mocks.api.mockImplementationOnce(async () => {
+      state.currentSettings.masterEnabled = false;
+      return { id: 'a', status: 'active', type: 'fixed', price: 8, characterId: 2 };
+    });
+    expect((await message({ type: 'km:cmd:buy-listing', listingId: 'a', characterId: 2, price: 10 })).ok).toBe(false);
     expect(mocks.api).toHaveBeenCalledTimes(1);
   });
   it('advertises busy state and suspends new operations before an update', async () => {
@@ -89,6 +112,7 @@ describe('content command safeguards', () => {
     const { message, data } = await start();
     expect((await message({ type: 'km:cmd:wishlist-add', characterId: 0, budgetChakra: 20 })).ok).toBe(false);
     expect((await message({ type: 'km:cmd:wishlist-add', characterId: 1, budgetChakra: -5 })).ok).toBe(false);
+    expect((await message({ type: 'km:cmd:wishlist-add', characterId: 1, autoBuy: true })).ok).toBe(false);
     expect(data.kmWishlist).toBeUndefined();
   });
   it('persists explicit per-card auto-buy consent and the exact budget', async () => {
@@ -96,6 +120,10 @@ describe('content command safeguards', () => {
     mocks.snapshot.mockResolvedValue({ authenticated: true });
     expect((await message({ type: 'km:cmd:wishlist-add', characterId: 1, name: 'A', budgetChakra: 17, autoBuy: true })).ok).toBe(true);
     expect(data.kmWishlist[0]).toMatchObject({ characterId: 1, budgetChakra: 17, autoBuy: true });
+    expect(await message({ type: 'km:cmd:wishlist-add', characterId: 1, budgetChakra: 200 })).toMatchObject({ ok: true, alreadyAdded: true });
+    expect(data.kmWishlist).toEqual([expect.objectContaining({ characterId: 1, budgetChakra: 17, autoBuy: true })]);
+    expect((await message({ type: 'km:cmd:wishlist-add', characterId: 1, budgetChakra: 17, autoBuy: false })).ok).toBe(true);
+    expect(data.kmWishlist).toEqual([expect.objectContaining({ characterId: 1, budgetChakra: 17, autoBuy: false })]);
   });
   it('skips non-manual km:cmd:run-games-farm immediately when state.isGamesRunning is already true', async () => {
     const { state, message } = await start();

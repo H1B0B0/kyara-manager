@@ -75,6 +75,10 @@ export class DesktopUpdater {
     return this.deps.getLanguage?.() || 'fr';
   }
 
+  private isUpgrade(version?: string): version is string {
+    return !!version && /^\d+\.\d+\.\d+$/.test(version) && compareSemver(version, this.deps.currentVersion) > 0;
+  }
+
   getStatus(): UpdaterStatus {
     return { ...this.status };
   }
@@ -98,8 +102,10 @@ export class DesktopUpdater {
         });
       });
       autoUpdater.on('update-available', (info) => {
+        if (!this.isUpgrade(info?.version)) return;
         this.setStatus({
           status: 'available',
+          releaseUrl: undefined,
           availableVersion: info?.version,
           progressPct: 0,
           message: mainText(this.lang(), 'updater.available', { version: info?.version || '' })
@@ -130,9 +136,12 @@ export class DesktopUpdater {
         });
       });
       autoUpdater.on('update-downloaded', (info) => {
+        if (!this.isUpgrade(info?.version)) return;
+        if (this.status.availableVersion && compareSemver(info.version, this.status.availableVersion) < 0) return;
         this.setStatus({
           status: 'downloaded',
-          availableVersion: info?.version || this.status.availableVersion,
+          availableVersion: info.version,
+          releaseUrl: undefined,
           progressPct: 100,
           bytesPerSec: undefined,
           message: mainText(this.lang(), 'updater.ready', { version: info?.version || '' })
@@ -185,7 +194,10 @@ export class DesktopUpdater {
 
   private async checkElectronUpdater(): Promise<UpdaterStatus> {
     try {
-      await autoUpdater.checkForUpdates();
+      const result = await autoUpdater.checkForUpdates();
+      // The check resolves before the optional download. Keep both in the
+      // same in-flight operation and handle a rejected download as well.
+      await result?.downloadPromise;
     } catch (err: any) {
       this.setStatus({
         status: 'error',
@@ -206,7 +218,7 @@ export class DesktopUpdater {
     });
     try {
       const manifest = await this.macOps.fetchManifest(this.arch, undefined, undefined, lang);
-      if (!manifest || compareSemver(manifest.version, this.deps.currentVersion) <= 0) {
+      if (!manifest || !this.isUpgrade(manifest.version)) {
         this.setStatus({
           status: 'idle',
           availableVersion: undefined,
@@ -287,7 +299,8 @@ export class DesktopUpdater {
 
   async installNow(): Promise<boolean> {
     if (this.installing) return true;
-    if (!this.deps.isPackaged || this.status.status !== 'downloaded') return false;
+    if (!this.deps.isPackaged || this.status.status !== 'downloaded' ||
+        !this.isUpgrade(this.status.availableVersion)) return false;
     this.installing = true;
 
     const lang = this.lang();

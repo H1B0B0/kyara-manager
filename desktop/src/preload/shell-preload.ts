@@ -56,6 +56,11 @@ export const kyaraDesktopApi = {
     ipcRenderer.on('km:desktop:updater', fn);
     return () => ipcRenderer.removeListener('km:desktop:updater', fn);
   },
+  onOpenGame: (cb: () => void) => {
+    const fn = () => cb();
+    ipcRenderer.on('km:desktop:open-game', fn);
+    return () => ipcRenderer.removeListener('km:desktop:open-game', fn);
+  },
   onWindowVisibilityChanged: (cb: (visible: boolean) => void) => {
     const fn = (_ev: any, visible: boolean) => cb(Boolean(visible));
     ipcRenderer.on('km:desktop:window-visibility', fn);

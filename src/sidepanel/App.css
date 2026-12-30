@@ -6,6 +6,7 @@
 @import './styles/components.css';
 @import './styles/tables.css';
 @import './styles/cards.css';
+@import './styles/records.css';
 @import './styles/pedagogy.css';
 @import './styles/wishlist.css';
 @import './styles/autopilot.css';
@@ -18,3 +19,4 @@
 @import './styles/release-notes.css';
 
 @import '../ui/material-controls.css';
+@import './styles/boosters.css';

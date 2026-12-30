@@ -8,11 +8,13 @@ import { executeAutoSell } from './automation/auto-sell';
 import { executeAutoRecycle, recycleCopies } from './automation/auto-recycle';
 import { executeAutoOpenBoosters, pilotLiveBoosterOpening } from './automation/live-opening';
 import { executeBatchMissingBuy, previewBatchMissingBuy } from './automation/batch-buy';
+import { withMarketPermission } from './automation/market-safety';
 import { placeBatchBuyOrders, placeBuyOrder, scanBuyOrderOpportunities } from './automation/buy-orders';
 import { executeAutoGames } from './automation/games';
 import { isMiniGameRoute, runDomainTask, runSpaPilotTask, type TaskDomain } from './operations';
 import { getCardAvailability, isInterrupted, loadCardLedger, positiveInteger } from './safety';
 import { fulfilled, mapLimit } from '../lib/concurrency';
+import { currentListingPrice } from '../lib/analytics/deals';
 import { mergeSettings } from '../types/settings';
 import { handleTradeCommand } from './trade-commands';
 import { isCockpitOverlayOpen, toggleCockpitOverlay } from './overlay';
@@ -168,7 +170,7 @@ export function setupMessageListener(): () => void {
             maxTotalBudget: message.maxTotalBudget !== undefined ? Number(message.maxTotalBudget) : undefined,
             listingIds: Array.isArray(message.listingIds) ? message.listingIds.map(String) : undefined,
             characterIds: Array.isArray(message.characterIds) ? message.characterIds.map(Number) : undefined,
-            ignoreReserve: Boolean(message.ignoreReserve)
+            ignoreReserve: message.ignoreReserve === true
           });
           const dashboard = await refreshAfterAction({ forcePrices: false });
           sendResponse({ ok: true, result, dashboard });
@@ -252,13 +254,22 @@ export function setupMessageListener(): () => void {
         if (message.type === 'km:cmd:buy-listing') {
           const { listingId, name = 'Carte', price = 0 } = message;
           positiveInteger(price, 'Prix');
-          const listing = await kyaraApi(`/market/listings/${encodeURIComponent(listingId)}`);
-          const actualPrice = Number(listing?.type === 'fixed' ? listing.price : listing?.buyoutPrice);
-          if (listing?.status !== 'active' || listing?.isMine || !Number.isFinite(actualPrice) || actualPrice <= 0 || actualPrice > Number(price)) {
-            throw new Error('Annonce indisponible ou prix modifié. Actualise le marché.');
-          }
-          await kyaraApi(`/market/listings/${encodeURIComponent(listingId)}/buy`, { method: 'POST', withPass: true });
-          await appendJournal('buy', `Achat direct : ${name} achetée pour ${price} ◆`);
+          const actualPrice = await withMarketPermission(async canContinue => {
+            const path = `/market/listings/${encodeURIComponent(listingId)}`;
+            const listing = await kyaraApi(path);
+            const expected = { listingId, characterId: message.characterId };
+            const freshPrice = currentListingPrice(listing, expected);
+            if (freshPrice == null || freshPrice > Number(price)) {
+              throw new Error('Annonce indisponible ou prix modifié. Actualise le marché.');
+            }
+            if (!canContinue()) throw new Error('Achat interrompu.');
+            await kyaraApi(`${path}/buy`, {
+              method: 'POST', withPass: true,
+              canWrite: () => canContinue() && currentListingPrice(listing, expected) === freshPrice
+            });
+            return freshPrice;
+          });
+          await appendJournal('buy', `Achat direct : ${name} achetée pour ${actualPrice} ◆`);
           const dashboard = await refreshAfterAction({ forcePrices: false, scanMarketDeals: true });
           sendResponse({ ok: true, dashboard });
           return;
@@ -403,11 +414,16 @@ export function setupMessageListener(): () => void {
         if (message.type === 'km:cmd:wishlist-add') {
           const { characterId, name, series, rarity, autoBuy } = message;
           positiveInteger(characterId, 'Carte');
-          const budgetValue = Number(message.maxBudget ?? message.budgetChakra ?? 30);
+          const budgetValue = Number(message.maxBudget ?? message.budgetChakra ?? (autoBuy === true ? 0 : 30));
           const finalBudget = positiveInteger(budgetValue, 'Budget');
           const { kmWishlist } = (await chrome.storage.local.get('kmWishlist')) as { kmWishlist?: any[] };
           const list = Array.isArray(kmWishlist) ? [...kmWishlist] : [];
           const idx = list.findIndex((w: any) => Number(w.characterId) === Number(characterId));
+          // Re-adding an entire series must not change previously approved budgets.
+          if (idx >= 0 && autoBuy == null) {
+            sendResponse({ ok: true, wishlist: list, alreadyAdded: true });
+            return;
+          }
           const item = {
             characterId: Number(characterId),
             name: name || `Carte #${characterId}`,
@@ -415,8 +431,8 @@ export function setupMessageListener(): () => void {
             rarity: rarity || 'C',
             maxBudget: finalBudget,
             budgetChakra: finalBudget,
-            autoBuy: Boolean(autoBuy),
-            addedAt: Date.now()
+            autoBuy: autoBuy === true,
+            addedAt: list[idx]?.addedAt ?? Date.now()
           };
           if (idx >= 0) {
             list[idx] = item;

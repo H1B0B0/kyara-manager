@@ -24,15 +24,27 @@ object AccountSnapshotReader {
         val freePacks = me?.optInt("freePacks", me.optInt("freeBoosters", 0)) ?: 0
         val freeMax = maxOf(1, me?.optInt("freePacksMax", 10) ?: 10)
         val bonusPacks = maxOf(0, me?.optInt("bonusPacks", 0) ?: 0)
-        val listingsMax = (settings?.optInt("autoSellMaxListings", 10) ?: 10).coerceIn(1, 10)
+        val now = System.currentTimeMillis()
+        val listingLimit = me?.optJSONObject("marketLimits")?.countField("listings") ?: 10
+        val listingsMax = (settings?.optInt("autoSellMaxListings", 10) ?: 10).coerceAtLeast(1).coerceAtMost(listingLimit)
+        val sounds = dash?.optJSONObject("sounds")?.takeIf { auth && !isGuest && me != null }?.let {
+            val owned = it.countField("owned") ?: return@let null
+            val total = it.countField("total") ?: return@let null
+            val notes = it.countField("notes") ?: return@let null
+            if (owned <= total) SoundCollection(owned, total, notes) else null
+        }
 
         return AccountSummaryStats(
             chakra = me?.optInt("chakra", 0) ?: 0,
             boostersCount = freePacks,
             boostersMax = freeMax,
             bonusPacks = bonusPacks,
-            marketActive = activeListings?.length() ?: 0,
+            marketActive = activeListings?.let { rows ->
+                (0 until rows.length()).count { rows.optJSONObject(it)?.isCurrentListing(now, alreadyFiltered = true) == true }
+            } ?: 0,
             marketMax = listingsMax,
+            marketListingLimit = listingLimit,
+            sounds = sounds,
             pity = me?.optInt("pity", 0) ?: 0,
             ownedCount = collectionStats?.optInt("uniqueOwned", 0) ?: 0,
             totalCatalog = collectionStats?.optInt("catalogSize", 0) ?: 0,
