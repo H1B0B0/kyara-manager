@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: mobile-android-ci
@@ -30,11 +30,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Set up Node.js 22
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -50,79 +52,85 @@ jobs:
         run: |
           npm ci
           node mobile/scripts/sync-extension.mjs
+
+      - name: Test release checks with synthetic data
+        run: python3 -B -m unittest discover -s mobile/scripts -p 'test_*.py'
 
       - name: Run Kotlin unit tests & assemble debug APK
         working-directory: mobile
-        run: ./gradlew testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug --max-workers=2
+        run: ./gradlew testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug assemblePlayDebug --max-workers=2
 
   release:
-    name: Build & Publish Android APK
+    name: Verify signed Android packages before publishing Direct
     needs: verify
-    if: startsWith(github.ref, 'refs/tags/mobile-v') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced && startsWith(github.ref, 'refs/tags/mobile-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      ANDROID_DISTRIBUTION_CERT_SHA256: ${{ vars.ANDROID_DISTRIBUTION_CERT_SHA256 }}
+      ANDROID_PLAY_UPLOAD_CERT_SHA256: ${{ vars.ANDROID_PLAY_UPLOAD_CERT_SHA256 }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: 22
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact tag on main, increasing versions and pinned certificates
+        id: ver
+        run: python3 -B mobile/scripts/release_version.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-          cache: 'gradle'
-          cache-dependency-path: |
-            mobile/**/*.gradle*
-            mobile/**/gradle-wrapper.properties
-
-      - name: Install root dependencies & sync extension assets
+          java-version: '17'
+      - name: Prepare extension and verified bundletool
         run: |
           npm ci
           node mobile/scripts/sync-extension.mjs
-
-      - name: Read Android versionName
-        id: ver
-        run: |
-          VERSION=$(grep 'versionName =' mobile/app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-
-      - name: Decode Android signing keystore if configured
-        run: |
-          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/release.keystore"
-            echo "ANDROID_KEYSTORE_PATH=${{ runner.temp }}/release.keystore" >> $GITHUB_ENV
-          fi
-
-      - name: Build signed Release APK & Play App Bundle
+          bash mobile/scripts/get-bundletool.sh "$RUNNER_TEMP/bundletool.jar"
+      - name: Require signing material for all three outputs
         working-directory: mobile
-        run: ./gradlew assembleDirectRelease bundlePlayRelease --max-workers=2
         env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_PLAY_UPLOAD_KEY_ALIAS }}
+          ANDROID_PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_PLAY_UPLOAD_KEY_PASSWORD }}
+        run: python3 -B scripts/build_signed.py
 
-      - name: Prepare named APK artifact
+      - name: Inspect final APK and AAB contents and verify the actual signing certificates
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          CODE: ${{ steps.ver.outputs.code }}
         run: |
-          VERSION="${{ steps.ver.outputs.version }}"
-          mkdir -p mobile-artifacts
-          cp mobile/app/build/outputs/apk/direct/release/*.apk "mobile-artifacts/Kyara-Manager-Mobile-${VERSION}.apk"
-          ls -lh mobile-artifacts
+          set -euo pipefail
+          mkdir mobile-artifacts
+          direct="mobile-artifacts/Kyara-Manager-Mobile-$VERSION.apk"
+          cp mobile/app/build/outputs/apk/direct/release/app-direct-release.apk "$direct"
+          play=mobile/app/build/outputs/apk/play/release/app-play-release.apk
+          aab=mobile/app/build/outputs/bundle/playRelease/app-play-release.aab
+          python3 -B mobile/scripts/inspect-distribution.py --direct "$direct" --play "$play" --bundle "$aab" \
+            --bundletool "$RUNNER_TEMP/bundletool.jar" --report "$RUNNER_TEMP/android-checks.json" \
+            --version-name "$VERSION" --version-code "$CODE"
+          java -cp "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" mobile/scripts/VerifyDistribution.java "$direct" "$play" "$aab"
+          sha256sum "$direct" "$aab" > "$RUNNER_TEMP/verified-mobile.sha256"
 
-      - name: Upload Play Store App Bundle artifact
+      - name: Retain the verified upload bundle without submitting to Play
         uses: actions/upload-artifact@v4
         with:
           name: kyara-manager-mobile-play-aab-${{ steps.ver.outputs.version }}
-          path: mobile/app/build/outputs/bundle/playRelease/*.aab
+          path: mobile/app/build/outputs/bundle/playRelease/app-play-release.aab
           if-no-files-found: error
 
       - name: Generate direct APK download notes
         run: |
           VERSION="${{ steps.ver.outputs.version }}"
-          TAG="${{ startsWith(github.ref, 'refs/tags/mobile-v') && github.ref_name || format('mobile-v{0}', steps.ver.outputs.version) }}"
+          TAG="${{ github.ref_name }}"
           TAG_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}"
           LATEST_URL="https://github.com/${{ github.repository }}/releases/download/mobile-latest"
 
@@ -133,7 +141,7 @@ jobs:
           | :--- | :--- | :--- |
           | **Android 8.0+** | Package APK signé | [**Télécharger l'APK Android (.apk)**](${TAG_URL}/Kyara-Manager-Mobile-${VERSION}.apk) |
 
-          > **Mises à jour intégrées** : l'application vérifie automatiquement les nouvelles versions et permet de télécharger et installer la mise à jour en 1 clic depuis l'app. *(Si vous aviez installé la \`v1.0.0\`, désinstallez-la une seule fois avant d'installer cette version signée avec la clé permanente).*
+          > La version Direct vérifie les mises à jour depuis les réglages.
           EOF
 
           cat <<EOF > latest-notes.md
@@ -143,31 +151,36 @@ jobs:
           | :--- | :--- | :--- |
           | **Android 8.0+** | Package APK signé | [**Télécharger l'APK Android (.apk)**](${LATEST_URL}/Kyara-Manager-Mobile-${VERSION}.apk) |
 
-          > **Mises à jour intégrées** : l'application télécharge et installe les nouvelles versions directement en 1 clic. *(Note unique depuis la \`v1.0.0\` : désinstallez \`v1.0.0\` une fois pour passer sur la nouvelle signature permanente).*
+          > La version Direct vérifie les mises à jour depuis les réglages.
           > Notes de version : https://github.com/${{ github.repository }}/releases/tag/${TAG}
           EOF
+
+      - name: Recheck the approved bytes before publication
+        run: sha256sum --check "$RUNNER_TEMP/verified-mobile.sha256"
 
       - name: Publish versioned mobile release (mobile-vX.Y.Z)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/mobile-v') && github.ref_name || format('mobile-v{0}', steps.ver.outputs.version) }}
+          tag_name: ${{ github.ref_name }}
           name: Kyara Manager Mobile v${{ steps.ver.outputs.version }}
           draft: false
           prerelease: false
           make_latest: false
           body_path: version-notes.md
           generate_release_notes: true
-          files: mobile-artifacts/*
+          fail_on_unmatched_files: true
+          files: mobile-artifacts/Kyara-Manager-Mobile-${{ steps.ver.outputs.version }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Update rolling mobile-latest release
         run: |
+          sha256sum --check "$RUNNER_TEMP/verified-mobile.sha256"
           TAG="mobile-latest"
           VERSION="${{ steps.ver.outputs.version }}"
           TARGET=$(git rev-parse HEAD)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" mobile-artifacts/* --clobber
+            gh release upload "$TAG" "mobile-artifacts/Kyara-Manager-Mobile-$VERSION.apk" --clobber
             while IFS= read -r asset; do
               if [ -n "$asset" ] && [ ! -e "mobile-artifacts/$asset" ]; then
                 gh release delete-asset "$TAG" "$asset" --yes
@@ -175,7 +188,7 @@ jobs:
             done < <(gh release view "$TAG" --json assets --jq '.assets[].name')
             gh release edit "$TAG" --title "Kyara Manager Mobile v${VERSION} (Dernière version)" --notes-file latest-notes.md --latest=false
           else
-            gh release create "$TAG" mobile-artifacts/* --target "$TARGET" --title "Kyara Manager Mobile v${VERSION} (Dernière version)" --notes-file latest-notes.md --latest=false
+            gh release create "$TAG" "mobile-artifacts/Kyara-Manager-Mobile-$VERSION.apk" --target "$TARGET" --title "Kyara Manager Mobile v${VERSION} (Dernière version)" --notes-file latest-notes.md --latest=false
           fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

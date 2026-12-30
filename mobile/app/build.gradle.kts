@@ -14,8 +14,8 @@ android {
         applicationId = "com.kyaramanager.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.3.4"
+        versionCode = 19
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -43,8 +43,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            val customRelease = signingConfigs.findByName("release")
-            signingConfig = customRelease ?: signingConfigs.getByName("debug")
+            // Without a release key the outputs remain unsigned. Distribution checks
+            // the actual APK and bundle signers before any artifact can be uploaded.
+            signingConfig = signingConfigs.findByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -61,8 +62,6 @@ android {
         create("play") {
             dimension = "distribution"
             targetSdk = 36
-            versionCode = 18
-            versionName = "1.3.5"
             buildConfigField("boolean", "ALLOW_SELF_UPDATE", "false")
         }
     }

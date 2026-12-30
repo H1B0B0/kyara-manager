@@ -1,0 +1,80 @@
+name: V3 distribution safety rehearsal
+
+on:
+  push:
+    branches:
+      - review/v3-sdk36-safety
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kyara-sdk36-review-only
+  cancel-in-progress: true
+
+jobs:
+  android:
+    uses: ./.github/workflows/mobile-play-candidate.yml
+  checks:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/review/v3-sdk36-safety'
+    name: Review ${{ matrix.target }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: extension, os: ubuntu-24.04 }
+          - { target: desktop, os: windows-latest }
+          - { target: desktop, os: macos-latest }
+    defaults:
+      run:
+        shell: bash
+        working-directory: review-workspace
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Stage an isolated version rehearsal
+        working-directory: .
+        run: node scripts/review-v3/prepare.mjs review-workspace
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check extension and migration, package locally
+        if: matrix.target == 'extension'
+        run: |
+          npm run check
+          npm test -- --reporter=default --reporter=junit --outputFile.junit=review-results/extension-tests.xml
+          npm run package:cws
+          python3 -B -m unittest discover -s tests -p test_cws_release.py
+      - name: Check desktop and migration, build an unpacked directory
+        if: matrix.target == 'desktop'
+        working-directory: review-workspace/desktop
+        run: |
+          npm ci
+          npm run check
+          npm test -- --reporter=default --reporter=junit --outputFile.junit=../review-results/desktop-tests.xml
+          npm run build
+          ./node_modules/.bin/electron-builder --dir --publish never
+          if [[ "$RUNNER_OS" == Windows ]]; then target=win; else target=mac; fi
+          node scripts/desktop-release.mjs check-review "$target"
+      - name: Inspect packaged versions, signatures and embedded files
+        run: python scripts/review-v3/verify.py "${{ matrix.target }}"
+      - name: Collect test results and checksums only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk36-review-${{ matrix.target }}-${{ matrix.os }}-${{ github.sha }}
+          path: |
+            review-workspace/review-results/*.json
+            review-workspace/review-results/*.xml
+          if-no-files-found: error
+          retention-days: 7

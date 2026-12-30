@@ -37,20 +37,18 @@ for (const [prefix, channel] of [['', 'extension'], ['desktop/', 'desktop']]) {
   }
 }
 
-// The public Gradle release build falls back to the debug key. Remove both
-// signing paths in this scratch copy, including automatic debug key generation.
+// Debug review artifacts stay unsigned. Release rehearsal keys are supplied by
+// the isolated SDK 36 job only, never by this preparation script.
 const gradle = 'mobile/app/build.gradle.kts';
 let source = fs.readFileSync(gradle, 'utf8').replace(/\r\n/g, '\n');
 function replaceOnce(pattern, value) {
   assert.equal(source.split(pattern).length, 2, 'Unexpected Gradle layout: ' + pattern);
   source = source.replace(pattern, value);
 }
-replaceOnce('versionCode = ' + plan.base.code + '\n', 'versionCode = ' + plan.code + '\n');
-replaceOnce('versionName = "' + plan.base.android + '"', 'versionName = "' + plan.android + '"');
-replaceOnce(/    signingConfigs \{[\s\S]+?\n    \}\n/, '');
-replaceOnce(/            val customRelease = [^\n]+\n            signingConfig = [^\n]+/, '            signingConfig = null');
+assert.deepEqual([...source.matchAll(/versionCode\s*=\s*(\d+)/g)].map(m => Number(m[1])), [plan.code]);
+assert.deepEqual([...source.matchAll(/versionName\s*=\s*"([^"]+)"/g)].map(m => m[1]), [plan.android]);
+assert.doesNotMatch(source, /signingConfigs\.getByName\("debug"\)/);
 replaceOnce('        debug {\n', '        debug {\n            signingConfig = null\n');
-assert.doesNotMatch(source, /ANDROID_KEYSTORE|signingConfigs|signingConfig = (?!null)/);
 fs.writeFileSync(gradle, source);
 writeJson('review-results/plan.json', plan);
 console.log(plan);

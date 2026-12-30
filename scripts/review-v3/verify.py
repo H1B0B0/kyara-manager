@@ -57,7 +57,7 @@ if target == "extension":
         verify_zip(archive, "", expected)
     result["signature"] = "Review ZIP only. No Web Store signature."
 elif target == "android":
-    sdk = Path(os.environ["ANDROID_HOME"]) / "build-tools" / "35.0.0"
+    sdk = Path(os.environ["ANDROID_HOME"]) / "build-tools" / "36.0.0"
     for channel in ("direct", "play"):
         folder = Path("mobile/app/build/outputs/apk") / channel / "debug"
         apk, = folder.glob("*.apk")
@@ -71,8 +71,10 @@ elif target == "android":
         data = execute(aapt, "dump", "badging", apk)
         for key in ("versionName", "versionCode"):
             check(f"{key}='{output[key]}'" in data.splitlines()[0], "Wrong Android manifest")
-        check(("android.permission.REQUEST_INSTALL_PACKAGES" in data) == (channel == "direct"),
-              "Unexpected installer permission")
+        for permission in ("REQUEST_INSTALL_PACKAGES", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"):
+            check(("android.permission." + permission in data) == (channel == "direct"), permission)
+        target_sdk = 35 if channel == "direct" else 36
+        check(f"targetSdkVersion:'{target_sdk}'" in data, "Wrong target SDK")
         with zipfile.ZipFile(apk) as archive:
             verify_zip(archive, "assets/extension/", files)
             check(not any(n.upper().startswith("META-INF/") and n.upper().endswith((".RSA", ".DSA", ".EC", ".SF"))

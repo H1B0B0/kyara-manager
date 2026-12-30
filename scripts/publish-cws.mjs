@@ -1,6 +1,17 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+// Local packaging and manually dispatched checks never authorize a submission.
+const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const expectedDigest = process.env.CWS_VERIFIED_SHA256;
+if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_EVENT_NAME !== 'push' ||
+    process.env.GITHUB_REPOSITORY?.toLowerCase() !== 'h1b0b0/kyara-manager' ||
+    process.env.GITHUB_REF !== `refs/tags/v${version}` || !/^[a-f0-9]{64}$/.test(expectedDigest || '')) {
+  console.error('Publication réservée au tag validé par le contrôle de release.');
+  process.exit(1);
+}
 
 const zipPath = process.argv[2] || 'dist/kyara-manager-cws.zip';
 const extensionId = process.env.CHROME_EXTENSION_ID;
@@ -16,6 +27,13 @@ if (!extensionId || !clientId || !clientSecret || !refreshToken) {
 const resolvedZip = path.resolve(zipPath);
 if (!fs.existsSync(resolvedZip)) {
   console.error(`❌ Fichier introuvable : ${resolvedZip}`);
+  process.exit(1);
+}
+
+// Upload the very same bytes checked here, even if the file changes later.
+const zipBuffer = fs.readFileSync(resolvedZip);
+if (createHash('sha256').update(zipBuffer).digest('hex') !== expectedDigest) {
+  console.error('Le ZIP ne correspond pas au paquet vérifié.');
   process.exit(1);
 }
 
@@ -41,7 +59,6 @@ async function getAccessToken() {
 }
 
 async function uploadPackage(token) {
-  const zipBuffer = fs.readFileSync(resolvedZip);
   const url = `https://www.googleapis.com/upload/chromewebstore/v1.1/items/${encodeURIComponent(extensionId)}`;
   const res = await fetch(url, {
     method: 'PUT',
