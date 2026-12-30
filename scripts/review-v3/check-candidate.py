@@ -1,5 +1,4 @@
 """Exercise the real extension ZIP and release text paths in a credential-free archive."""
-import base64
 import hashlib
 import json
 import os
@@ -7,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 root = Path(__file__).resolve().parents[2]
 results = root / "review-results"
@@ -21,20 +21,30 @@ env.update(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY="H
            GITHUB_REF="refs/tags/v" + plan["extension"], CWS_VERIFIED_SHA256=digest)
 
 
-def refused(script, expected, **values):
+def check_stop(case, expected, path=package, **values):
     cp = subprocess.run(["node", "--import=data:text/javascript,delete%20globalThis.fetch",
-                         root / "scripts" / script, package], text=True, capture_output=True,
+                         root / "scripts/publish-cws.mjs", path], text=True, capture_output=True,
                         env={**env, **values}, encoding="utf-8", timeout=15)
-    if not cp.returncode or expected not in cp.stderr:
-        raise RuntimeError(f"{script} did not reject for {expected}")
-    report["rejected"].append([script, expected])
-    print("Blocked", script, expected)
+    if cp.returncode != 1 or expected not in cp.stderr:
+        raise RuntimeError(f"Unexpected publisher outcome for {case}: {cp.stderr[-300:]}")
+    print("Publisher check passed", case)
+    if case != "intact ZIP":
+        report["rejected"].append(case)
 
 
-for entry in ("verify-cws-signature.mjs", "publish-cws.mjs"):
-    refused(entry, "Missing or invalid CWS_ZIP_SIGNATURE_BASE64")
-    refused(entry, "Unexpected CWS signer", CWS_ZIP_SIGNATURE_BASE64=base64.b64encode(bytes(64)).decode(),
-            CWS_SIGNER_SHA256="0" * 64, CWS_SIGNER_SPKI_BASE64="aW52YWxpZA==")
+# The intact ZIP reaches the missing-credentials stop without any publisher key.
+# All negative cases must stop earlier, even for an otherwise valid ZIP.
+check_stop("intact ZIP", "Variables CWS manquantes")
+report["unsignedZipIntegrityPassed"] = True
+check_stop("missing digest", "Empreinte SHA-256", CWS_VERIFIED_SHA256="")
+check_stop("different digest", "ne correspond pas", CWS_VERIFIED_SHA256="0" * 64)
+check_stop("manual event", "Publication réservée", GITHUB_EVENT_NAME="workflow_dispatch")
+with tempfile.TemporaryDirectory() as folder:
+    modified = Path(folder) / package.name
+    modified.write_bytes(package.read_bytes())
+    with zipfile.ZipFile(modified, "a") as archive:
+        archive.comment = b"changed after verification"
+    check_stop("modified ZIP", "ne correspond pas", modified)
 
 for channel in ("extension", "desktop", "android"):
     with tempfile.TemporaryDirectory() as folder:

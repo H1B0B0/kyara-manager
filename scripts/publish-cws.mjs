@@ -2,15 +2,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { requireSignedPackage } from './verify-cws-signature.mjs';
 
 // Local packaging and manually dispatched checks never authorize a submission.
 const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const expectedDigest = process.env.CWS_VERIFIED_SHA256;
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_EVENT_NAME !== 'push' ||
     process.env.GITHUB_REPOSITORY?.toLowerCase() !== 'h1b0b0/kyara-manager' ||
-    process.env.GITHUB_REF !== `refs/tags/v${version}` || !/^[a-f0-9]{64}$/.test(expectedDigest || '')) {
+    process.env.GITHUB_REF !== `refs/tags/v${version}`) {
   console.error('Publication réservée au tag validé par le contrôle de release.');
+  process.exit(1);
+}
+if (!/^[a-f0-9]{64}$/.test(expectedDigest || '')) {
+  console.error('Empreinte SHA-256 du paquet testé absente ou invalide.');
   process.exit(1);
 }
 
@@ -28,7 +31,6 @@ if (!fs.existsSync(resolvedZip)) {
 
 // Upload the very same bytes checked here, even if the file changes later.
 const zipBuffer = fs.readFileSync(resolvedZip);
-requireSignedPackage(zipBuffer);
 if (createHash('sha256').update(zipBuffer).digest('hex') !== expectedDigest) {
   console.error('Le ZIP ne correspond pas au paquet vérifié.');
   process.exit(1);

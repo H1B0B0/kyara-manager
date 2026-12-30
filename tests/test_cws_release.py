@@ -84,10 +84,11 @@ class ReleasePolicyTest(unittest.TestCase):
              patch.object(Path, "read_bytes", lambda path: files[path.name]), \
              patch.object(gate.os, "environ", {**ENV, "GITHUB_EVENT_PATH": "push.json"}):
             output = io.StringIO()
-            with patch("sys.argv", ["check_cws_release.py"]), redirect_stdout(output):
+            expected = package_digest(bundle)
+            with patch("sys.argv", ["check_cws_release.py", "--expected-sha256", expected]), redirect_stdout(output):
                 gate.main()
-            digest = package_digest(bundle)
-            self.assertEqual(output.getvalue(), "sha256=" + digest + "\n")
+            self.assertEqual(output.getvalue(), "sha256=" + expected + "\n")
+            digest = output.getvalue().strip().removeprefix("sha256=")
             with patch("sys.argv", ["check_cws_release.py", "--expected-sha256", digest]), redirect_stdout(io.StringIO()):
                 gate.main()
                 files["kyara-manager-cws.zip"] += b"modified"
@@ -143,24 +144,46 @@ class ReleasePolicyTest(unittest.TestCase):
             with self.assertRaises((ValueError, zipfile.BadZipFile)):
                 verify_package(*metadata()[:-1], bad_zip)
 
+    def test_invalid_or_missing_digests_cannot_approve_a_zip(self):
+        blob = archive()
+        for expected in ("", "0" * 64, package_digest(blob)[:-1], "sha256:" + package_digest(blob)):
+            with self.subTest(expected=expected), self.assertRaises(ValueError):
+                package_digest(blob, expected)
+
     def test_workflow_keeps_the_build_unprivileged_and_both_publishers_behind_the_gate(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        build, publish = workflow.split("\n  publish:\n")
+        build, jobs = workflow.split("\n  publish:\n")
+        publish, store = jobs.split("\n  submit-cws:\n")
         self.assertNotIn("contents: write", build)
         self.assertNotIn("secrets.", build)
-        self.assertNotIn("continue-on-error", build)
-        self.assertLess(build.index("verify-cws-signature.mjs"), build.index("check_cws_release.py >>"))
+        self.assertNotIn("continue-on-error", workflow)
+        self.assertNotIn("vars.CWS_", workflow)
+        self.assertEqual(workflow.count("contents: write"), 1)
+        self.assertEqual(build.count("npm run package:cws"), 2)
+        self.assertLess(build.rindex("npm run package:cws"), build.index("sha256sum --strict --check"))
+        self.assertLess(build.index("sha256sum --strict --check"), build.index("steps.package.outputs.sha256"))
+        self.assertLess(build.index("--expected-sha256"), build.index("actions/upload-artifact"))
         self.assertLess(build.index("if: success() && steps.release-check.outputs.sha256 != ''"),
                         build.index("actions/upload-artifact"))
-        self.assertLess(publish.index("verify-cws-signature.mjs"), publish.index("action-gh-release"))
-        self.assertNotIn("publish_cws", workflow)
-        self.assertIn("github.event_name == 'push'", publish.split("steps:")[0])
-        self.assertIn("needs.build-and-test.outputs.cws_sha256 != ''", publish.split("steps:")[0])
-        self.assertNotIn("workflow_dispatch", publish)
-        self.assertNotIn("continue-on-error", publish)
+        for job in (publish, store):
+            self.assertIn("github.event_name == 'push'", job.split("steps:")[0])
+            self.assertIn("needs.build-and-test.outputs.cws_sha256 != ''", job.split("steps:")[0])
+            self.assertIn("ref: main", job)
+            self.assertIn("fetch-depth: 0", job)
+            self.assertIn("persist-credentials: false", job)
+            self.assertNotIn("workflow_dispatch", job)
+            self.assertNotIn("npm run", job)
+            self.assertIn("name: kyara-manager-cws", job)
+            self.assertLess(job.index("actions/download-artifact"), job.index("--expected-sha256"))
+            self.assertIn("EXPECTED_SHA256: ${{ needs.build-and-test.outputs.cws_sha256 }}", job)
         self.assertLess(publish.index("--expected-sha256"), publish.index("action-gh-release"))
-        self.assertLess(publish.index("action-gh-release"), publish.index("secrets.CHROME_"))
-        self.assertLess(publish.index("secrets.CHROME_"), publish.index("node scripts/publish-cws.mjs"))
+        self.assertIn("contents: write", publish)
+        self.assertNotIn("secrets.CHROME_", publish)
+        self.assertIn("needs.publish.result == 'success'", store)
+        self.assertIn("contents: read", store)
+        self.assertLess(store.index("--expected-sha256"), store.index("secrets.CHROME_"))
+        self.assertLess(store.index("secrets.CHROME_"), store.index("node scripts/publish-cws.mjs"))
+        self.assertIn("CWS_VERIFIED_SHA256: ${{ needs.build-and-test.outputs.cws_sha256 }}", store)
 
 
 if __name__ == "__main__":

@@ -50,8 +50,8 @@ const includeTargets = [
   'sidepanel'
 ];
 
-// Both candidate and release run on Linux. Fix ZIP metadata there so an
-// offline signature remains valid when the exact sources are rebuilt.
+// Both candidate and release run on Linux. Fix ZIP metadata there so the
+// second build can be compared byte for byte with the first.
 function entries(name) {
   const file = path.join(distDir, name);
   const stat = fs.lstatSync(file);

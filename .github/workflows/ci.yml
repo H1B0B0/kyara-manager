@@ -42,19 +42,21 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Build Chrome Web Store package
-        run: npm run package:cws
+      - name: Rebuild the tested sources and require a byte-identical ZIP
+        id: package
+        run: |
+          npm run package:cws
+          sha256sum dist/kyara-manager-cws.zip > "$RUNNER_TEMP/cws.sha256"
+          npm run package:cws
+          sha256sum --strict --check "$RUNNER_TEMP/cws.sha256"
+          echo "sha256=$(cut -d' ' -f1 "$RUNNER_TEMP/cws.sha256")" >> "$GITHUB_OUTPUT"
 
       - name: Check release tag, commit, versions and archive
         id: release-check
         if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
         env:
-          CWS_ZIP_SIGNATURE_BASE64: ${{ vars.CWS_ZIP_SIGNATURE_BASE64 }}
-          CWS_SIGNER_SPKI_BASE64: ${{ vars.CWS_SIGNER_SPKI_BASE64 }}
-          CWS_SIGNER_SHA256: ${{ vars.CWS_SIGNER_SHA256 }}
-        run: |
-          node scripts/verify-cws-signature.mjs dist/kyara-manager-cws.zip
-          python3 -B scripts/check_cws_release.py >> "$GITHUB_OUTPUT"
+          EXPECTED_SHA256: ${{ steps.package.outputs.sha256 }}
+        run: python3 -B scripts/check_cws_release.py --expected-sha256 "$EXPECTED_SHA256" >> "$GITHUB_OUTPUT"
 
       - name: Upload CWS zip artifact
         if: success() && steps.release-check.outputs.sha256 != ''
@@ -65,12 +67,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish the verified extension
+    name: Attach the verified ZIP to the GitHub release
     needs: build-and-test
-    env:
-      CWS_ZIP_SIGNATURE_BASE64: ${{ vars.CWS_ZIP_SIGNATURE_BASE64 }}
-      CWS_SIGNER_SPKI_BASE64: ${{ vars.CWS_SIGNER_SPKI_BASE64 }}
-      CWS_SIGNER_SHA256: ${{ vars.CWS_SIGNER_SHA256 }}
     if: >-
       github.event_name == 'push' && github.ref_type == 'tag' &&
       github.event.created && !github.event.deleted && !github.event.forced &&
@@ -85,10 +83,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
       - uses: actions/download-artifact@v4
         with:
           name: kyara-manager-cws
@@ -98,9 +92,12 @@ jobs:
         env:
           EXPECTED_SHA256: ${{ needs.build-and-test.outputs.cws_sha256 }}
         run: |
+          # Keep automatic notes for subsequent tags without a V3 entry.
+          : > extension-notes.md
+          if [[ "$GITHUB_REF_NAME" == v2.9.0 ]] || grep -Fxq "## Extension ${GITHUB_REF_NAME#v}" docs/RELEASE-V3.md; then
+            python3 -B scripts/release_notes.py extension "${GITHUB_REF_NAME#v}" > extension-notes.md
+          fi
           python3 -B scripts/check_cws_release.py --expected-sha256 "$EXPECTED_SHA256"
-          node scripts/verify-cws-signature.mjs dist/kyara-manager-cws.zip
-          python3 -B scripts/release_notes.py extension "${GITHUB_REF_NAME#v}" > extension-notes.md
 
       - name: Create GitHub release for the extension updater
         uses: softprops/action-gh-release@v2
@@ -114,6 +111,34 @@ jobs:
           body_path: extension-notes.md
           fail_on_unmatched_files: true
           files: dist/kyara-manager-cws.zip
+
+  submit-cws:
+    name: Submit the same verified ZIP to Chrome Web Store
+    needs: [build-and-test, publish]
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.event.created && !github.event.deleted && !github.event.forced &&
+      needs.publish.result == 'success' && needs.build-and-test.outputs.cws_sha256 != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: kyara-manager-cws
+          path: dist
+      - name: Recheck main, the exact new tag and the tested bytes before using store credentials
+        env:
+          EXPECTED_SHA256: ${{ needs.build-and-test.outputs.cws_sha256 }}
+        run: python3 -B scripts/check_cws_release.py --expected-sha256 "$EXPECTED_SHA256"
 
       - name: Upload and submit to Chrome Web Store
         env:
